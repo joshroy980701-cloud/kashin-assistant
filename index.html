@@ -1,0 +1,2395 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#07060a">
+  <title>Kashin Assistant</title>
+  <style>
+    :root {
+      --bg-obsidian: #07060a;
+      --rose-glow: #db2777;
+      --violet-glow: #9333ea;
+      --text-primary: #ffffff;
+      --text-secondary: #b4adc2;
+      --glass-surface: rgba(255, 255, 255, 0.04);
+      --glass-card: rgba(22, 18, 32, 0.82);
+      --glass-border: rgba(255, 255, 255, 0.08);
+      --spring-ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Noto Sans TC", "Segoe UI", sans-serif;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: var(--bg-obsidian);
+      background-image:
+        radial-gradient(circle at 10% 8%, rgba(219, 39, 119, 0.16) 0%, rgba(219, 39, 119, 0) 44%),
+        radial-gradient(circle at 90% 92%, rgba(147, 51, 234, 0.18) 0%, rgba(147, 51, 234, 0) 48%);
+      color: var(--text-primary);
+      user-select: none;
+    }
+
+    .hidden { display: none !important; }
+
+    .glass-panel {
+      background: var(--glass-surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+    }
+
+    .gradient-accent {
+      background: linear-gradient(135deg, var(--rose-glow) 0%, var(--violet-glow) 100%);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 6px 20px -4px rgba(219, 39, 119, 0.42);
+    }
+
+    .spring-btn {
+      transition: transform 0.28s var(--spring-ease), opacity 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+      transform: translate3d(0, 0, 0) scale(1);
+      cursor: pointer;
+    }
+    .spring-btn:hover { transform: translate3d(0, -1px, 0) scale(1.02); }
+    .spring-btn:active { transform: translate3d(0, 0, 0) scale(0.93); }
+    .spring-btn:disabled { opacity: 0.4; pointer-events: none; }
+
+    .spring-card {
+      transition: transform 0.3s var(--spring-ease), border-color 0.2s ease;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    .spring-card:active { transform: translate3d(0, 0, 0) scale(0.985); }
+
+    @keyframes staggerIn {
+      0% { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.98); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+
+    .stagger-item {
+      opacity: 0;
+      animation: staggerIn 0.38s var(--spring-ease) forwards;
+      animation-delay: calc(var(--stagger-idx, 0) * 40ms);
+    }
+
+    .skeleton-card {
+      position: relative;
+      overflow: hidden;
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border);
+      border-radius: 20px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .skeleton-line {
+      height: 10px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.07);
+    }
+
+    .skeleton-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      transform: translate3d(-100%, 0, 0);
+      background: linear-gradient(90deg, transparent 0%, rgba(219, 39, 119, 0.16) 45%, rgba(147, 51, 234, 0.18) 55%, transparent 100%);
+      animation: shimmerSweep 1.4s infinite linear;
+    }
+
+    @keyframes shimmerSweep {
+      100% { transform: translate3d(100%, 0, 0); }
+    }
+
+    #toast-container {
+      position: fixed;
+      top: calc(12px + var(--safe-top));
+      left: 50%;
+      transform: translate3d(-50%, 0, 0);
+      z-index: 120;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      width: max-content;
+      max-width: calc(100vw - 32px);
+    }
+
+    .capsule-toast {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 9999px;
+      background: rgba(18, 14, 28, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 500;
+      opacity: 0;
+      transform: translate3d(0, -18px, 0) scale(0.94);
+      transition: transform 0.34s var(--spring-ease), opacity 0.25s ease;
+    }
+
+    .capsule-toast.show { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+
+    .toast-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--rose-glow), var(--violet-glow));
+    }
+
+    #auth-screen {
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: calc(20px + var(--safe-top)) calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 380px;
+      border-radius: 28px;
+      padding: 26px 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    .brand-header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 20px;
+    }
+
+    .brand-orb {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--rose-glow), var(--violet-glow));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 17px;
+      box-shadow: 0 0 20px rgba(219, 39, 119, 0.42);
+    }
+
+    .brand-title { font-size: 19px; font-weight: 700; letter-spacing: 0.3px; }
+    .brand-sub { font-size: 12px; color: var(--text-secondary); }
+
+    .capsule-tabs {
+      display: flex;
+      padding: 4px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--glass-border);
+      margin-bottom: 18px;
+    }
+
+    .capsule-tab {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 8px 12px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .capsule-tab.active {
+      background: linear-gradient(135deg, var(--rose-glow), var(--violet-glow));
+      color: #ffffff;
+    }
+
+    .field { margin-bottom: 13px; }
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 5px;
+      padding-left: 12px;
+    }
+
+    .capsule-input {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--glass-border);
+      color: #ffffff;
+      padding: 11px 16px;
+      border-radius: 9999px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .capsule-input::placeholder { color: rgba(180, 173, 194, 0.5); }
+    .capsule-input:focus {
+      border-color: rgba(219, 39, 119, 0.65);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .auth-submit-btn {
+      width: 100%;
+      padding: 12px 20px;
+      border-radius: 9999px;
+      font-size: 14px;
+      font-weight: 600;
+      margin-top: 6px;
+    }
+
+    .auth-msg { margin-top: 10px; font-size: 12px; text-align: center; color: #fb7185; min-height: 16px; }
+    .auth-hint { margin-top: 6px; font-size: 11px; color: var(--text-secondary); text-align: center; line-height: 1.45; }
+
+    #app-screen {
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      overflow: hidden;
+      padding-top: var(--safe-top);
+      padding-bottom: var(--safe-bottom);
+      padding-left: var(--safe-left);
+      padding-right: var(--safe-right);
+    }
+
+    .desktop-sidebar { display: none; }
+
+    @media (min-width: 768px) {
+      .desktop-sidebar {
+        display: flex;
+        flex-direction: column;
+        width: 284px;
+        flex-shrink: 0;
+        margin: 12px 0 12px 12px;
+        border-radius: 24px;
+        padding: 16px 14px;
+        gap: 12px;
+      }
+      .mobile-only { display: none !important; }
+    }
+
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 6px;
+    }
+
+    .sidebar-brand-left { display: flex; align-items: center; gap: 9px; }
+
+    .status-pulse {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ec4899;
+      box-shadow: 0 0 8px #db2777;
+    }
+
+    .role-pill {
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 9999px;
+      background: rgba(219, 39, 119, 0.16);
+      border: 1px solid rgba(219, 39, 119, 0.35);
+      color: #f9a8d4;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.5px;
+      padding: 0 8px;
+    }
+
+    .quick-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .quick-item {
+      padding: 10px 14px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--glass-border);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      text-align: left;
+      color: var(--text-primary);
+    }
+
+    .quick-item:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(219, 39, 119, 0.35); }
+    .quick-item-title { font-size: 13px; font-weight: 600; }
+    .quick-item-desc { font-size: 11px; color: var(--text-secondary); }
+
+    .main-workspace {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      height: 100%;
+      padding: 10px 12px 12px 12px;
+      gap: 8px;
+    }
+
+    .top-bar {
+      border-radius: 24px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .top-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+    .pill-btn {
+      padding: 6px 12px;
+      border-radius: 9999px;
+      border: 1px solid var(--glass-border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .pill-btn.active {
+      background: linear-gradient(135deg, var(--rose-glow), var(--violet-glow));
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+
+    .pill-btn.danger { color: #fda4af; border-color: rgba(244, 63, 94, 0.25); }
+
+    .filter-search-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .filter-group::-webkit-scrollbar { display: none; }
+
+    .search-pill-wrap {
+      flex: 1;
+      min-width: 130px;
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-pill {
+      width: 100%;
+      padding: 6px 12px 6px 30px;
+      border-radius: 9999px;
+      border: 1px solid var(--glass-border);
+      background: rgba(255, 255, 255, 0.03);
+      color: #ffffff;
+      font-size: 12px;
+      outline: none;
+    }
+    .search-pill::placeholder { color: var(--text-secondary); }
+    .search-pill:focus { border-color: rgba(147, 51, 234, 0.6); }
+
+    .search-icon {
+      position: absolute;
+      left: 11px;
+      display: flex;
+      color: var(--text-secondary);
+      pointer-events: none;
+    }
+
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 4px 2px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      contain: content;
+    }
+
+    #chat::-webkit-scrollbar { width: 4px; }
+    #chat::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 9999px; }
+
+    .swipe-wrapper {
+      position: relative;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .swipe-actions-bg {
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translate3d(0, -50%, 0);
+      display: flex;
+      gap: 6px;
+      z-index: 1;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .swipe-wrapper.swiped .swipe-actions-bg {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .swipe-action-pill {
+      padding: 6px 11px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--glass-border);
+      background: rgba(24, 18, 36, 0.95);
+      color: #ffffff;
+    }
+
+    .swipe-action-pill.fav {
+      background: linear-gradient(135deg, var(--rose-glow), var(--violet-glow));
+    }
+
+    .msg-row {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      width: 100%;
+      transition: transform 0.3s var(--spring-ease);
+      transform: translate3d(0, 0, 0);
+    }
+
+    .msg-row.user-row { justify-content: flex-end; }
+    .msg-row.bot-row { justify-content: flex-start; }
+
+    .msg-card {
+      position: relative;
+      overflow: hidden;
+      max-width: 86%;
+      padding: 11px 15px;
+      border-radius: 22px;
+      font-size: 14px;
+      line-height: 1.52;
+      white-space: pre-wrap;
+      word-break: break-word;
+      user-select: text;
+    }
+
+    @media (min-width: 768px) {
+      .msg-card { max-width: 72%; }
+    }
+
+    .msg-card.bot {
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border);
+      color: var(--text-primary);
+      border-bottom-left-radius: 6px;
+    }
+
+    .msg-card.user {
+      background: linear-gradient(135deg, rgba(219, 39, 119, 0.88) 0%, rgba(147, 51, 234, 0.9) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+      border-bottom-right-radius: 6px;
+      box-shadow: 0 8px 22px -6px rgba(147, 51, 234, 0.45);
+    }
+
+    .msg-card.bookmarked {
+      border-color: rgba(219, 39, 119, 0.7);
+      box-shadow: 0 0 18px rgba(219, 39, 119, 0.22);
+    }
+
+    .msg-thumbs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .msg-thumb-img {
+      width: 68px;
+      height: 68px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+
+    .msg-file-chip {
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .msg-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 5px;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.55);
+    }
+
+    .fav-tag { color: #f9a8d4; font-weight: 600; }
+
+    .ripple-wave {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      margin-left: -12px;
+      margin-top: -12px;
+      border-radius: 50%;
+      pointer-events: none;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.85) 0%, rgba(219, 39, 119, 0.5) 48%, transparent 75%);
+      transform: translate3d(0, 0, 0) scale(0);
+      animation: lightRipple 0.55s var(--spring-ease) forwards;
+    }
+
+    @keyframes lightRipple {
+      0% { transform: translate3d(0, 0, 0) scale(0.2); opacity: 0.9; }
+      100% { transform: translate3d(0, 0, 0) scale(10); opacity: 0; }
+    }
+
+    #attachment-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 6px 8px;
+      border-radius: 20px;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+    #attachment-strip::-webkit-scrollbar { display: none; }
+
+    .att-preview-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 10px 5px 6px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+      max-width: 170px;
+    }
+
+    .att-preview-thumb {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    .att-preview-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: rgba(147, 51, 234, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #e9d5ff;
+      flex-shrink: 0;
+    }
+
+    .att-preview-name {
+      font-size: 11px;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .att-remove-btn {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .composer-bar {
+      border-radius: 9999px;
+      padding: 6px 7px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .circle-icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid var(--glass-border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .circle-icon-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(219, 39, 119, 0.4);
+    }
+
+    .circle-icon-btn.has-files {
+      border-color: rgba(219, 39, 119, 0.65);
+      color: #f9a8d4;
+      background: rgba(219, 39, 119, 0.15);
+    }
+
+    .circle-icon-btn.recording {
+      background: linear-gradient(135deg, #e11d48, #db2777);
+      border-color: #fda4af;
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(225, 29, 72, 0.65);
+    }
+
+    .composer-input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      color: #ffffff;
+      font-size: 14px;
+      padding: 8px 4px;
+      outline: none;
+    }
+    .composer-input::placeholder { color: var(--text-secondary); }
+
+    .send-icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(7, 6, 10, 0.72);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.26s ease;
+    }
+
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .bottom-drawer {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 70;
+      max-height: 78dvh;
+      border-top-left-radius: 28px;
+      border-top-right-radius: 28px;
+      background: rgba(16, 13, 24, 0.96);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 12px 18px calc(20px + var(--safe-bottom)) 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transform: translate3d(0, 100%, 0);
+      transition: transform 0.36s var(--spring-ease);
+    }
+
+    .bottom-drawer.open { transform: translate3d(0, 0, 0); }
+
+    .drawer-handle {
+      width: 38px;
+      height: 4px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.22);
+      margin: 0 auto 2px auto;
+    }
+
+    .drawer-header { display: flex; align-items: center; justify-content: space-between; }
+    .drawer-grid { overflow-y: auto; display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .key-box { display: flex; gap: 8px; align-items: center; }
+
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(7, 6, 10, 0.76);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .modal-overlay.open { opacity: 1; pointer-events: auto; }
+
+    .apps-modal-card {
+      width: 100%;
+      max-width: 480px;
+      max-height: 84dvh;
+      border-radius: 28px;
+      background: rgba(16, 13, 24, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+      padding: 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transform: translate3d(0, 18px, 0) scale(0.96);
+      transition: transform 0.34s var(--spring-ease);
+    }
+
+    .modal-overlay.open .apps-modal-card {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+
+    .apps-scroll {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-right: 2px;
+    }
+
+    .app-connect-card {
+      border-radius: 20px;
+      padding: 14px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--glass-border);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .app-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .app-badge {
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-secondary);
+      border: 1px solid var(--glass-border);
+    }
+
+    .app-badge.connected {
+      background: rgba(219, 39, 119, 0.18);
+      color: #f9a8d4;
+      border-color: rgba(219, 39, 119, 0.42);
+    }
+
+    .app-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    .app-input-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="toast-container"></div>
+
+  <!-- 登入與註冊畫面 -->
+  <div id="auth-screen">
+    <div class="auth-card glass-panel stagger-item" style="--stagger-idx: 0;">
+      <div class="brand-header">
+        <div class="brand-orb">K</div>
+        <div class="brand-title">Kashin Assistant</div>
+        <div class="brand-sub">GitHub Pages Serverless Workspace</div>
+      </div>
+
+      <div class="capsule-tabs">
+        <button id="tab-login" class="capsule-tab active spring-btn" onclick="switchMode('login')">登入帳號</button>
+        <button id="tab-register" class="capsule-tab spring-btn" onclick="switchMode('register')">建立新帳號</button>
+      </div>
+
+      <div class="field">
+        <label>使用者帳號（3～20 碼英數或底線）</label>
+        <input id="auth-user" class="capsule-input" type="text" autocomplete="username" placeholder="例如 kashin01" onkeydown="if(event.key==='Enter') submitAuth()">
+      </div>
+
+      <div class="field">
+        <label>登入密碼（至少 4 碼）</label>
+        <input id="auth-pass" class="capsule-input" type="password" autocomplete="current-password" placeholder="輸入密碼" onkeydown="if(event.key==='Enter') submitAuth()">
+      </div>
+
+      <div id="confirm-field" class="field hidden">
+        <label>確認密碼</label>
+        <input id="auth-pass2" class="capsule-input" type="password" autocomplete="new-password" placeholder="再次輸入密碼" onkeydown="if(event.key==='Enter') submitAuth()">
+      </div>
+
+      <button id="auth-submit" class="auth-submit-btn gradient-accent spring-btn" onclick="submitAuth()">進入工作區</button>
+      <div id="auth-msg" class="auth-msg"></div>
+      <div id="auth-hint" class="auth-hint hidden">資料安全儲存於本機瀏覽器，首位註冊者自動成為管理員。</div>
+    </div>
+  </div>
+
+  <!-- 主工作區畫面 -->
+  <div id="app-screen" class="hidden">
+
+    <aside class="desktop-sidebar glass-panel">
+      <div class="sidebar-brand">
+        <div class="sidebar-brand-left">
+          <span class="status-pulse"></span>
+          <strong style="font-size:15px;">Kashin AI</strong>
+        </div>
+        <span id="desktop-role" class="role-pill"></span>
+      </div>
+
+      <button class="pill-btn active spring-btn" style="justify-content:center;padding:9px 14px;" onclick="openAppsModal()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+        連結應用程式（Spotify / YT / IG / LINE）
+      </button>
+
+      <div class="section-label">快捷代理與全球交通指令</div>
+      <div id="desktop-quick-list" class="quick-list"></div>
+
+      <div class="section-label">API 金鑰池（本機加密儲存）</div>
+      <div class="key-box">
+        <input id="desktop-key-input" class="capsule-input" style="padding:8px 12px;font-size:12px;" placeholder="貼上 AIzaSy... 或 gsk_..." onkeydown="if(event.key==='Enter') quickAddKey('desktop-key-input')">
+        <button class="pill-btn active spring-btn" onclick="quickAddKey('desktop-key-input')">加入</button>
+      </div>
+    </aside>
+
+    <main class="main-workspace">
+
+      <header class="top-bar glass-panel">
+        <div class="top-row">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <span class="status-pulse"></span>
+            <strong id="header-username" style="font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Kashin</strong>
+            <span id="mobile-role" class="role-pill mobile-only"></span>
+          </div>
+
+          <div class="top-actions">
+            <button class="pill-btn active spring-btn" onclick="openAppsModal()">連結應用</button>
+            <button class="pill-btn mobile-only spring-btn" onclick="openDrawer()">工具匣</button>
+            <button class="pill-btn spring-btn" onclick="resetMemory()">清除記憶</button>
+            <button class="pill-btn danger spring-btn" onclick="logout()">登出</button>
+          </div>
+        </div>
+
+        <div class="filter-search-row">
+          <div class="filter-group">
+            <button class="pill-btn active spring-btn" data-filter="all" onclick="setFilter('all', this)">全部對話</button>
+            <button class="pill-btn spring-btn" data-filter="bot" onclick="setFilter('bot', this)">助理回覆</button>
+            <button class="pill-btn spring-btn" data-filter="fav" onclick="setFilter('fav', this)">雙擊收藏</button>
+          </div>
+          <div class="search-pill-wrap">
+            <span class="search-icon">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </span>
+            <input id="search-input" class="search-pill" type="text" placeholder="即時篩選對話內容..." oninput="renderMessages()">
+          </div>
+        </div>
+      </header>
+
+      <section id="chat"></section>
+
+      <div id="attachment-strip" class="glass-panel hidden"></div>
+
+      <footer class="composer-bar glass-panel">
+        <input id="fileInput" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.js,.html,.css,.py,.xml,.log" class="hidden" onchange="handleFilesSelected(event)">
+
+        <button id="attachBtn" class="circle-icon-btn spring-btn" onclick="document.getElementById('fileInput').click()" title="上傳多個圖片或檔案" aria-label="上傳圖片或檔案">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+        </button>
+
+        <button id="micBtn" class="circle-icon-btn spring-btn" onclick="toggleVoice()" title="語音輸入" aria-label="語音輸入">
+          <svg id="micIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="2" width="6" height="11" rx="3"></rect>
+            <path d="M5 10a7 7 0 0 0 14 0"></path>
+            <line x1="12" y1="19" x2="12" y2="22"></line>
+            <line x1="8" y1="22" x2="16" y2="22"></line>
+          </svg>
+        </button>
+
+        <input id="input" class="composer-input" type="text" placeholder="貼上 Spotify/YT/IG/LINE 連結或輸入指令..." onkeydown="if(event.key==='Enter') send()">
+
+        <button id="sendBtn" class="send-icon-btn gradient-accent spring-btn" onclick="send()" title="送出訊息" aria-label="送出訊息">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="19" x2="12" y2="5"></line>
+            <polyline points="5 12 12 5 19 12"></polyline>
+          </svg>
+        </button>
+      </footer>
+
+    </main>
+  </div>
+
+  <!-- 連結應用程式管理中心彈窗 -->
+  <div id="apps-modal" class="modal-overlay" onclick="if(event.target===this) closeAppsModal()">
+    <div class="apps-modal-card">
+      <div class="drawer-header">
+        <div>
+          <strong style="font-size:16px;">連結應用程式（Connected Apps）</strong>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">純前端直連解析，憑證僅儲存於你的本機瀏覽器</div>
+        </div>
+        <button class="pill-btn spring-btn" onclick="closeAppsModal()">關閉</button>
+      </div>
+
+      <div class="apps-scroll">
+        <!-- YouTube -->
+        <div class="app-connect-card">
+          <div class="app-card-top">
+            <strong style="font-size:14px;">YouTube / YouTube Music</strong>
+            <span id="badge-youtube" class="app-badge">網址直讀已就緒</span>
+          </div>
+          <div class="app-desc">貼上任何影片或播放清單網址即可自動解析；填入 Google Cloud 的 YouTube Data API v3 Key 可讀取頻道與公開播放清單詳情。</div>
+          <div class="app-input-row">
+            <input id="input-yt-key" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="選填：YouTube Data API Key...">
+            <button class="pill-btn active spring-btn" onclick="saveAppCred('youtube')">儲存</button>
+          </div>
+        </div>
+
+        <!-- Spotify -->
+        <div class="app-connect-card">
+          <div class="app-card-top">
+            <strong style="font-size:14px;">Spotify</strong>
+            <span id="badge-spotify" class="app-badge">網址直讀已就緒</span>
+          </div>
+          <div class="app-desc">貼上 Spotify 單曲、專輯或歌單連結即可解析曲目；綁定 Access Token 可直接讀取個人歌單與收藏曲目。</div>
+          <div class="app-input-row">
+            <input id="input-spotify-token" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Spotify Access Token...">
+            <button class="pill-btn active spring-btn" onclick="saveAppCred('spotify')">儲存</button>
+            <button class="pill-btn spring-btn" onclick="triggerAppRead('幫我讀取我的 Spotify 歌單')">讀取歌單</button>
+          </div>
+        </div>
+
+        <!-- Instagram -->
+        <div class="app-connect-card">
+          <div class="app-card-top">
+            <strong style="font-size:14px;">Instagram（IG）</strong>
+            <span id="badge-ig" class="app-badge">網址直讀已就緒</span>
+          </div>
+          <div class="app-desc">貼上公開貼文或 Reels 連結可由搜尋摘要解析；創作者／商業帳號填入 Graph API Token 可直接讀取近期貼文。</div>
+          <div class="app-input-row">
+            <input id="input-ig-token" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 IG Graph API Access Token...">
+            <button class="pill-btn active spring-btn" onclick="saveAppCred('instagram')">儲存</button>
+            <button class="pill-btn spring-btn" onclick="triggerAppRead('幫我讀取我的 Instagram 近期貼文')">讀取貼文</button>
+          </div>
+        </div>
+
+        <!-- LINE & GAS 雲端橋接 -->
+        <div class="app-connect-card">
+          <div class="app-card-top">
+            <strong style="font-size:14px;">LINE 對話紀錄 / GAS 雲端橋接</strong>
+            <span id="badge-line" class="app-badge">支援匯入與橋接</span>
+          </div>
+          <div class="app-desc">點輸入框左側「+」可直接上傳 LINE 匯出的 .txt 聊天紀錄進行分析；若你有部署 Google Apps Script 後端，也可貼上網址啟用 Gmail 與行事曆。</div>
+          <div class="app-input-row">
+            <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="選填：https://script.google.com/macros/s/.../exec">
+            <button class="pill-btn active spring-btn" onclick="saveAppCred('gas')">儲存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 手機版：底部抽屜彈窗 -->
+  <div id="drawer-backdrop" class="drawer-backdrop" onclick="closeDrawer()"></div>
+  <div id="bottom-drawer" class="bottom-drawer">
+    <div class="drawer-handle" onclick="closeDrawer()"></div>
+    <div class="drawer-header">
+      <strong style="font-size:15px;">快捷代理與 API 金鑰設定</strong>
+      <button class="pill-btn spring-btn" onclick="closeDrawer()">關閉</button>
+    </div>
+    <div class="key-box">
+      <input id="mobile-key-input" class="capsule-input" style="padding:9px 14px;font-size:13px;" placeholder="貼上 AIzaSy... 或 gsk_... 擴充額度">
+      <button class="pill-btn active spring-btn" onclick="quickAddKey('mobile-key-input')">新增</button>
+    </div>
+    <div id="mobile-quick-list" class="drawer-grid"></div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       Kashin Assistant - Pure Client-Side Engine for GitHub Pages
+       ========================================================================= */
+    const GEMINI_MODEL = "gemini-3.5-flash-lite";
+    const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
+    const SYSTEM_PROMPT = "你是 Kashin Assistant，極度精簡的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 直接給出核心答案，禁止任何開場白、客套話、表情符號或結尾反問。2. 一般問題控制在 3 句話以內；條列最多 3 點。3. 遇到行程、郵件、待辦、備忘、讀取網頁或讀取已連結應用程式（YouTube、Spotify、Instagram、LINE）需求時直接呼叫工具執行。4. 查詢全球公車、火車、高鐵、地鐵或飛機航班時，主動搜尋最新動態並條列班次、起訖站、時間與誤點狀態。";
+
+    let authMode = 'login';
+    let sessionToken = localStorage.getItem('kashin_token') || '';
+    let currentFilter = 'all';
+    let messagesState = [];
+    let pendingAttachments = [];
+    let currentUser = { username: '', isAdmin: false };
+
+    const QUICK_COMMANDS = [
+      { title: '連結應用程式中心', desc: '設定 Spotify、YouTube、IG 與 LINE 讀取', openApps: true },
+      { title: '查詢全球航班動態', desc: '輸入航班編號查詢起降與登機門', prompt: '/transit 航班 ', fillOnly: true },
+      { title: '查詢火車／高鐵時刻', desc: '台鐵、高鐵、日本新幹線等班次', prompt: '/transit 火車高鐵 ', fillOnly: true },
+      { title: '查詢公車／地鐵路線', desc: '查詢公車動態、捷運與轉乘資訊', prompt: '/transit 公車捷運 ', fillOnly: true },
+      { title: '查看個人待辦清單', desc: '檢視尚未完成的任務項目', prompt: '查看我的待辦清單' },
+      { title: '讀取永久備忘錄', desc: '調閱已儲存的重要筆記與資料', prompt: '讀取我的所有備忘錄' },
+      { title: '檢查雙引擎金鑰狀態', desc: '顯示目前 Gemini 與 Groq 可用組數', prompt: '/keys' }
+    ];
+
+    const authScreen = document.getElementById('auth-screen');
+    const appScreen = document.getElementById('app-screen');
+    const chat = document.getElementById('chat');
+    const input = document.getElementById('input');
+    const sendBtn = document.getElementById('sendBtn');
+    const micBtn = document.getElementById('micBtn');
+    const attachBtn = document.getElementById('attachBtn');
+    const attachmentStrip = document.getElementById('attachment-strip');
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = 'capsule-toast';
+      toast.innerHTML = `<span class="toast-dot"></span><span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => toast.classList.add('show'));
+      setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => toast.remove(), 320);
+      }, 2200);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    /* --- 本地加密與多帳號驗證模組 --- */
+    async function sha256Hex(str) {
+      if (window.crypto && window.crypto.subtle) {
+        const buf = new TextEncoder().encode(str);
+        const hashBuf = await window.crypto.subtle.digest('SHA-256', buf);
+        return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(16).padStart(8, '0');
+    }
+
+    function getUsersDB() {
+      try { return JSON.parse(localStorage.getItem('kashin_users_db') || '{}'); } catch (e) { return {}; }
+    }
+    function saveUsersDB(db) {
+      localStorage.setItem('kashin_users_db', JSON.stringify(db));
+    }
+    function getSessionsDB() {
+      try { return JSON.parse(localStorage.getItem('kashin_sessions_db') || '{}'); } catch (e) { return {}; }
+    }
+    function saveSessionsDB(db) {
+      localStorage.setItem('kashin_sessions_db', JSON.stringify(db));
+    }
+
+    async function registerUserLocal(rawUsername, password) {
+      const username = String(rawUsername || "").trim().toLowerCase();
+      const pwd = String(password || "");
+      if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+        return { ok: false, error: "帳號須為 3～20 碼英文字母、數字或底線。" };
+      }
+      if (pwd.length < 4) {
+        return { ok: false, error: "密碼長度至少需要 4 個字元。" };
+      }
+      const users = getUsersDB();
+      if (users[username]) {
+        return { ok: false, error: "此帳號已被註冊，請更換其他名稱。" };
+      }
+      const isAdmin = Object.keys(users).length === 0;
+      const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const hash = await sha256Hex(pwd + salt);
+      users[username] = { username, salt, hash, isAdmin, createdAt: new Date().toISOString() };
+      saveUsersDB(users);
+
+      const token = 'tok_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const sessions = getSessionsDB();
+      sessions[token] = username;
+      saveSessionsDB(sessions);
+      return { ok: true, token, username, isAdmin };
+    }
+
+    async function loginUserLocal(rawUsername, password) {
+      const username = String(rawUsername || "").trim().toLowerCase();
+      const pwd = String(password || "");
+      const users = getUsersDB();
+      const userObj = users[username];
+      if (!userObj) return { ok: false, error: "帳號或密碼錯誤。" };
+
+      const hash = await sha256Hex(pwd + userObj.salt);
+      if (hash !== userObj.hash) return { ok: false, error: "帳號或密碼錯誤。" };
+
+      const token = 'tok_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const sessions = getSessionsDB();
+      sessions[token] = username;
+      saveSessionsDB(sessions);
+      return { ok: true, token, username, isAdmin: Boolean(userObj.isAdmin) };
+    }
+
+    function verifySessionLocal(token) {
+      if (!token) return { ok: false };
+      const sessions = getSessionsDB();
+      const username = sessions[token];
+      if (!username) return { ok: false };
+      const users = getUsersDB();
+      const userObj = users[username];
+      if (!userObj) return { ok: false };
+      return { ok: true, username, isAdmin: Boolean(userObj.isAdmin) };
+    }
+
+    window.onload = function() {
+      renderQuickCommands();
+      const res = verifySessionLocal(sessionToken);
+      if (res.ok) {
+        enterApp(res.username, res.isAdmin);
+      } else {
+        localStorage.removeItem('kashin_token');
+        showAuth();
+      }
+    };
+
+    function renderQuickCommands() {
+      const desktopList = document.getElementById('desktop-quick-list');
+      const mobileList = document.getElementById('mobile-quick-list');
+      desktopList.innerHTML = '';
+      mobileList.innerHTML = '';
+
+      QUICK_COMMANDS.forEach((cmd, idx) => {
+        const makeBtn = () => {
+          const btn = document.createElement('button');
+          btn.className = 'quick-item spring-btn stagger-item';
+          btn.style.setProperty('--stagger-idx', idx);
+          btn.innerHTML = `<span class="quick-item-title">${cmd.title}</span><span class="quick-item-desc">${cmd.desc}</span>`;
+          btn.onclick = () => {
+            closeDrawer();
+            if (cmd.openApps) {
+              openAppsModal();
+              return;
+            }
+            input.value = cmd.prompt;
+            if (cmd.fillOnly) {
+              input.focus();
+              showToast('請繼續輸入航班編號或起訖站名');
+            } else {
+              send();
+            }
+          };
+          return btn;
+        };
+        desktopList.appendChild(makeBtn());
+        mobileList.appendChild(makeBtn());
+      });
+    }
+
+    function showAuth() {
+      appScreen.classList.add('hidden');
+      authScreen.classList.remove('hidden');
+    }
+
+    function enterApp(username, isAdmin) {
+      currentUser = { username, isAdmin };
+      authScreen.classList.add('hidden');
+      appScreen.classList.remove('hidden');
+
+      document.getElementById('header-username').textContent = '@' + username;
+      const roleText = isAdmin ? '管理員' : '標準成員';
+      document.getElementById('desktop-role').textContent = roleText;
+      document.getElementById('mobile-role').textContent = roleText;
+
+      const gKeys = getKeysByType(username, 'gemini');
+      const qKeys = getKeysByType(username, 'groq');
+      const hasKey = gKeys.length > 0 || qKeys.length > 0;
+
+      messagesState = [{
+        id: 'welcome-' + Date.now(),
+        role: 'bot',
+        text: hasKey
+          ? `已連線至 ${username} 的工作區（Gemini ${gKeys.length} 組、Groq ${qKeys.length} 組金鑰就緒）。可直接查詢全球交通（/transit）或貼上 Spotify、YouTube、IG 連結讀取資料。`
+          : `歡迎 ${username}！請先在左側欄（手機版請點「工具匣」）貼入你的 Gemini（AIzaSy...）或 Groq（gsk_...）API 金鑰即可開始使用。`,
+        time: formatTime(),
+        fav: false
+      }];
+      renderMessages();
+      showToast(`歡迎回來，@${username}`);
+    }
+
+    function switchMode(mode) {
+      authMode = mode;
+      document.getElementById('auth-msg').textContent = '';
+      document.getElementById('tab-login').classList.toggle('active', mode === 'login');
+      document.getElementById('tab-register').classList.toggle('active', mode === 'register');
+      document.getElementById('confirm-field').classList.toggle('hidden', mode === 'login');
+      document.getElementById('auth-hint').classList.toggle('hidden', mode === 'login');
+      document.getElementById('auth-submit').textContent = mode === 'login' ? '進入工作區' : '建立帳號並進入';
+    }
+
+    async function submitAuth() {
+      const user = document.getElementById('auth-user').value.trim();
+      const pass = document.getElementById('auth-pass').value;
+      const pass2 = document.getElementById('auth-pass2').value;
+      const msgEl = document.getElementById('auth-msg');
+      const btn = document.getElementById('auth-submit');
+
+      if (!user || !pass) {
+        msgEl.textContent = '請輸入帳號與密碼。';
+        return;
+      }
+      if (authMode === 'register' && pass !== pass2) {
+        msgEl.textContent = '兩次輸入的密碼不一致。';
+        return;
+      }
+
+      msgEl.textContent = '';
+      btn.disabled = true;
+      btn.textContent = '驗證中...';
+
+      const res = authMode === 'login'
+        ? await loginUserLocal(user, pass)
+        : await registerUserLocal(user, pass);
+
+      btn.disabled = false;
+      btn.textContent = authMode === 'login' ? '進入工作區' : '建立帳號並進入';
+
+      if (res.ok) {
+        sessionToken = res.token;
+        localStorage.setItem('kashin_token', sessionToken);
+        enterApp(res.username, res.isAdmin);
+      } else {
+        msgEl.textContent = res.error;
+      }
+    }
+
+    function logout() {
+      const sessions = getSessionsDB();
+      delete sessions[sessionToken];
+      saveSessionsDB(sessions);
+      sessionToken = '';
+      localStorage.removeItem('kashin_token');
+      document.getElementById('auth-pass').value = '';
+      document.getElementById('auth-pass2').value = '';
+      showAuth();
+      showToast('已安全登出帳號');
+    }
+
+    /* --- 連結應用程式管理中心 --- */
+    function getAppCfg(username) {
+      try { return JSON.parse(localStorage.getItem('kashin_appcfg_' + username) || '{}'); } catch (e) { return {}; }
+    }
+    function saveAppCfg(username, cfg) {
+      localStorage.setItem('kashin_appcfg_' + username, JSON.stringify(cfg));
+    }
+
+    function openAppsModal() {
+      document.getElementById('apps-modal').classList.add('open');
+      refreshAppsBadges();
+    }
+
+    function closeAppsModal() {
+      document.getElementById('apps-modal').classList.remove('open');
+    }
+
+    function refreshAppsBadges() {
+      const cfg = getAppCfg(currentUser.username);
+      const ytBadge = document.getElementById('badge-youtube');
+      ytBadge.textContent = cfg.ytKey ? 'API Key 已綁定' : '網址直讀模式';
+      ytBadge.classList.toggle('connected', Boolean(cfg.ytKey));
+
+      const spBadge = document.getElementById('badge-spotify');
+      spBadge.textContent = cfg.spotifyToken ? 'Token 已綁定' : '網址直讀模式';
+      spBadge.classList.toggle('connected', Boolean(cfg.spotifyToken));
+
+      const igBadge = document.getElementById('badge-ig');
+      igBadge.textContent = cfg.igToken ? 'Token 已綁定' : '網址直讀模式';
+      igBadge.classList.toggle('connected', Boolean(cfg.igToken));
+
+      const lineBadge = document.getElementById('badge-line');
+      lineBadge.textContent = cfg.gasUrl ? 'GAS 雲端已橋接' : '支援 .txt 匯入';
+      lineBadge.classList.toggle('connected', Boolean(cfg.gasUrl));
+    }
+
+    function saveAppCred(appId) {
+      const cfg = getAppCfg(currentUser.username);
+      if (appId === 'youtube') {
+        const val = document.getElementById('input-yt-key').value.trim();
+        if (!val) return showToast('請輸入 YouTube API Key');
+        cfg.ytKey = val;
+        document.getElementById('input-yt-key').value = '';
+      } else if (appId === 'spotify') {
+        const val = document.getElementById('input-spotify-token').value.trim();
+        if (!val) return showToast('請輸入 Spotify Token');
+        cfg.spotifyToken = val;
+        document.getElementById('input-spotify-token').value = '';
+      } else if (appId === 'instagram') {
+        const val = document.getElementById('input-ig-token').value.trim();
+        if (!val) return showToast('請輸入 Instagram Token');
+        cfg.igToken = val;
+        document.getElementById('input-ig-token').value = '';
+      } else if (appId === 'gas') {
+        const val = document.getElementById('input-gas-url').value.trim();
+        if (!val) return showToast('請輸入 Google Apps Script 部署網址');
+        cfg.gasUrl = val;
+        document.getElementById('input-gas-url').value = '';
+      }
+      saveAppCfg(currentUser.username, cfg);
+      refreshAppsBadges();
+      showToast('連結設定已儲存於本機');
+    }
+
+    function triggerAppRead(promptText) {
+      closeAppsModal();
+      input.value = promptText;
+      send();
+    }
+
+    function openDrawer() {
+      document.getElementById('drawer-backdrop').classList.add('open');
+      document.getElementById('bottom-drawer').classList.add('open');
+    }
+
+    function closeDrawer() {
+      document.getElementById('drawer-backdrop').classList.remove('open');
+      document.getElementById('bottom-drawer').classList.remove('open');
+    }
+
+    function quickAddKey(inputId) {
+      const el = document.getElementById(inputId);
+      const val = el.value.trim();
+      if (!val) return showToast('請先貼上 API 金鑰');
+      el.value = '';
+      closeDrawer();
+      input.value = '/addkey ' + val;
+      send();
+    }
+
+    /* --- 金鑰管理與對話歷史 --- */
+    function getKeysByType(username, type) {
+      try {
+        const store = JSON.parse(localStorage.getItem('kashin_keys_' + username) || '{"gemini":[],"groq":[]}');
+        return Array.isArray(store[type]) ? store[type] : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function addKeyToStore(username, type, key) {
+      let store = { gemini: [], groq: [] };
+      try {
+        store = JSON.parse(localStorage.getItem('kashin_keys_' + username) || '{"gemini":[],"groq":[]}');
+      } catch (e) {}
+      if (!Array.isArray(store[type])) store[type] = [];
+      if (!store[type].includes(key)) store[type].unshift(key);
+      localStorage.setItem('kashin_keys_' + username, JSON.stringify(store));
+    }
+
+    function getHistory(username) {
+      try { return JSON.parse(localStorage.getItem('kashin_hist_' + username) || '[]'); } catch (e) { return []; }
+    }
+    function saveHistory(username, hist) {
+      localStorage.setItem('kashin_hist_' + username, JSON.stringify(hist.slice(-6)));
+    }
+
+    /* --- 智慧連結直讀解析器 (Spotify / YouTube oEmbed) --- */
+    async function inspectAppUrlsInText(text, username) {
+      const urls = text.match(/https?:\/\/[^\s]+/gi) || [];
+      if (!urls.length) return "";
+      const cfg = getAppCfg(username);
+      const summaries = [];
+
+      for (const rawUrl of urls.slice(0, 3)) {
+        const url = rawUrl.replace(/[),.;!?]+$/, "");
+        try {
+          if (/open\.spotify\.com/i.test(url)) {
+            const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`);
+            if (res.ok) {
+              const oj = await res.json();
+              summaries.push(`【Spotify 連結解析 (${url})】\n標題：${oj.title || ""}，類型：${oj.type || "Spotify 媒體"}`);
+            }
+          } else if (/(youtube\.com|youtu\.be)/i.test(url)) {
+            const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`);
+            let info = "";
+            if (res.ok) {
+              const oj = await res.json();
+              info += `影片標題：${oj.title || ""}，頻道作者：${oj.author_name || ""}`;
+            }
+            const vidMatch = url.match(/(?:v=|youtu\.be\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+            if (vidMatch && cfg.ytKey) {
+              const vRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${vidMatch[1]}&key=${encodeURIComponent(cfg.ytKey)}`);
+              if (vRes.ok) {
+                const vData = await vRes.json();
+                if (vData.items && vData.items.length) {
+                  const item = vData.items[0];
+                  info += `，觀看數：${item.statistics.viewCount}，說明摘要：${String(item.snippet.description || "").slice(0, 400)}`;
+                }
+              }
+            }
+            if (info) summaries.push(`【YouTube 連結解析 (${url})】\n${info}`);
+          }
+        } catch (e) {}
+      }
+      return summaries.length ? "\n\n" + summaries.join("\n\n") : "";
+    }
+
+    /* --- 工具定義與本地/跨網域執行器 --- */
+    function getToolDeclarations() {
+      return [
+        {
+          name: "readConnectedApp",
+          description: "讀取已連結應用程式（youtube、spotify、instagram、line）的帳號資料、播放清單、貼文或同步訊息。",
+          parameters: {
+            type: "OBJECT",
+            properties: {
+              app: { type: "STRING", description: "應用程式名稱：youtube、spotify、instagram 或 line" },
+              query: { type: "STRING", description: "讀取項目或關鍵字，例如 playlists、liked、posts 或關鍵字" }
+            },
+            required: ["app"]
+          }
+        },
+        {
+          name: "manageTasks",
+          description: "管理個人待辦事項清單（新增、查詢或標記完成）。",
+          parameters: {
+            type: "OBJECT",
+            properties: {
+              action: { type: "STRING", description: "動作：add、list 或 complete" },
+              item: { type: "STRING", description: "待辦事項名稱（list 時可留空）" }
+            },
+            required: ["action"]
+          }
+        },
+        {
+          name: "saveOrGetNotes",
+          description: "儲存或讀取個人永久備忘錄與記帳資料。",
+          parameters: {
+            type: "OBJECT",
+            properties: {
+              action: { type: "STRING", description: "動作：save 或 get" },
+              content: { type: "STRING", description: "要儲存的內容（get 時可留空）" }
+            },
+            required: ["action"]
+          }
+        },
+        {
+          name: "fetchWebpage",
+          description: "讀取指定網址的網頁文字內容以便摘要或分析。",
+          parameters: {
+            type: "OBJECT",
+            properties: {
+              url: { type: "STRING", description: "完整的 http 或 https 網址" }
+            },
+            required: ["url"]
+          }
+        }
+      ];
+    }
+
+    async function executeLocalTool(name, args, username) {
+      const cfg = getAppCfg(username);
+      try {
+        if (name === "readConnectedApp") {
+          const app = String(args.app || "").toLowerCase();
+          const query = String(args.query || "").toLowerCase();
+
+          if (app.includes("spotify")) {
+            if (!cfg.spotifyToken) {
+              return { status: "not_connected", message: "尚未綁定 Spotify Token。請點「連結應用」貼上 Access Token，或直接貼上 Spotify 歌曲／歌單網址。" };
+            }
+            const endpoint = query.includes("like") || query.includes("收藏")
+              ? "https://api.spotify.com/v1/me/tracks?limit=10"
+              : "https://api.spotify.com/v1/me/playlists?limit=10";
+            const res = await fetch(endpoint, { headers: { Authorization: "Bearer " + cfg.spotifyToken } });
+            if (!res.ok) return { status: "error", message: "Spotify Token 已過期或權限不足，請重新更新 Token。" };
+            const data = await res.json();
+            const items = (data.items || []).map(it => it.track ? `${it.track.name} - ${it.track.artists[0].name}` : `${it.name} (${it.tracks ? it.tracks.total : 0} 首)`);
+            return { app: "Spotify", items };
+          }
+
+          if (app.includes("instagram") || app === "ig") {
+            if (!cfg.igToken) {
+              return { status: "not_connected", message: "尚未綁定 Instagram Token。創作者／商業帳號可於「連結應用」綁定 Graph API Token，個人帳號可直接貼上 IG 公開貼文連結。" };
+            }
+            const res = await fetch(`https://graph.instagram.com/me/media?fields=id,caption,media_type,timestamp,permalink&limit=8&access_token=${encodeURIComponent(cfg.igToken)}`);
+            if (!res.ok) return { status: "error", message: "Instagram Token 無效或已過期（長效權杖每 60 天需更新）。" };
+            const data = await res.json();
+            const posts = (data.data || []).map(p => ({
+              type: p.media_type,
+              time: String(p.timestamp || "").slice(0, 10),
+              caption: String(p.caption || "無文字說明").slice(0, 120),
+              link: p.permalink
+            }));
+            return { app: "Instagram", posts };
+          }
+
+          if (app.includes("youtube") || app === "yt") {
+            if (!cfg.ytKey) {
+              return { status: "not_connected", message: "尚未綁定 YouTube API Key。請至「連結應用」填入 YouTube Data API v3 Key，或直接貼上影片／播放清單網址讀取。" };
+            }
+            const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=playlist&maxResults=8&q=${encodeURIComponent(query || "music")}&key=${encodeURIComponent(cfg.ytKey)}`);
+            if (!res.ok) return { status: "error", message: "YouTube API Key 查詢失敗。" };
+            const data = await res.json();
+            const list = (data.items || []).map(i => `${i.snippet.title} (${i.snippet.channelTitle})`);
+            return { app: "YouTube", playlists: list };
+          }
+
+          if (app.includes("line")) {
+            return { status: "hint", message: "純前端版本請點擊輸入框左側「+」上傳 LINE 匯出的 .txt 聊天紀錄進行分析，或在「連結應用」設定 GAS 雲端橋接。" };
+          }
+        }
+
+        if (name === "manageTasks") {
+          const key = 'kashin_tasks_' + username;
+          let tasks = JSON.parse(localStorage.getItem(key) || '[]');
+          if (args.action === "add" && args.item) {
+            tasks.push(args.item);
+            localStorage.setItem(key, JSON.stringify(tasks));
+            return { status: "added", tasks };
+          }
+          if (args.action === "complete" && args.item) {
+            tasks = tasks.filter(t => !t.includes(args.item));
+            localStorage.setItem(key, JSON.stringify(tasks));
+            return { status: "completed", remaining: tasks };
+          }
+          return { tasks: tasks.length ? tasks : "目前無待辦事項" };
+        }
+
+        if (name === "saveOrGetNotes") {
+          const key = 'kashin_notes_' + username;
+          const notes = JSON.parse(localStorage.getItem(key) || '[]');
+          if (args.action === "save" && args.content) {
+            notes.push(args.content);
+            localStorage.setItem(key, JSON.stringify(notes));
+            return { status: "saved", totalNotes: notes.length };
+          }
+          return { notes: notes.length ? notes : "目前無任何備忘錄" };
+        }
+
+        if (name === "fetchWebpage") {
+          const readerUrl = "https://r.jina.ai/" + args.url;
+          const res = await fetch(readerUrl);
+          if (!res.ok) return { status: "error", message: "無法讀取該網頁內容。" };
+          const text = await res.text();
+          return { content: text.slice(0, 6000) };
+        }
+      } catch (err) {
+        return { status: "error", message: err.message };
+      }
+      return { status: "unknown_tool" };
+    }
+
+    /* --- Gemini & Groq 前端直連雙引擎 --- */
+    async function tryGeminiEngine(username, requestContents, isActionTask, isSearchTask) {
+      const keys = getKeysByType(username, "gemini");
+      if (!keys.length) return null;
+
+      const localHistory = JSON.parse(JSON.stringify(requestContents));
+      const payload = {
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: localHistory
+      };
+
+      if (isActionTask) {
+        payload.tools = [{ functionDeclarations: getToolDeclarations() }];
+      } else if (isSearchTask) {
+        payload.tools = [{ google_search: {} }];
+      }
+
+      let res = await fetchGemini(keys, payload);
+      if (!res.ok && isSearchTask) {
+        delete payload.tools;
+        res = await fetchGemini(keys, payload);
+      }
+      if (!res.ok) return null;
+
+      let candidate = res.data?.candidates?.[0]?.content;
+      let fnPart = candidate?.parts?.find(p => p.functionCall);
+
+      if (fnPart) {
+        const fnCall = fnPart.functionCall;
+        const toolResult = await executeLocalTool(fnCall.name, fnCall.args || {}, username);
+        localHistory.push(candidate);
+        localHistory.push({
+          role: "user",
+          parts: [{ functionResponse: { name: fnCall.name, response: toolResult } }]
+        });
+        res = await fetchGemini(keys, {
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: localHistory
+        });
+        if (!res.ok) return null;
+        candidate = res.data?.candidates?.[0]?.content;
+      }
+
+      return candidate?.parts?.map(p => p.text).filter(Boolean).join("\n") || null;
+    }
+
+    async function fetchGemini(keys, payload) {
+      for (const key of keys) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(key)}`;
+          const response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (response.ok) {
+            return { ok: true, data: await response.json() };
+          }
+        } catch (e) {}
+      }
+      return { ok: false };
+    }
+
+    async function tryGroqEngine(username, history, files, isActionTask, parsedAppContext) {
+      const keys = getKeysByType(username, "groq");
+      if (!keys.length) return null;
+
+      const messages = [{ role: "system", content: SYSTEM_PROMPT }];
+      for (let i = 0; i < history.length; i++) {
+        const item = history[i];
+        let txt = item.parts?.map(p => p.text).filter(Boolean).join("\n") || "";
+        if (i === history.length - 1) {
+          if (parsedAppContext) txt += parsedAppContext;
+          if (files && files.length) {
+            const textFiles = files.filter(f => !f.isImage && !f.isPdf && f.data)
+              .map(f => `\n【檔案：${f.name}】\n${String(f.data).slice(0, 6000)}`).join("\n");
+            if (textFiles) txt += textFiles;
+          }
+        }
+        if (txt) {
+          messages.push({ role: item.role === "model" ? "assistant" : "user", content: txt });
+        }
+      }
+
+      const tools = isActionTask ? toOpenAITools(getToolDeclarations()) : undefined;
+      let res = await fetchGroq(keys, messages, tools);
+      if (!res.ok) return null;
+
+      let msg = res.data?.choices?.[0]?.message;
+      if (msg && msg.tool_calls && msg.tool_calls.length > 0) {
+        messages.push({
+          role: "assistant",
+          content: msg.content || null,
+          tool_calls: msg.tool_calls
+        });
+
+        for (const tc of msg.tool_calls) {
+          let args = {};
+          try { args = JSON.parse(tc.function.arguments || "{}"); } catch (e) {}
+          const toolResult = await executeLocalTool(tc.function.name, args, username);
+          messages.push({
+            role: "tool",
+            tool_call_id: tc.id,
+            content: JSON.stringify(toolResult)
+          });
+        }
+
+        res = await fetchGroq(keys, messages, undefined);
+        if (!res.ok) return null;
+        msg = res.data?.choices?.[0]?.message;
+      }
+
+      return msg?.content ? msg.content.trim() : null;
+    }
+
+    async function fetchGroq(keys, messages, tools) {
+      const url = "https://api.groq.com/openai/v1/chat/completions";
+      for (const model of GROQ_MODELS) {
+        for (const key of keys) {
+          try {
+            const body = { model, messages, temperature: 0.5 };
+            if (tools && tools.length) {
+              body.tools = tools;
+              body.tool_choice = "auto";
+            }
+            const response = await fetch(url, {
+              method: "POST",
+              headers: {
+                "Authorization": "Bearer " + key,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify(body)
+            });
+            if (response.ok) {
+              return { ok: true, data: await response.json() };
+            }
+          } catch (e) {}
+        }
+      }
+      return { ok: false };
+    }
+
+    function toOpenAITools(geminiTools) {
+      return geminiTools.map(t => {
+        const props = {};
+        const rawProps = t.parameters?.properties || {};
+        for (const key in rawProps) {
+          props[key] = {
+            type: String(rawProps[key].type || "string").toLowerCase(),
+            description: rawProps[key].description || ""
+          };
+        }
+        return {
+          type: "function",
+          function: {
+            name: t.name,
+            description: t.description,
+            parameters: {
+              type: "object",
+              properties: props,
+              required: t.parameters?.required || []
+            }
+          }
+        };
+      });
+    }
+
+    async function processMessageLocal(userText, attachments) {
+      const username = currentUser.username;
+      const rawText = String(userText || "").trim();
+      const files = Array.isArray(attachments) ? attachments : [];
+
+      if (rawText.startsWith("/addkey ")) {
+        const newKey = rawText.replace("/addkey ", "").trim();
+        if (newKey.startsWith("AIzaSy")) {
+          addKeyToStore(username, "gemini", newKey);
+          return `已加入專屬 Gemini 金鑰（可用：Gemini ${getKeysByType(username, "gemini").length} 組、Groq ${getKeysByType(username, "groq").length} 組）。`;
+        }
+        if (newKey.startsWith("gsk_")) {
+          addKeyToStore(username, "groq", newKey);
+          return `已接入專屬 Groq 備援金鑰（可用：Gemini ${getKeysByType(username, "gemini").length} 組、Groq ${getKeysByType(username, "groq").length} 組）。`;
+        }
+        return "格式錯誤：Gemini 金鑰須以 AIzaSy 開頭，Groq 金鑰須以 gsk_ 開頭。";
+      }
+
+      if (rawText === "/keys") {
+        const gKeys = getKeysByType(username, "gemini");
+        const qKeys = getKeysByType(username, "groq");
+        return `目前帳號（${username}）本機金鑰：\n• Gemini：${gKeys.length} 組\n• Groq 備援：${qKeys.length} 組`;
+      }
+
+      const isTransitCmd = /^\/transit(\s|$)/i.test(rawText);
+      const text = isTransitCmd ? rawText.replace(/^\/transit\s*/i, "").trim() : rawText;
+
+      if (isTransitCmd && !text) {
+        return "請在 /transit 後輸入查詢內容，例如：/transit 長榮 BR198 或 /transit 高鐵左營到台北";
+      }
+
+      let history = getHistory(username);
+      const fileLabel = files.length ? `[附件：${files.map(f => f.name).join(", ")}] ` : "";
+      const storedUserText = fileLabel + (text || "請分析以上附件內容。");
+      history.push({ role: "user", parts: [{ text: storedUserText }] });
+      if (history.length > 6) history = history.slice(history.length - 6);
+
+      const parsedAppContext = await inspectAppUrlsInText(text, username);
+
+      const isTransitTask = isTransitCmd || /(公車|客運|巴士|火車|台鐵|高鐵|捷運|地鐵|輕軌|新幹線|列車|飛機|航班|班機|機票|時刻表|誤點|起飛|降落|轉乘|車站|機場|航廈|登機門|渡輪|flight|train|bus|metro|subway|transit|shinkansen)/i.test(text);
+      const isAppTask = !files.length && /(spotify|youtube|yt|instagram|ig|line|歌單|播放清單|訂閱頻道|貼文|同步訊息|連結應用)/i.test(text);
+      const isActionTask = !files.length && !isTransitCmd && (isAppTask || /(記住|備忘|筆記|待辦|任務|清單|完成|網址|網頁|http)/i.test(text));
+      const isSearchTask = !files.length && !isActionTask && (isTransitTask || /(查|搜尋|天氣|氣溫|新聞|最新|今天|明天|匯率|股價|比賽|比分)/i.test(text));
+
+      const currentParts = [];
+      files.forEach(f => {
+        if ((f.isImage || f.isPdf) && f.data) {
+          currentParts.push({ inlineData: { mimeType: f.mimeType, data: f.data } });
+        } else if (f.data) {
+          currentParts.push({ text: `【檔案：${f.name}】\n${String(f.data).slice(0, 8000)}` });
+        }
+      });
+
+      const nowTaipei = new Date().toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
+      let promptText = isTransitTask
+        ? `${text}\n（目前台灣時間 ${nowTaipei}，請透過 Google 搜尋查詢全球最新交通時刻表、即時航班／車次狀態、誤點與月台或航廈資訊）`
+        : (text || "請直接說明這些圖片或檔案的核心重點。");
+      if (parsedAppContext) promptText += parsedAppContext;
+      currentParts.push({ text: promptText });
+
+      const requestContents = history.slice(0, -1).concat([{ role: "user", parts: currentParts }]);
+
+      let replyText = await tryGeminiEngine(username, requestContents, isActionTask, isSearchTask);
+      if (!replyText) {
+        replyText = await tryGroqEngine(username, history, files, isActionTask, parsedAppContext);
+      }
+
+      if (!replyText) {
+        return "尚未設定可用 API 金鑰或額度已滿。請在左側欄（或工具匣）貼入 Gemini（AIzaSy...）或 Groq（gsk_...）金鑰。";
+      }
+
+      history.push({ role: "model", parts: [{ text: replyText }] });
+      saveHistory(username, history);
+      return replyText;
+    }
+
+    /* --- 多圖片／檔案選取與自動壓縮處理 --- */
+    async function handleFilesSelected(event) {
+      const fileList = Array.from(event.target.files || []);
+      event.target.value = '';
+      if (!fileList.length) return;
+
+      const slotsLeft = 5 - pendingAttachments.length;
+      if (slotsLeft <= 0) return showToast('單次最多可附加 5 個檔案');
+
+      const selected = fileList.slice(0, slotsLeft);
+      if (fileList.length > slotsLeft) showToast(`已選取前 ${slotsLeft} 個檔案（上限 5 個）`);
+
+      for (const file of selected) {
+        if (file.type.startsWith('image/')) {
+          pendingAttachments.push(await compressImageFile(file));
+        } else if (file.type === 'application/pdf') {
+          if (file.size > 4 * 1024 * 1024) {
+            showToast(`${file.name} 超過 4MB 上限`);
+            continue;
+          }
+          pendingAttachments.push({
+            id: 'att-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            name: file.name,
+            mimeType: 'application/pdf',
+            isImage: false,
+            isPdf: true,
+            data: await readFileAsBase64(file)
+          });
+        } else {
+          pendingAttachments.push({
+            id: 'att-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            name: file.name,
+            mimeType: file.type || 'text/plain',
+            isImage: false,
+            isPdf: false,
+            data: await readFileAsText(file)
+          });
+        }
+      }
+      renderAttachmentStrip();
+    }
+
+    function compressImageFile(file) {
+      return new Promise(resolve => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1280;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            resolve({
+              id: 'att-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+              name: file.name,
+              mimeType: 'image/jpeg',
+              isImage: true,
+              isPdf: false,
+              previewUrl: dataUrl,
+              data: dataUrl.split(',')[1]
+            });
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function readFileAsBase64(file) {
+      return new Promise(resolve => {
+        const reader = new FileReader();
+        reader.onload = e => resolve(String(e.target.result).split(',')[1] || '');
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function readFileAsText(file) {
+      return new Promise(resolve => {
+        const reader = new FileReader();
+        reader.onload = e => resolve(String(e.target.result || '').slice(0, 12000));
+        reader.readAsText(file);
+      });
+    }
+
+    function removePendingAttachment(id) {
+      pendingAttachments = pendingAttachments.filter(a => a.id !== id);
+      renderAttachmentStrip();
+    }
+
+    function renderAttachmentStrip() {
+      if (!pendingAttachments.length) {
+        attachmentStrip.classList.add('hidden');
+        attachmentStrip.innerHTML = '';
+        attachBtn.classList.remove('has-files');
+        return;
+      }
+      attachBtn.classList.add('has-files');
+      attachmentStrip.classList.remove('hidden');
+      attachmentStrip.innerHTML = pendingAttachments.map(att => {
+        const mediaHtml = att.isImage
+          ? `<img class="att-preview-thumb" src="${att.previewUrl}" alt="">`
+          : `<span class="att-preview-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg></span>`;
+        return `
+          <div class="att-preview-item">
+            ${mediaHtml}
+            <span class="att-preview-name">${escapeHtml(att.name)}</span>
+            <button class="att-remove-btn spring-btn" onclick="removePendingAttachment('${att.id}')" title="移除">×</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* --- 對話渲染與手勢交互 --- */
+    function setFilter(filter, btnEl) {
+      currentFilter = filter;
+      document.querySelectorAll('.filter-group .pill-btn').forEach(b => b.classList.remove('active'));
+      btnEl.classList.add('active');
+      renderMessages();
+    }
+
+    function formatTime() {
+      const now = new Date();
+      return String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    }
+
+    function buildMessageNode(msg, staggerIdx) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'swipe-wrapper stagger-item';
+      wrapper.dataset.msgId = msg.id;
+      wrapper.style.setProperty('--stagger-idx', Math.min(staggerIdx, 8));
+
+      const actionsBg = document.createElement('div');
+      actionsBg.className = 'swipe-actions-bg';
+      actionsBg.innerHTML = `
+        <button class="swipe-action-pill spring-btn" onclick="copyMsg('${msg.id}')">複製</button>
+        <button class="swipe-action-pill fav spring-btn" onclick="toggleFav('${msg.id}')">${msg.fav ? '取消收藏' : '收藏'}</button>
+        <button class="swipe-action-pill spring-btn" onclick="deleteMsg('${msg.id}')">移除</button>
+      `;
+
+      const row = document.createElement('div');
+      row.className = `msg-row ${msg.role === 'user' ? 'user-row' : 'bot-row'}`;
+
+      const card = document.createElement('div');
+      card.className = `msg-card spring-card ${msg.role} ${msg.fav ? 'bookmarked' : ''}`;
+
+      let attachmentsHtml = '';
+      if (msg.attachments && msg.attachments.length) {
+        const itemsHtml = msg.attachments.map(att => {
+          if (att.isImage && att.previewUrl) {
+            return `<img class="msg-thumb-img" src="${att.previewUrl}" alt="${escapeHtml(att.name)}">`;
+          }
+          return `<span class="msg-file-chip">📄 ${escapeHtml(att.name)}</span>`;
+        }).join('');
+        attachmentsHtml = `<div class="msg-thumbs">${itemsHtml}</div>`;
+      }
+
+      card.innerHTML = `${attachmentsHtml}<div>${escapeHtml(msg.text)}</div><div class="msg-meta"><span>${msg.time}</span>${msg.fav ? '<span class="fav-tag">★ 已收藏</span>' : ''}</div>`;
+
+      let lastTapTime = 0;
+      const triggerRippleAndFav = (clientX, clientY) => {
+        const rect = card.getBoundingClientRect();
+        const ripple = document.createElement('span');
+        ripple.className = 'ripple-wave';
+        ripple.style.left = (clientX - rect.left) + 'px';
+        ripple.style.top = (clientY - rect.top) + 'px';
+        card.appendChild(ripple);
+        setTimeout(() => ripple.remove(), 580);
+        toggleFav(msg.id, true);
+      };
+
+      card.addEventListener('dblclick', e => triggerRippleAndFav(e.clientX, e.clientY));
+
+      let startX = 0, startY = 0, deltaX = 0, isSwiping = false;
+      card.addEventListener('touchstart', e => {
+        if (e.touches.length !== 1) return;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        deltaX = 0;
+        isSwiping = false;
+      }, { passive: true });
+
+      card.addEventListener('touchmove', e => {
+        if (e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - startX;
+        const dy = e.touches[0].clientY - startY;
+        if (!isSwiping && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) isSwiping = true;
+        if (isSwiping && dx < 0) {
+          deltaX = Math.max(dx, -148);
+          row.style.transition = 'none';
+          row.style.transform = `translate3d(${deltaX}px, 0, 0)`;
+        }
+      }, { passive: true });
+
+      card.addEventListener('touchend', e => {
+        row.style.transition = 'transform 0.3s var(--spring-ease)';
+        if (isSwiping) {
+          if (deltaX < -56) {
+            row.style.transform = 'translate3d(-144px, 0, 0)';
+            wrapper.classList.add('swiped');
+          } else {
+            row.style.transform = 'translate3d(0, 0, 0)';
+            wrapper.classList.remove('swiped');
+          }
+          return;
+        }
+        const now = Date.now();
+        if (now - lastTapTime < 280 && e.changedTouches.length === 1) {
+          const t = e.changedTouches[0];
+          triggerRippleAndFav(t.clientX, t.clientY);
+          lastTapTime = 0;
+        } else {
+          lastTapTime = now;
+        }
+      });
+
+      row.appendChild(card);
+      wrapper.appendChild(actionsBg);
+      wrapper.appendChild(row);
+      return wrapper;
+    }
+
+    function appendSingleMessage(msg) {
+      if (messagesState.length > 50) {
+        messagesState.shift();
+        if (chat.firstChild) chat.firstChild.remove();
+      }
+      const keyword = document.getElementById('search-input').value.trim().toLowerCase();
+      if (currentFilter !== 'all' || keyword) {
+        renderMessages();
+        return;
+      }
+      const emptyHint = chat.querySelector('.empty-hint');
+      if (emptyHint) emptyHint.remove();
+      chat.appendChild(buildMessageNode(msg, 0));
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function renderMessages() {
+      const keyword = document.getElementById('search-input').value.trim().toLowerCase();
+      chat.innerHTML = '';
+
+      const filtered = messagesState.filter(m => {
+        if (currentFilter === 'bot' && m.role !== 'bot') return false;
+        if (currentFilter === 'fav' && !m.fav) return false;
+        if (keyword && !m.text.toLowerCase().includes(keyword)) return false;
+        return true;
+      });
+
+      if (!filtered.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-hint';
+        empty.style.cssText = 'text-align:center;color:var(--text-secondary);font-size:13px;padding:32px 16px;';
+        empty.textContent = '目前篩選條件下無符合的對話內容';
+        chat.appendChild(empty);
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      filtered.forEach((msg, idx) => frag.appendChild(buildMessageNode(msg, idx)));
+      chat.appendChild(frag);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function copyMsg(id) {
+      const target = messagesState.find(m => m.id === id);
+      if (!target) return;
+      navigator.clipboard?.writeText(target.text);
+      showToast('已複製訊息內容');
+      renderMessages();
+    }
+
+    function toggleFav(id, silentRender) {
+      const target = messagesState.find(m => m.id === id);
+      if (!target) return;
+      target.fav = !target.fav;
+      showToast(target.fav ? '已加入光波收藏' : '已取消收藏');
+      if (silentRender) setTimeout(() => renderMessages(), 240);
+      else renderMessages();
+    }
+
+    function deleteMsg(id) {
+      messagesState = messagesState.filter(m => m.id !== id);
+      const node = chat.querySelector(`[data-msg-id="${id}"]`);
+      if (node) node.remove();
+      showToast('已從畫面移除該則訊息');
+    }
+
+    function appendSkeletonLoader() {
+      const row = document.createElement('div');
+      row.className = 'msg-row bot-row stagger-item';
+      row.style.setProperty('--stagger-idx', 0);
+      row.innerHTML = `
+        <div class="skeleton-card" style="width:74%;max-width:400px;">
+          <div class="skeleton-line" style="width:36%;"></div>
+          <div class="skeleton-line" style="width:90%;"></div>
+          <div class="skeleton-line" style="width:64%;"></div>
+        </div>
+      `;
+      chat.appendChild(row);
+      chat.scrollTop = chat.scrollHeight;
+      return row;
+    }
+
+    async function send() {
+      const text = input.value.trim();
+      const filesToSend = pendingAttachments.slice();
+      if (!text && !filesToSend.length) return;
+
+      input.value = '';
+      pendingAttachments = [];
+      renderAttachmentStrip();
+
+      const userMsg = {
+        id: 'u-' + Date.now(),
+        role: 'user',
+        text: text || (filesToSend.length ? `已傳送 ${filesToSend.length} 個附件` : ''),
+        attachments: filesToSend,
+        time: formatTime(),
+        fav: false
+      };
+      messagesState.push(userMsg);
+      appendSingleMessage(userMsg);
+
+      sendBtn.disabled = true;
+      const skeletonEl = appendSkeletonLoader();
+
+      try {
+        const replyText = await processMessageLocal(text, filesToSend);
+        skeletonEl.remove();
+        sendBtn.disabled = false;
+        const botMsg = {
+          id: 'b-' + Date.now(),
+          role: 'bot',
+          text: replyText,
+          time: formatTime(),
+          fav: false
+        };
+        messagesState.push(botMsg);
+        appendSingleMessage(botMsg);
+      } catch (err) {
+        skeletonEl.remove();
+        sendBtn.disabled = false;
+        const errMsg = {
+          id: 'e-' + Date.now(),
+          role: 'bot',
+          text: '執行失敗：' + err.message,
+          time: formatTime(),
+          fav: false
+        };
+        messagesState.push(errMsg);
+        appendSingleMessage(errMsg);
+      }
+    }
+
+    function resetMemory() {
+      localStorage.removeItem('kashin_hist_' + currentUser.username);
+      const sysMsg = {
+        id: 'sys-' + Date.now(),
+        role: 'bot',
+        text: '已清除你的對話記憶（個人備忘、待辦、應用連結與金鑰仍保留）。',
+        time: formatTime(),
+        fav: false
+      };
+      messagesState.push(sysMsg);
+      appendSingleMessage(sysMsg);
+      showToast('對話記憶已重置');
+    }
+
+    /* --- 語音輸入引擎 --- */
+    let recognition = null;
+    let isListening = false;
+
+    function resetVoiceUI() {
+      isListening = false;
+      micBtn.classList.remove('recording');
+      input.placeholder = '貼上 Spotify/YT/IG/LINE 連結或輸入指令...';
+    }
+
+    function fallbackToKeyboardVoice(msg) {
+      resetVoiceUI();
+      showToast(msg || '請直接點擊手機鍵盤上的麥克風圖示說話');
+      input.focus();
+    }
+
+    async function toggleVoice() {
+      if (isListening && recognition) {
+        try { recognition.stop(); } catch (e) {}
+        resetVoiceUI();
+        return;
+      }
+
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        fallbackToKeyboardVoice('此環境不支援網頁語音，已開啟鍵盤輸入');
+        return;
+      }
+
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream.getTracks().forEach(track => track.stop());
+        } catch (permErr) {
+          fallbackToKeyboardVoice('麥克風權限未開啟，請改用鍵盤語音輸入');
+          return;
+        }
+      }
+
+      try {
+        recognition = new SpeechRec();
+        recognition.lang = 'zh-TW';
+        recognition.interimResults = true;
+        recognition.continuous = false;
+        recognition.maxAlternatives = 1;
+
+        const baseText = input.value ? input.value.trim() + ' ' : '';
+        let hasFinalSent = false;
+
+        recognition.onstart = () => {
+          isListening = true;
+          micBtn.classList.add('recording');
+          input.placeholder = '正在聆聽語音，請說話...';
+          showToast('語音辨識已啟動，請說話');
+        };
+
+        recognition.onresult = event => {
+          let interim = '';
+          let finalStr = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0].transcript;
+            if (event.results[i].isFinal) finalStr += transcript;
+            else interim += transcript;
+          }
+
+          if (finalStr) {
+            input.value = (baseText + finalStr).trim();
+            if (!hasFinalSent) {
+              hasFinalSent = true;
+              try { recognition.stop(); } catch (e) {}
+              resetVoiceUI();
+              send();
+            }
+          } else if (interim) {
+            input.value = baseText + interim;
+          }
+        };
+
+        recognition.onerror = event => {
+          if (event.error === 'aborted') return;
+          if (event.error === 'no-speech') {
+            resetVoiceUI();
+            showToast('未偵測到語音，請靠近麥克風再試一次');
+          } else if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+            fallbackToKeyboardVoice('網頁語音受限，請使用鍵盤麥克風');
+          } else {
+            resetVoiceUI();
+            showToast('語音辨識異常：' + event.error);
+          }
+        };
+
+        recognition.onend = () => {
+          resetVoiceUI();
+          recognition = null;
+        };
+
+        recognition.start();
+      } catch (err) {
+        fallbackToKeyboardVoice('語音啟動失敗，請改用鍵盤語音');
+      }
+    }
+  </script>
+</body>
+</html>
