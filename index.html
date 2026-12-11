@@ -50,7 +50,6 @@
 
     .hidden { display: none !important; }
 
-    /* 高效能深曜石質感面板（無重疊模糊濾鏡，降低 GPU 負載） */
     .obsidian-panel {
       background: linear-gradient(180deg, rgba(28, 24, 42, 0.88) 0%, rgba(17, 14, 26, 0.94) 100%);
       border: 1px solid var(--border-hairline);
@@ -59,7 +58,6 @@
         0 8px 24px -6px rgba(0, 0, 0, 0.45);
     }
 
-    /* 精修高質感主漸層按鈕 */
     .gradient-accent {
       background: linear-gradient(135deg, #e11d74 0%, #9333ea 100%);
       color: #ffffff;
@@ -103,7 +101,6 @@
       animation-delay: calc(var(--stagger-idx, 0) * 32ms);
     }
 
-    /* 輕量化骨架屏 */
     .skeleton-card {
       background: var(--surface-card);
       border: 1px solid var(--border-hairline);
@@ -126,7 +123,6 @@
       50% { opacity: 0.95; }
     }
 
-    /* 懸浮提示膠囊 */
     #toast-container {
       position: fixed;
       top: calc(12px + var(--safe-top));
@@ -218,19 +214,6 @@
       margin-bottom: 14px;
     }
 
-    .client-setup-box {
-      width: 100%;
-      padding: 14px;
-      border-radius: 20px;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid var(--border-hairline);
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-      text-align: left;
-      margin-top: 4px;
-    }
-
     .capsule-input {
       width: 100%;
       background: rgba(12, 10, 18, 0.75);
@@ -275,12 +258,13 @@
       .desktop-sidebar {
         display: flex;
         flex-direction: column;
-        width: 288px;
+        width: 304px;
         flex-shrink: 0;
         margin: 12px 0 12px 12px;
         border-radius: 24px;
         padding: 16px 14px;
-        gap: 12px;
+        gap: 11px;
+        overflow-y: auto;
       }
       .mobile-only { display: none !important; }
       .desktop-only { display: inline-flex !important; }
@@ -305,7 +289,6 @@
       flex-shrink: 0;
     }
 
-    /* 精修角色與狀態標籤質感 */
     .role-pill {
       font-size: 11px;
       font-weight: 600;
@@ -355,20 +338,21 @@
       font-weight: 600;
       color: var(--text-secondary);
       letter-spacing: 0.04em;
-      padding: 0 8px;
+      padding: 0 6px;
     }
 
     .quick-list {
       flex: 1;
+      min-height: 140px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
     }
 
     .quick-item {
-      padding: 10px 14px;
-      border-radius: 18px;
+      padding: 9px 13px;
+      border-radius: 16px;
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.025) 100%);
       border: 1px solid var(--border-hairline);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
@@ -383,8 +367,8 @@
       background: rgba(255, 255, 255, 0.075);
       border-color: rgba(219, 39, 119, 0.42);
     }
-    .quick-item-title { font-size: 13px; font-weight: 600; }
-    .quick-item-desc { font-size: 11px; color: var(--text-secondary); }
+    .quick-item-title { font-size: 12.5px; font-weight: 600; }
+    .quick-item-desc { font-size: 10.5px; color: var(--text-secondary); }
 
     .main-workspace {
       flex: 1;
@@ -451,7 +435,6 @@
       padding: 7px 8px;
     }
 
-    /* 精修膠囊按鈕質感 */
     .pill-btn {
       padding: 6px 12px;
       border-radius: 9999px;
@@ -837,7 +820,6 @@
       flex-shrink: 0;
     }
 
-    /* 輕量化彈窗遮罩（僅此層保留微模糊） */
     .drawer-backdrop {
       position: fixed;
       inset: 0;
@@ -858,13 +840,14 @@
       right: 0;
       bottom: 0;
       z-index: 70;
-      max-height: 82dvh;
+      max-height: 85dvh;
+      overflow-y: auto;
       border-top-left-radius: 28px;
       border-top-right-radius: 28px;
       background: rgba(18, 15, 28, 0.98);
       border-top: 1px solid var(--border-highlight);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 -12px 40px rgba(0, 0, 0, 0.65);
-      padding: 12px 18px calc(20px + var(--safe-bottom)) 18px;
+      padding: 12px 18px calc(22px + var(--safe-bottom)) 18px;
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -880,11 +863,62 @@
       border-radius: 9999px;
       background: rgba(255, 255, 255, 0.24);
       margin: 0 auto 2px auto;
+      flex-shrink: 0;
     }
 
     .drawer-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .drawer-grid { overflow-y: auto; display: grid; grid-template-columns: 1fr; gap: 8px; }
-    .key-box { display: flex; gap: 8px; align-items: center; }
+    .drawer-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .key-box { display: flex; gap: 6px; align-items: center; }
+
+    /* 共享金鑰池與管理員面板 */
+    .shared-pool-box {
+      border-radius: 18px;
+      padding: 11px 12px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .admin-panel-box {
+      border-radius: 18px;
+      padding: 12px;
+      background: linear-gradient(135deg, rgba(219, 39, 119, 0.11), rgba(147, 51, 234, 0.11));
+      border: 1px solid rgba(244, 114, 182, 0.32);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .key-chip-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+
+    .key-chip-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 12px;
+      background: rgba(12, 10, 18, 0.65);
+      border: 1px solid var(--border-hairline);
+      font-size: 11px;
+    }
+
+    .key-tag-source {
+      font-size: 10px;
+      padding: 1px 7px;
+      border-radius: 9999px;
+      background: rgba(244, 114, 182, 0.18);
+      color: #fbcfe8;
+      white-space: nowrap;
+    }
 
     /* 連結應用程式管理中心彈窗 */
     .modal-overlay {
@@ -982,16 +1016,6 @@
       flex-wrap: wrap;
     }
 
-    .admin-panel-box {
-      border-radius: 18px;
-      padding: 12px;
-      background: linear-gradient(135deg, rgba(219, 39, 119, 0.1), rgba(147, 51, 234, 0.1));
-      border: 1px solid rgba(244, 114, 182, 0.28);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
@@ -1009,23 +1033,14 @@
     <div class="auth-card obsidian-panel stagger-item" style="--stagger-idx: 0;">
       <div class="brand-orb">K</div>
       <div class="brand-title">Kashin Assistant</div>
-      <div class="brand-sub">使用 Google 帳號安全登入個人工作區</div>
+      <div class="brand-sub">使用 Google 帳號登入即可共用全體 AI 引擎</div>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
-      <div id="client-id-setup" class="client-setup-box hidden">
-        <div style="font-size:12px;font-weight:600;color:#f9a8d4;">首次啟用：綁定 Google OAuth Client ID</div>
-        <div style="font-size:11px;color:var(--text-secondary);line-height:1.45;">
-          請貼上 Google Cloud Console 建立的網頁應用程式 Client ID（結尾為 <code>.apps.googleusercontent.com</code>）：
-        </div>
-        <input id="oauth-client-input" class="capsule-input" placeholder="貼上 123456789-xxx.apps.googleusercontent.com">
-        <button class="pill-btn active spring-btn" style="width:100%;justify-content:center;padding:9px;" onclick="saveGoogleClientId()">啟用 Google 登入按鈕</button>
-      </div>
-
       <div id="auth-msg" style="margin-top:8px;font-size:12px;color:#fb7185;min-height:16px;"></div>
       <div class="auth-hint">
-        系統會自動核對你的電子郵件信箱：<br>
-        管理員信箱登入後將自動解鎖「管理員」權限與控制台。
+        全體共享金鑰池已啟用：一般成員登入立即可用，<br>
+        管理員信箱登入自動解鎖金鑰管理與永久封裝控制台。
       </div>
     </div>
   </div>
@@ -1048,27 +1063,36 @@
         連結應用程式（Spotify / YT / IG / LINE）
       </button>
 
-      <!-- 管理員專屬白名單管理區塊 -->
+      <!-- 全體共享金鑰池狀態（所有人可見） -->
+      <div class="shared-pool-box">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <strong style="font-size:12px;color:#e9d5ff;">全體共享 AI 金鑰池</strong>
+          <span id="desktop-shared-keys-status" style="font-size:10px;color:#f9a8d4;font-weight:600;">載入中...</span>
+        </div>
+        <div style="font-size:11px;color:var(--text-secondary);line-height:1.4;">
+          所有登入成員自動共用此金鑰池並支援多組自動輪替。
+        </div>
+      </div>
+
+      <!-- 管理員專屬：新增共享金鑰 + 永久寫入程式碼匯出 -->
       <div id="desktop-admin-box" class="admin-panel-box hidden">
         <div style="display:flex;align-items:center;justify-content:space-between;">
-          <strong style="font-size:12px;color:#fbcfe8;">管理員權限白名單</strong>
-          <span style="font-size:10px;color:var(--text-secondary);">Email 自動驗證</span>
+          <strong style="font-size:12px;color:#fbcfe8;">管理員共享金鑰控制台</strong>
+          <span style="font-size:10px;color:var(--text-secondary);">全員通用</span>
         </div>
-        <div id="desktop-admin-list" style="font-size:11px;color:var(--text-secondary);word-break:break-all;"></div>
         <div class="key-box">
-          <input id="desktop-admin-input" class="capsule-input" style="padding:7px 11px;font-size:11px;" placeholder="新增管理員 Gmail...">
-          <button class="pill-btn active spring-btn" style="padding:6px 10px;font-size:11px;" onclick="addAdminEmailUI('desktop-admin-input')">新增</button>
+          <input id="desktop-key-input" class="capsule-input" style="padding:7px 11px;font-size:11px;" placeholder="填入 AIzaSy... 或 gsk_... 永久共享" onkeydown="if(event.key==='Enter') quickAddKey('desktop-key-input')">
+          <button class="pill-btn active spring-btn" style="padding:6px 10px;font-size:11px;" onclick="quickAddKey('desktop-key-input')">加入</button>
+        </div>
+        <div id="desktop-shared-keys-list" class="key-chip-list"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;padding:6px 8px;" onclick="copyPermanentCodeSnippet()">複製永久程式碼</button>
+          <button class="pill-btn spring-btn" style="justify-content:center;font-size:11px;padding:6px 8px;" onclick="openAppsModal()">雲端同步設定</button>
         </div>
       </div>
 
       <div class="section-label">快捷代理與全球交通指令</div>
       <div id="desktop-quick-list" class="quick-list"></div>
-
-      <div class="section-label">API 金鑰池（本機獨立儲存）</div>
-      <div class="key-box">
-        <input id="desktop-key-input" class="capsule-input" style="padding:8px 12px;font-size:12px;" placeholder="貼上 AIzaSy... 或 gsk_..." onkeydown="if(event.key==='Enter') quickAddKey('desktop-key-input')">
-        <button class="pill-btn active spring-btn" onclick="quickAddKey('desktop-key-input')">加入</button>
-      </div>
     </aside>
 
     <main class="main-workspace">
@@ -1153,13 +1177,25 @@
     <div class="apps-modal-card">
       <div class="drawer-header">
         <div>
-          <strong style="font-size:16px;">連結應用程式（Connected Apps）</strong>
-          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">憑證與資料依你的 Google 帳號隔離儲存於本機</div>
+          <strong style="font-size:16px;">連結應用程式與雲端共享橋接</strong>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">設定服務憑證與全體共享金鑰雲端同步</div>
         </div>
         <button class="pill-btn spring-btn" onclick="closeAppsModal()">關閉</button>
       </div>
 
       <div class="apps-scroll">
+        <div class="app-connect-card">
+          <div class="app-card-top">
+            <strong style="font-size:14px;">全體共享金鑰雲端橋接（Google Apps Script）</strong>
+            <span id="badge-line" class="app-badge">選填即時同步</span>
+          </div>
+          <div class="app-desc">貼上 Google Apps Script Web App 網址後，管理員在網頁輸入的任何金鑰都會即時寫入雲端，所有其他使用者開啟網頁自動同步取得。</div>
+          <div class="app-input-row">
+            <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="https://script.google.com/macros/s/.../exec">
+            <button class="pill-btn active spring-btn" onclick="saveAppCred('gas')">儲存並同步</button>
+          </div>
+        </div>
+
         <div class="app-connect-card">
           <div class="app-card-top">
             <strong style="font-size:14px;">YouTube / YouTube Music</strong>
@@ -1197,18 +1233,6 @@
             <button class="pill-btn spring-btn" onclick="triggerAppRead('幫我讀取我的 Instagram 近期貼文')">讀取貼文</button>
           </div>
         </div>
-
-        <div class="app-connect-card">
-          <div class="app-card-top">
-            <strong style="font-size:14px;">LINE 對話紀錄 / GAS 雲端橋接</strong>
-            <span id="badge-line" class="app-badge">支援 .txt 匯入</span>
-          </div>
-          <div class="app-desc">點輸入框左側「+」可直接上傳 LINE 匯出的 .txt 聊天紀錄進行分析；若有部署 Google Apps Script 後端，也可貼上網址啟用雲端橋接。</div>
-          <div class="app-input-row">
-            <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="選填：https://script.google.com/macros/s/.../exec">
-            <button class="pill-btn active spring-btn" onclick="saveAppCred('gas')">儲存</button>
-          </div>
-        </div>
       </div>
     </div>
   </div>
@@ -1218,27 +1242,36 @@
   <div id="bottom-drawer" class="bottom-drawer">
     <div class="drawer-handle" onclick="closeDrawer()"></div>
     <div class="drawer-header">
-      <strong style="font-size:15px;">快捷代理與工作區設定</strong>
+      <strong style="font-size:15px;">快捷代理與共享金鑰控制台</strong>
       <button class="pill-btn spring-btn" onclick="closeDrawer()">關閉</button>
     </div>
 
-    <!-- 手機版管理員白名單區塊 -->
+    <!-- 全體共享金鑰狀態 -->
+    <div class="shared-pool-box">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <strong style="font-size:12px;color:#e9d5ff;">全體共享 AI 金鑰池</strong>
+        <span id="mobile-shared-keys-status" style="font-size:11px;color:#f9a8d4;font-weight:600;">載入中...</span>
+      </div>
+      <div style="font-size:11px;color:var(--text-secondary);">所有成員登入後自動共用此金鑰池，無需各自填寫。</div>
+    </div>
+
+    <!-- 手機版管理員共享金鑰管理區塊 -->
     <div id="mobile-admin-box" class="admin-panel-box hidden">
       <div style="display:flex;align-items:center;justify-content:space-between;">
-        <strong style="font-size:12px;color:#fbcfe8;">管理員權限控制台（Email 自動驗證）</strong>
-        <span class="role-pill admin-badge" style="font-size:10px;padding:2px 8px;">已授權</span>
+        <strong style="font-size:12px;color:#fbcfe8;">管理員新增共享金鑰（全員可用）</strong>
+        <span class="role-pill admin-badge" style="font-size:10px;padding:2px 8px;">管理員</span>
       </div>
-      <div id="mobile-admin-list" style="font-size:11px;color:var(--text-secondary);word-break:break-all;"></div>
       <div class="key-box">
-        <input id="mobile-admin-input" class="capsule-input" style="padding:8px 12px;font-size:12px;" placeholder="新增其他管理員 Gmail...">
-        <button class="pill-btn active spring-btn" onclick="addAdminEmailUI('mobile-admin-input')">新增</button>
+        <input id="mobile-key-input" class="capsule-input" style="padding:9px 14px;font-size:13px;" placeholder="貼上 AIzaSy... 或 gsk_... 永久共享">
+        <button class="pill-btn active spring-btn" onclick="quickAddKey('mobile-key-input')">新增</button>
+      </div>
+      <div id="mobile-shared-keys-list" class="key-chip-list"></div>
+      <div style="display:flex;gap:6px;">
+        <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;padding:7px;" onclick="copyPermanentCodeSnippet()">複製永久程式碼（寫入軟體）</button>
+        <button class="pill-btn spring-btn" style="justify-content:center;font-size:11px;padding:7px;" onclick="closeDrawer();openAppsModal();">雲端同步</button>
       </div>
     </div>
 
-    <div class="key-box">
-      <input id="mobile-key-input" class="capsule-input" style="padding:9px 14px;font-size:13px;" placeholder="貼上 AIzaSy... 或 gsk_... 擴充額度">
-      <button class="pill-btn active spring-btn" onclick="quickAddKey('mobile-key-input')">新增</button>
-    </div>
     <div id="mobile-quick-list" class="drawer-grid"></div>
   </div>
 
@@ -1252,6 +1285,20 @@
       "jpandmine@gmail.com"
     ];
 
+    /* =========================================================================
+       【永久內建共享金鑰區】把金鑰貼在下方引號內並提交，所有人登入皆可永久直接使用
+       ========================================================================= */
+    const SHARED_GEMINI_KEYS = [
+      // "AIzaSy在這裡貼上你的Gemini金鑰"
+    ];
+
+    const SHARED_GROQ_KEYS = [
+      // "gsk_在這裡貼上你的Groq備援金鑰"
+    ];
+
+    /* 選填：填入 Google Apps Script Web App 網址，管理員在網頁輸入金鑰時會即時同步給所有裝置 */
+    const SHARED_CLOUD_SYNC_URL = "";
+
     const GEMINI_MODEL = "gemini-3.5-flash-lite";
     const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
     const SYSTEM_PROMPT = "你是 Kashin Assistant，極度精簡的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 直接給出核心答案，禁止任何開場白、客套話、表情符號或結尾反問。2. 一般問題控制在 3 句話以內；條列最多 3 點。3. 遇到行程、郵件、待辦、備忘、讀取網頁或讀取已連結應用程式（YouTube、Spotify、Instagram、LINE）需求時直接呼叫工具執行。4. 查詢全球公車、火車、高鐵、地鐵或飛機航班時，主動搜尋最新動態並條列班次、起訖站、時間與誤點狀態。";
@@ -1260,15 +1307,16 @@
     let messagesState = [];
     let pendingAttachments = [];
     let currentUser = { email: '', name: '', picture: '', isAdmin: false };
+    let cloudSyncedKeys = { gemini: [], groq: [] };
 
     const QUICK_COMMANDS = [
-      { title: '連結應用程式中心', desc: '設定 Spotify、YouTube、IG 與 LINE 讀取', openApps: true },
+      { title: '連結應用程式中心', desc: '設定雲端金鑰同步、Spotify、YT 與 IG', openApps: true },
       { title: '查詢全球航班動態', desc: '輸入航班編號查詢起降與登機門', prompt: '/transit 航班 ', fillOnly: true },
       { title: '查詢火車／高鐵時刻', desc: '台鐵、高鐵、日本新幹線等班次', prompt: '/transit 火車高鐵 ', fillOnly: true },
       { title: '查詢公車／地鐵路線', desc: '查詢公車動態、捷運與轉乘資訊', prompt: '/transit 公車捷運 ', fillOnly: true },
       { title: '查看個人待辦清單', desc: '檢視尚未完成的任務項目', prompt: '查看我的待辦清單' },
       { title: '讀取永久備忘錄', desc: '調閱已儲存的重要筆記與資料', prompt: '讀取我的所有備忘錄' },
-      { title: '檢查雙引擎金鑰狀態', desc: '顯示目前 Gemini 與 Groq 可用組數', prompt: '/keys' }
+      { title: '檢查共享金鑰池狀態', desc: '顯示目前全員共用的 Gemini 與 Groq 組數', prompt: '/keys' }
     ];
 
     const authScreen = document.getElementById('auth-screen');
@@ -1291,7 +1339,7 @@
       setTimeout(() => {
         toast.classList.remove('show');
         setTimeout(() => toast.remove(), 260);
-      }, 2200);
+      }, 2400);
     }
 
     function escapeHtml(str) {
@@ -1300,72 +1348,191 @@
       }[m]));
     }
 
-    /* --- 管理員信箱自動偵測與白名單管理 --- */
-    function getAdminEmailsList() {
-      let stored = [];
+    /* --- 全體共享金鑰池管理（內建永久 + 雲端同步 + 本機共享） --- */
+    function getLocalGlobalKeys() {
       try {
-        stored = JSON.parse(localStorage.getItem('kashin_admin_emails') || '[]');
-      } catch (e) {}
-      const combined = new Set([
-        ...PRESET_ADMIN_EMAILS.map(e => String(e).trim().toLowerCase()).filter(Boolean),
-        ...stored.map(e => String(e).trim().toLowerCase()).filter(Boolean)
-      ]);
-      return Array.from(combined);
+        const data = JSON.parse(localStorage.getItem('kashin_global_shared_keys') || '{"gemini":[],"groq":[]}');
+        return {
+          gemini: Array.isArray(data.gemini) ? data.gemini : [],
+          groq: Array.isArray(data.groq) ? data.groq : []
+        };
+      } catch (e) {
+        return { gemini: [], groq: [] };
+      }
     }
 
-    function checkAndAssignAdmin(email) {
-      const cleanEmail = String(email || '').trim().toLowerCase();
-      if (!cleanEmail) return false;
-      const admins = getAdminEmailsList();
-      return admins.includes(cleanEmail);
+    function saveLocalGlobalKeys(obj) {
+      localStorage.setItem('kashin_global_shared_keys', JSON.stringify(obj));
     }
 
-    function renderAdminUI() {
+    function getKeysByType(type) {
+      const preset = type === 'gemini' ? SHARED_GEMINI_KEYS : SHARED_GROQ_KEYS;
+      const cloud = Array.isArray(cloudSyncedKeys[type]) ? cloudSyncedKeys[type] : [];
+      const local = getLocalGlobalKeys()[type] || [];
+      const merged = new Set(
+        [...preset, ...cloud, ...local]
+          .map(k => String(k || '').trim())
+          .filter(k => k && !k.includes('在這裡貼上'))
+      );
+      return Array.from(merged);
+    }
+
+    function maskKey(key) {
+      if (key.length <= 12) return key.slice(0, 4) + '***';
+      return key.slice(0, 8) + '...' + key.slice(-4);
+    }
+
+    function renderSharedKeysUI() {
+      const gKeys = getKeysByType('gemini');
+      const qKeys = getKeysByType('groq');
+      const statusText = `Gemini ${gKeys.length} 組・Groq ${qKeys.length} 組`;
+
+      const dStatus = document.getElementById('desktop-shared-keys-status');
+      const mStatus = document.getElementById('mobile-shared-keys-status');
+      if (dStatus) dStatus.textContent = statusText;
+      if (mStatus) mStatus.textContent = statusText;
+
       const isAdmin = currentUser.isAdmin;
       document.getElementById('desktop-admin-box').classList.toggle('hidden', !isAdmin);
       document.getElementById('mobile-admin-box').classList.toggle('hidden', !isAdmin);
       if (!isAdmin) return;
 
-      const listText = '已授權信箱：' + getAdminEmailsList().join('、');
-      document.getElementById('desktop-admin-list').textContent = listText;
-      document.getElementById('mobile-admin-list').textContent = listText;
+      const presetSet = new Set([...SHARED_GEMINI_KEYS, ...SHARED_GROQ_KEYS].map(k => String(k).trim()));
+      const cloudSet = new Set([...(cloudSyncedKeys.gemini || []), ...(cloudSyncedKeys.groq || [])].map(k => String(k).trim()));
+
+      const items = [
+        ...gKeys.map(k => ({ type: 'gemini', label: 'Gemini', key: k })),
+        ...qKeys.map(k => ({ type: 'groq', label: 'Groq', key: k }))
+      ];
+
+      const html = items.length ? items.map(it => {
+        const isBuiltin = presetSet.has(it.key);
+        const isCloud = cloudSet.has(it.key);
+        const tag = isBuiltin ? '軟體內建' : (isCloud ? '雲端共享' : '本機已存');
+        const delBtn = isBuiltin
+          ? ''
+          : `<button class="pill-btn danger spring-btn" style="padding:2px 7px;font-size:10px;" onclick="removeSharedKey('${it.type}','${escapeHtml(it.key)}')">移除</button>`;
+        return `
+          <div class="key-chip-item">
+            <span style="font-family:monospace;color:#e9d5ff;">${it.label}: ${maskKey(it.key)}</span>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <span class="key-tag-source">${tag}</span>
+              ${delBtn}
+            </div>
+          </div>
+        `;
+      }).join('') : '<div style="font-size:11px;color:var(--text-secondary);">尚未填入共享金鑰，請在上方貼入。</div>';
+
+      document.getElementById('desktop-shared-keys-list').innerHTML = html;
+      document.getElementById('mobile-shared-keys-list').innerHTML = html;
     }
 
-    function addAdminEmailUI(inputId) {
-      if (!currentUser.isAdmin) return showToast('僅管理員可執行此操作');
-      const el = document.getElementById(inputId);
-      const newEmail = el.value.trim().toLowerCase();
-      if (!newEmail || !newEmail.includes('@')) {
-        return showToast('請輸入有效的電子郵件信箱');
+    async function addKeyToSharedPool(type, newKey) {
+      const cleanKey = String(newKey || '').trim();
+      const localStore = getLocalGlobalKeys();
+      if (!localStore[type].includes(cleanKey)) {
+        localStore[type].unshift(cleanKey);
+        saveLocalGlobalKeys(localStore);
       }
-      const admins = getAdminEmailsList();
-      if (!admins.includes(newEmail)) {
-        admins.push(newEmail);
-        localStorage.setItem('kashin_admin_emails', JSON.stringify(admins));
+      renderSharedKeysUI();
+      await pushCloudKeyUpdate('add', type, cleanKey);
+    }
+
+    async function removeSharedKey(type, targetKey) {
+      if (!currentUser.isAdmin) return showToast('僅管理員可移除共享金鑰');
+      const localStore = getLocalGlobalKeys();
+      localStore[type] = localStore[type].filter(k => k !== targetKey);
+      saveLocalGlobalKeys(localStore);
+      if (Array.isArray(cloudSyncedKeys[type])) {
+        cloudSyncedKeys[type] = cloudSyncedKeys[type].filter(k => k !== targetKey);
       }
-      el.value = '';
-      renderAdminUI();
-      showToast(`已將 ${newEmail} 加入管理員`);
+      renderSharedKeysUI();
+      await pushCloudKeyUpdate('remove', type, targetKey);
+      showToast('已從共享金鑰池移除');
+    }
+
+    function copyPermanentCodeSnippet() {
+      const gKeys = getKeysByType('gemini');
+      const qKeys = getKeysByType('groq');
+      const gLines = gKeys.length ? gKeys.map(k => `      "${k}"`).join(',\n') : '      // "AIzaSy..."';
+      const qLines = qKeys.length ? qKeys.map(k => `      "${k}"`).join(',\n') : '      // "gsk_..."';
+
+      const snippet = `    const SHARED_GEMINI_KEYS = [\n${gLines}\n    ];\n\n    const SHARED_GROQ_KEYS = [\n${qLines}\n    ];`;
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(snippet).then(() => {
+          showToast('已複製永久金鑰程式碼！貼回 index.html 即可全員永久生效');
+        }).catch(() => fallbackCopyText(snippet));
+      } else {
+        fallbackCopyText(snippet);
+      }
+    }
+
+    function fallbackCopyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('已複製永久金鑰程式碼！請貼回 index.html');
+      } catch (e) {
+        showToast('複製失敗，請手動複製');
+      }
+      ta.remove();
+    }
+
+    /* --- 雲端共享金鑰同步（Google Apps Script Web App） --- */
+    function getCloudSyncUrl() {
+      const localGas = (localStorage.getItem('kashin_global_cloud_url') || '').trim();
+      return SHARED_CLOUD_SYNC_URL.trim() || localGas;
+    }
+
+    async function syncCloudKeysFromServer() {
+      const url = getCloudSyncUrl();
+      if (!url) return;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && (Array.isArray(data.gemini) || Array.isArray(data.groq))) {
+          cloudSyncedKeys = {
+            gemini: Array.isArray(data.gemini) ? data.gemini : [],
+            groq: Array.isArray(data.groq) ? data.groq : []
+          };
+          renderSharedKeysUI();
+        }
+      } catch (e) {}
+    }
+
+    async function pushCloudKeyUpdate(action, type, key) {
+      const url = getCloudSyncUrl();
+      if (!url) return;
+      try {
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action,
+            type,
+            key,
+            adminEmail: currentUser.email
+          })
+        });
+        await syncCloudKeysFromServer();
+      } catch (e) {}
+    }
+
+    /* --- 管理員信箱自動偵測 --- */
+    function checkAndAssignAdmin(email) {
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      if (!cleanEmail) return false;
+      return PRESET_ADMIN_EMAILS.map(e => e.trim().toLowerCase()).includes(cleanEmail);
     }
 
     /* --- Google Identity Services (GIS) 登入與 JWT 解碼 --- */
-    function getActiveClientId() {
-      return DEFAULT_GOOGLE_CLIENT_ID.trim() || (localStorage.getItem('kashin_google_client_id') || '').trim();
-    }
-
-    function saveGoogleClientId() {
-      const val = document.getElementById('oauth-client-input').value.trim();
-      if (!val || !val.includes('.apps.googleusercontent.com')) {
-        document.getElementById('auth-msg').textContent = '請輸入正確的 Google Client ID（結尾須為 .apps.googleusercontent.com）';
-        return;
-      }
-      localStorage.setItem('kashin_google_client_id', val);
-      document.getElementById('auth-msg').textContent = '';
-      document.getElementById('client-id-setup').classList.add('hidden');
-      initGoogleSignIn();
-      showToast('已儲存 Google Client ID');
-    }
-
     function decodeJwtPayload(token) {
       const base64Url = token.split('.')[1];
       const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
@@ -1392,21 +1559,11 @@
     }
 
     function initGoogleSignIn() {
-      const clientId = getActiveClientId();
-      const setupBox = document.getElementById('client-id-setup');
       const btnContainer = document.getElementById('google-signin-btn');
-
-      if (!clientId) {
-        setupBox.classList.remove('hidden');
-        btnContainer.innerHTML = '';
-        return;
-      }
-
-      setupBox.classList.add('hidden');
       const tryRender = () => {
         if (window.google && google.accounts && google.accounts.id) {
           google.accounts.id.initialize({
-            client_id: clientId,
+            client_id: DEFAULT_GOOGLE_CLIENT_ID,
             callback: handleGoogleCredentialResponse,
             auto_select: false
           });
@@ -1445,7 +1602,7 @@
       authScreen.classList.remove('hidden');
     }
 
-    function enterApp(email, name, picture, isAdmin) {
+    async function enterApp(email, name, picture, isAdmin) {
       currentUser = { email, name, picture, isAdmin };
       authScreen.classList.add('hidden');
       appScreen.classList.remove('hidden');
@@ -1474,18 +1631,19 @@
         badge.classList.toggle('admin-badge', isAdmin);
       });
 
-      renderAdminUI();
+      renderSharedKeysUI();
+      await syncCloudKeysFromServer();
 
-      const gKeys = getKeysByType(email, 'gemini');
-      const qKeys = getKeysByType(email, 'groq');
+      const gKeys = getKeysByType('gemini');
+      const qKeys = getKeysByType('groq');
       const hasKey = gKeys.length > 0 || qKeys.length > 0;
 
       messagesState = [{
         id: 'welcome-' + Date.now(),
         role: 'bot',
         text: hasKey
-          ? `已透過 Google 帳號（${email}）連線${isAdmin ? '，已自動核對為管理員權限' : ''}。目前 Gemini ${gKeys.length} 組、Groq ${qKeys.length} 組金鑰就緒。`
-          : `歡迎 ${name}（${email}）${isAdmin ? '，已自動啟用管理員權限' : ''}！請開啟「工具匣」貼入你的 Gemini（AIzaSy...）或 Groq（gsk_...）金鑰即可開始使用。`,
+          ? `已連線（${email}）${isAdmin ? '，管理員權限已驗證' : ''}。全體共享金鑰池已就緒（Gemini ${gKeys.length} 組、Groq ${qKeys.length} 組），直接輸入問題即可開始使用。`
+          : `歡迎 ${name}（${email}）${isAdmin ? '，已啟用管理員權限！請在左側或工具匣填入共享金鑰即可讓全員使用。' : '！目前共享金鑰池尚未填入金鑰，請通知管理員新增。'}`,
         time: formatTime(),
         fav: false
       }];
@@ -1569,11 +1727,12 @@
       igBadge.classList.toggle('connected', Boolean(cfg.igToken));
 
       const lineBadge = document.getElementById('badge-line');
-      lineBadge.textContent = cfg.gasUrl ? 'GAS 雲端已橋接' : '支援 .txt 匯入';
-      lineBadge.classList.toggle('connected', Boolean(cfg.gasUrl));
+      const hasCloud = Boolean(getCloudSyncUrl());
+      lineBadge.textContent = hasCloud ? '雲端共享已啟用' : '選填即時同步';
+      lineBadge.classList.toggle('connected', hasCloud);
     }
 
-    function saveAppCred(appId) {
+    async function saveAppCred(appId) {
       const cfg = getAppCfg(currentUser.email);
       if (appId === 'youtube') {
         const val = document.getElementById('input-yt-key').value.trim();
@@ -1593,12 +1752,16 @@
       } else if (appId === 'gas') {
         const val = document.getElementById('input-gas-url').value.trim();
         if (!val) return showToast('請輸入 Google Apps Script 部署網址');
-        cfg.gasUrl = val;
+        localStorage.setItem('kashin_global_cloud_url', val);
         document.getElementById('input-gas-url').value = '';
+        refreshAppsBadges();
+        await syncCloudKeysFromServer();
+        showToast('雲端共享金鑰橋接已儲存並同步');
+        return;
       }
       saveAppCfg(currentUser.email, cfg);
       refreshAppsBadges();
-      showToast('連結設定已儲存於本機');
+      showToast('連結設定已儲存');
     }
 
     function triggerAppRead(promptText) {
@@ -1618,6 +1781,7 @@
     }
 
     function quickAddKey(inputId) {
+      if (!currentUser.isAdmin) return showToast('僅管理員可新增全體共享金鑰');
       const el = document.getElementById(inputId);
       const val = el.value.trim();
       if (!val) return showToast('請先貼上 API 金鑰');
@@ -1627,26 +1791,7 @@
       send();
     }
 
-    /* --- 金鑰管理與對話記憶（依 Google Email 隔離） --- */
-    function getKeysByType(accountKey, type) {
-      try {
-        const store = JSON.parse(localStorage.getItem('kashin_keys_' + accountKey) || '{"gemini":[],"groq":[]}');
-        return Array.isArray(store[type]) ? store[type] : [];
-      } catch (e) {
-        return [];
-      }
-    }
-
-    function addKeyToStore(accountKey, type, key) {
-      let store = { gemini: [], groq: [] };
-      try {
-        store = JSON.parse(localStorage.getItem('kashin_keys_' + accountKey) || '{"gemini":[],"groq":[]}');
-      } catch (e) {}
-      if (!Array.isArray(store[type])) store[type] = [];
-      if (!store[type].includes(key)) store[type].unshift(key);
-      localStorage.setItem('kashin_keys_' + accountKey, JSON.stringify(store));
-    }
-
+    /* --- 對話記憶（依個人 Google Email 隔離，互不干擾） --- */
     function getHistory(accountKey) {
       try { return JSON.parse(localStorage.getItem('kashin_hist_' + accountKey) || '[]'); } catch (e) { return []; }
     }
@@ -1795,7 +1940,7 @@
           }
 
           if (app.includes("line")) {
-            return { status: "hint", message: "請點擊輸入框左側「+」上傳 LINE 匯出的 .txt 聊天紀錄進行分析，或在「連結應用」設定 GAS 雲端橋接。" };
+            return { status: "hint", message: "請點擊輸入框左側「+」上傳 LINE 匯出的 .txt 聊天紀錄進行分析。" };
           }
         }
 
@@ -1840,7 +1985,7 @@
     }
 
     async function tryGeminiEngine(accountKey, requestContents, isActionTask, isSearchTask) {
-      const keys = getKeysByType(accountKey, "gemini");
+      const keys = getKeysByType("gemini");
       if (!keys.length) return null;
 
       const localHistory = JSON.parse(JSON.stringify(requestContents));
@@ -1902,7 +2047,7 @@
     }
 
     async function tryGroqEngine(accountKey, history, files, isActionTask, parsedAppContext) {
-      const keys = getKeysByType(accountKey, "groq");
+      const keys = getKeysByType("groq");
       if (!keys.length) return null;
 
       const messages = [{ role: "system", content: SYSTEM_PROMPT }];
@@ -2011,22 +2156,25 @@
       const files = Array.isArray(attachments) ? attachments : [];
 
       if (rawText.startsWith("/addkey ")) {
+        if (!currentUser.isAdmin) {
+          return "權限不足：僅管理員可新增全體共享金鑰。";
+        }
         const newKey = rawText.replace("/addkey ", "").trim();
         if (newKey.startsWith("AIzaSy")) {
-          addKeyToStore(accountKey, "gemini", newKey);
-          return `已加入專屬 Gemini 金鑰（可用：Gemini ${getKeysByType(accountKey, "gemini").length} 組、Groq ${getKeysByType(accountKey, "groq").length} 組）。`;
+          await addKeyToSharedPool("gemini", newKey);
+          return `已將 Gemini 金鑰存入全體共享池（目前全員共用：Gemini ${getKeysByType("gemini").length} 組、Groq ${getKeysByType("groq").length} 組）。\n提示：點擊管理員面板的「複製永久程式碼」並貼回 index.html，即可永久寫入軟體。`;
         }
         if (newKey.startsWith("gsk_")) {
-          addKeyToStore(accountKey, "groq", newKey);
-          return `已接入專屬 Groq 備援金鑰（可用：Gemini ${getKeysByType(accountKey, "gemini").length} 組、Groq ${getKeysByType(accountKey, "groq").length} 組）。`;
+          await addKeyToSharedPool("groq", newKey);
+          return `已將 Groq 備援金鑰存入全體共享池（目前全員共用：Gemini ${getKeysByType("gemini").length} 組、Groq ${getKeysByType("groq").length} 組）。\n提示：點擊管理員面板的「複製永久程式碼」並貼回 index.html，即可永久寫入軟體。`;
         }
         return "格式錯誤：Gemini 金鑰須以 AIzaSy 開頭，Groq 金鑰須以 gsk_ 開頭。";
       }
 
       if (rawText === "/keys") {
-        const gKeys = getKeysByType(accountKey, "gemini");
-        const qKeys = getKeysByType(accountKey, "groq");
-        return `目前帳號（${accountKey}）本機金鑰：\n• Gemini：${gKeys.length} 組\n• Groq 備援：${qKeys.length} 組`;
+        const gKeys = getKeysByType("gemini");
+        const qKeys = getKeysByType("groq");
+        return `全體共享金鑰池狀態（所有登入成員自動共用）：\n• Gemini 主力引擎：${gKeys.length} 組\n• Groq 備援引擎：${qKeys.length} 組`;
       }
 
       const isTransitCmd = /^\/transit(\s|$)/i.test(rawText);
@@ -2073,7 +2221,9 @@
       }
 
       if (!replyText) {
-        return "尚未設定可用 API 金鑰或額度已滿。請開啟「工具匣」貼入 Gemini（AIzaSy...）或 Groq（gsk_...）金鑰。";
+        return currentUser.isAdmin
+          ? "全體共享金鑰池目前無可用金鑰或額度已滿，請在管理員面板貼入 Gemini（AIzaSy...）或 Groq（gsk_...）金鑰。"
+          : "全體共享金鑰池目前無可用金鑰或額度已滿，請通知管理員補充金鑰。";
       }
 
       history.push({ role: "model", parts: [{ text: replyText }] });
@@ -2445,7 +2595,7 @@
       const sysMsg = {
         id: 'sys-' + Date.now(),
         role: 'bot',
-        text: '已清除你的對話記憶（個人備忘、待辦、應用連結與金鑰仍保留）。',
+        text: '已清除你的對話記憶（全體共享金鑰、個人備忘與待辦仍完整保留）。',
         time: formatTime(),
         fav: false
       };
