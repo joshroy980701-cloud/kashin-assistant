@@ -15,9 +15,9 @@
       --violet-glow: #9333ea;
       --text-primary: #ffffff;
       --text-secondary: #b4adc2;
-      --glass-surface: rgba(255, 255, 255, 0.04);
-      --glass-card: rgba(22, 18, 32, 0.82);
-      --glass-border: rgba(255, 255, 255, 0.08);
+      --glass-surface: rgba(255, 255, 255, 0.045);
+      --glass-card: rgba(22, 18, 32, 0.86);
+      --glass-border: rgba(255, 255, 255, 0.09);
       --spring-ease: cubic-bezier(0.22, 1, 0.36, 1);
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -39,8 +39,8 @@
       overflow: hidden;
       background-color: var(--bg-obsidian);
       background-image:
-        radial-gradient(circle at 10% 8%, rgba(219, 39, 119, 0.16) 0%, rgba(219, 39, 119, 0) 44%),
-        radial-gradient(circle at 90% 92%, rgba(147, 51, 234, 0.18) 0%, rgba(147, 51, 234, 0) 48%);
+        radial-gradient(circle at 12% 8%, rgba(219, 39, 119, 0.16) 0%, rgba(219, 39, 119, 0) 44%),
+        radial-gradient(circle at 88% 92%, rgba(147, 51, 234, 0.18) 0%, rgba(147, 51, 234, 0) 48%);
       color: var(--text-primary);
       user-select: none;
     }
@@ -49,15 +49,16 @@
 
     .glass-panel {
       background: var(--glass-surface);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
       border: 1px solid var(--glass-border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
     }
 
     .gradient-accent {
       background: linear-gradient(135deg, var(--rose-glow) 0%, var(--violet-glow) 100%);
       color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       box-shadow: 0 6px 20px -4px rgba(219, 39, 119, 0.42);
     }
 
@@ -67,7 +68,7 @@
       cursor: pointer;
     }
     .spring-btn:hover { transform: translate3d(0, -1px, 0) scale(1.02); }
-    .spring-btn:active { transform: translate3d(0, 0, 0) scale(0.93); }
+    .spring-btn:active { transform: translate3d(0, 0, 0) scale(0.94); }
     .spring-btn:disabled { opacity: 0.4; pointer-events: none; }
 
     .spring-card {
@@ -264,18 +265,19 @@
     .auth-msg { margin-top: 10px; font-size: 12px; text-align: center; color: #fb7185; min-height: 16px; }
     .auth-hint { margin-top: 6px; font-size: 11px; color: var(--text-secondary); text-align: center; line-height: 1.45; }
 
+    /* 主應用容器 */
     #app-screen {
       width: 100%;
       height: 100dvh;
       display: flex;
       overflow: hidden;
       padding-top: var(--safe-top);
-      padding-bottom: var(--safe-bottom);
       padding-left: var(--safe-left);
       padding-right: var(--safe-right);
     }
 
     .desktop-sidebar { display: none; }
+    .desktop-only { display: none !important; }
 
     @media (min-width: 768px) {
       .desktop-sidebar {
@@ -289,6 +291,7 @@
         gap: 12px;
       }
       .mobile-only { display: none !important; }
+      .desktop-only { display: inline-flex !important; }
     }
 
     .sidebar-brand {
@@ -296,9 +299,10 @@
       align-items: center;
       justify-content: space-between;
       padding: 4px 6px;
+      gap: 8px;
     }
 
-    .sidebar-brand-left { display: flex; align-items: center; gap: 9px; }
+    .sidebar-brand-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
 
     .status-pulse {
       width: 8px;
@@ -306,15 +310,20 @@
       border-radius: 50%;
       background: #ec4899;
       box-shadow: 0 0 8px #db2777;
+      flex-shrink: 0;
     }
 
     .role-pill {
       font-size: 11px;
+      font-weight: 600;
       padding: 3px 10px;
       border-radius: 9999px;
       background: rgba(219, 39, 119, 0.16);
       border: 1px solid rgba(219, 39, 119, 0.35);
       color: #f9a8d4;
+      white-space: nowrap;
+      flex-shrink: 0;
+      line-height: 1.25;
     }
 
     .section-label {
@@ -355,16 +364,17 @@
       flex-direction: column;
       min-width: 0;
       height: 100%;
-      padding: 10px 12px 12px 12px;
-      gap: 8px;
+      padding: 10px 12px calc(12px + var(--safe-bottom)) 12px;
+      gap: 10px;
     }
 
+    /* 優化後的頂部控制區 */
     .top-bar {
       border-radius: 24px;
-      padding: 10px 14px;
+      padding: 11px 13px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
       flex-shrink: 0;
     }
 
@@ -373,22 +383,61 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      min-height: 28px;
     }
 
-    .top-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .user-identity-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .header-username {
+      font-size: 15px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* 手機版專屬三等分主功能列 */
+    .mobile-action-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+
+    .mobile-action-row .pill-btn {
+      flex: 1;
+      justify-content: center;
+      padding: 7px 8px;
+    }
 
     .pill-btn {
       padding: 6px 12px;
       border-radius: 9999px;
       border: 1px solid var(--glass-border);
-      background: rgba(255, 255, 255, 0.04);
+      background: rgba(255, 255, 255, 0.045);
       color: var(--text-secondary);
       font-size: 12px;
       font-weight: 500;
       white-space: nowrap;
+      flex-shrink: 0;
       display: inline-flex;
       align-items: center;
       gap: 5px;
+      line-height: 1.25;
     }
 
     .pill-btn.active {
@@ -397,38 +446,61 @@
       border-color: rgba(255, 255, 255, 0.18);
     }
 
-    .pill-btn.danger { color: #fda4af; border-color: rgba(244, 63, 94, 0.25); }
+    .pill-btn.danger { color: #fda4af; border-color: rgba(244, 63, 94, 0.28); }
 
+    /* 篩選與搜尋列：手機版全寬對稱，桌面版並排 */
     .filter-search-row {
       display: flex;
-      align-items: center;
+      flex-direction: column;
       gap: 8px;
-      flex-wrap: wrap;
+      width: 100%;
     }
 
     .filter-group {
       display: flex;
       align-items: center;
       gap: 6px;
-      overflow-x: auto;
-      scrollbar-width: none;
+      width: 100%;
     }
-    .filter-group::-webkit-scrollbar { display: none; }
+
+    .filter-group .pill-btn {
+      flex: 1;
+      justify-content: center;
+      padding: 6px 8px;
+    }
 
     .search-pill-wrap {
-      flex: 1;
-      min-width: 130px;
+      width: 100%;
       position: relative;
       display: flex;
       align-items: center;
     }
 
+    @media (min-width: 768px) {
+      .filter-search-row {
+        flex-direction: row;
+        align-items: center;
+      }
+      .filter-group {
+        width: auto;
+        flex-shrink: 0;
+      }
+      .filter-group .pill-btn {
+        flex: none;
+        padding: 6px 13px;
+      }
+      .search-pill-wrap {
+        flex: 1;
+        min-width: 160px;
+      }
+    }
+
     .search-pill {
       width: 100%;
-      padding: 6px 12px 6px 30px;
+      padding: 7px 14px 7px 32px;
       border-radius: 9999px;
       border: 1px solid var(--glass-border);
-      background: rgba(255, 255, 255, 0.03);
+      background: rgba(255, 255, 255, 0.035);
       color: #ffffff;
       font-size: 12px;
       outline: none;
@@ -438,7 +510,7 @@
 
     .search-icon {
       position: absolute;
-      left: 11px;
+      left: 12px;
       display: flex;
       color: var(--text-secondary);
       pointer-events: none;
@@ -451,7 +523,7 @@
       padding: 4px 2px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
       contain: content;
     }
 
@@ -491,6 +563,7 @@
       border: 1px solid var(--glass-border);
       background: rgba(24, 18, 36, 0.95);
       color: #ffffff;
+      white-space: nowrap;
     }
 
     .swipe-action-pill.fav {
@@ -512,11 +585,11 @@
     .msg-card {
       position: relative;
       overflow: hidden;
-      max-width: 86%;
-      padding: 11px 15px;
+      max-width: 88%;
+      padding: 12px 16px;
       border-radius: 22px;
       font-size: 14px;
-      line-height: 1.52;
+      line-height: 1.6;
       white-space: pre-wrap;
       word-break: break-word;
       user-select: text;
@@ -529,12 +602,13 @@
     .msg-card.bot {
       background: var(--glass-card);
       border: 1px solid var(--glass-border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
       color: var(--text-primary);
       border-bottom-left-radius: 6px;
     }
 
     .msg-card.user {
-      background: linear-gradient(135deg, rgba(219, 39, 119, 0.88) 0%, rgba(147, 51, 234, 0.9) 100%);
+      background: linear-gradient(135deg, rgba(219, 39, 119, 0.9) 0%, rgba(147, 51, 234, 0.92) 100%);
       border: 1px solid rgba(255, 255, 255, 0.18);
       color: #ffffff;
       border-bottom-right-radius: 6px;
@@ -577,9 +651,9 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      margin-top: 5px;
+      margin-top: 6px;
       font-size: 10px;
-      color: rgba(255, 255, 255, 0.55);
+      color: rgba(255, 255, 255, 0.52);
     }
 
     .fav-tag { color: #f9a8d4; font-weight: 600; }
@@ -669,12 +743,13 @@
       flex-shrink: 0;
     }
 
+    /* 底部輸入列：優化比例與防文字截斷 */
     .composer-bar {
       border-radius: 9999px;
-      padding: 6px 7px;
+      padding: 6px 8px;
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       flex-shrink: 0;
     }
 
@@ -683,7 +758,7 @@
       height: 38px;
       border-radius: 50%;
       border: 1px solid var(--glass-border);
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(255, 255, 255, 0.055);
       color: var(--text-primary);
       display: flex;
       align-items: center;
@@ -718,6 +793,7 @@
       font-size: 14px;
       padding: 8px 4px;
       outline: none;
+      text-overflow: ellipsis;
     }
     .composer-input::placeholder { color: var(--text-secondary); }
 
@@ -731,6 +807,7 @@
       flex-shrink: 0;
     }
 
+    /* 手機版底部抽屜彈窗 */
     .drawer-backdrop {
       position: fixed;
       inset: 0;
@@ -774,10 +851,11 @@
       margin: 0 auto 2px auto;
     }
 
-    .drawer-header { display: flex; align-items: center; justify-content: space-between; }
+    .drawer-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .drawer-grid { overflow-y: auto; display: grid; grid-template-columns: 1fr; gap: 8px; }
     .key-box { display: flex; gap: 8px; align-items: center; }
 
+    /* 連結應用程式管理中心彈窗 */
     .modal-overlay {
       position: fixed;
       inset: 0;
@@ -846,6 +924,8 @@
       background: rgba(255, 255, 255, 0.06);
       color: var(--text-secondary);
       border: 1px solid var(--glass-border);
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .app-badge.connected {
@@ -857,7 +937,7 @@
     .app-desc {
       font-size: 12px;
       color: var(--text-secondary);
-      line-height: 1.45;
+      line-height: 1.5;
     }
 
     .app-input-row {
@@ -885,7 +965,7 @@
       <div class="brand-header">
         <div class="brand-orb">K</div>
         <div class="brand-title">Kashin Assistant</div>
-        <div class="brand-sub">GitHub Pages Serverless Workspace</div>
+        <div class="brand-sub">Japanese Deep Obsidian Workspace</div>
       </div>
 
       <div class="capsule-tabs">
@@ -944,21 +1024,28 @@
     <main class="main-workspace">
 
       <header class="top-bar glass-panel">
+        <!-- 第一列：完整顯示帳號與身分徽章 + 登出 -->
         <div class="top-row">
-          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <div class="user-identity-group">
             <span class="status-pulse"></span>
-            <strong id="header-username" style="font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Kashin</strong>
+            <strong id="header-username" class="header-username">Kashin</strong>
             <span id="mobile-role" class="role-pill mobile-only"></span>
           </div>
 
           <div class="top-actions">
-            <button class="pill-btn active spring-btn" onclick="openAppsModal()">連結應用</button>
-            <button class="pill-btn mobile-only spring-btn" onclick="openDrawer()">工具匣</button>
-            <button class="pill-btn spring-btn" onclick="resetMemory()">清除記憶</button>
+            <button class="pill-btn desktop-only spring-btn" onclick="resetMemory()">清除記憶</button>
             <button class="pill-btn danger spring-btn" onclick="logout()">登出</button>
           </div>
         </div>
 
+        <!-- 手機版第二列：三等分核心功能列 -->
+        <div class="mobile-action-row mobile-only">
+          <button class="pill-btn active spring-btn" onclick="openAppsModal()">連結應用</button>
+          <button class="pill-btn spring-btn" onclick="openDrawer()">工具匣</button>
+          <button class="pill-btn spring-btn" onclick="resetMemory()">清除記憶</button>
+        </div>
+
+        <!-- 篩選與搜尋列 -->
         <div class="filter-search-row">
           <div class="filter-group">
             <button class="pill-btn active spring-btn" data-filter="all" onclick="setFilter('all', this)">全部對話</button>
@@ -1000,7 +1087,7 @@
           </svg>
         </button>
 
-        <input id="input" class="composer-input" type="text" placeholder="貼上 Spotify/YT/IG/LINE 連結或輸入指令..." onkeydown="if(event.key==='Enter') send()">
+        <input id="input" class="composer-input" type="text" placeholder="輸入訊息、班次或貼上連結..." onkeydown="if(event.key==='Enter') send()">
 
         <button id="sendBtn" class="send-icon-btn gradient-accent spring-btn" onclick="send()" title="送出訊息" aria-label="送出訊息">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
@@ -1033,7 +1120,7 @@
           </div>
           <div class="app-desc">貼上任何影片或播放清單網址即可自動解析；填入 Google Cloud 的 YouTube Data API v3 Key 可讀取頻道與公開播放清單詳情。</div>
           <div class="app-input-row">
-            <input id="input-yt-key" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="選填：YouTube Data API Key...">
+            <input id="input-yt-key" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="選填：YouTube Data API Key...">
             <button class="pill-btn active spring-btn" onclick="saveAppCred('youtube')">儲存</button>
           </div>
         </div>
@@ -1046,7 +1133,7 @@
           </div>
           <div class="app-desc">貼上 Spotify 單曲、專輯或歌單連結即可解析曲目；綁定 Access Token 可直接讀取個人歌單與收藏曲目。</div>
           <div class="app-input-row">
-            <input id="input-spotify-token" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Spotify Access Token...">
+            <input id="input-spotify-token" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 Spotify Access Token...">
             <button class="pill-btn active spring-btn" onclick="saveAppCred('spotify')">儲存</button>
             <button class="pill-btn spring-btn" onclick="triggerAppRead('幫我讀取我的 Spotify 歌單')">讀取歌單</button>
           </div>
@@ -1060,7 +1147,7 @@
           </div>
           <div class="app-desc">貼上公開貼文或 Reels 連結可由搜尋摘要解析；創作者／商業帳號填入 Graph API Token 可直接讀取近期貼文。</div>
           <div class="app-input-row">
-            <input id="input-ig-token" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 IG Graph API Access Token...">
+            <input id="input-ig-token" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 IG Graph API Access Token...">
             <button class="pill-btn active spring-btn" onclick="saveAppCred('instagram')">儲存</button>
             <button class="pill-btn spring-btn" onclick="triggerAppRead('幫我讀取我的 Instagram 近期貼文')">讀取貼文</button>
           </div>
@@ -1072,9 +1159,9 @@
             <strong style="font-size:14px;">LINE 對話紀錄 / GAS 雲端橋接</strong>
             <span id="badge-line" class="app-badge">支援匯入與橋接</span>
           </div>
-          <div class="app-desc">點輸入框左側「+」可直接上傳 LINE 匯出的 .txt 聊天紀錄進行分析；若你有部署 Google Apps Script 後端，也可貼上網址啟用 Gmail 與行事曆。</div>
+          <div class="app-desc">點輸入框左側「+」可直接上傳 LINE 匯出的 .txt 聊天紀錄進行分析；若你有部署 Google Apps Script 後端，也可貼上網址啟用雲端橋接。</div>
           <div class="app-input-row">
-            <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="選填：https://script.google.com/macros/s/.../exec">
+            <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="選填：https://script.google.com/macros/s/.../exec">
             <button class="pill-btn active spring-btn" onclick="saveAppCred('gas')">儲存</button>
           </div>
         </div>
@@ -1098,9 +1185,6 @@
   </div>
 
   <script>
-    /* =========================================================================
-       Kashin Assistant - Pure Client-Side Engine for GitHub Pages
-       ========================================================================= */
     const GEMINI_MODEL = "gemini-3.5-flash-lite";
     const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
     const SYSTEM_PROMPT = "你是 Kashin Assistant，極度精簡的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 直接給出核心答案，禁止任何開場白、客套話、表情符號或結尾反問。2. 一般問題控制在 3 句話以內；條列最多 3 點。3. 遇到行程、郵件、待辦、備忘、讀取網頁或讀取已連結應用程式（YouTube、Spotify、Instagram、LINE）需求時直接呼叫工具執行。4. 查詢全球公車、火車、高鐵、地鐵或飛機航班時，主動搜尋最新動態並條列班次、起訖站、時間與誤點狀態。";
@@ -1151,7 +1235,6 @@
       }[m]));
     }
 
-    /* --- 本地加密與多帳號驗證模組 --- */
     async function sha256Hex(str) {
       if (window.crypto && window.crypto.subtle) {
         const buf = new TextEncoder().encode(str);
@@ -1301,7 +1384,7 @@
         role: 'bot',
         text: hasKey
           ? `已連線至 ${username} 的工作區（Gemini ${gKeys.length} 組、Groq ${qKeys.length} 組金鑰就緒）。可直接查詢全球交通（/transit）或貼上 Spotify、YouTube、IG 連結讀取資料。`
-          : `歡迎 ${username}！請先在左側欄（手機版請點「工具匣」）貼入你的 Gemini（AIzaSy...）或 Groq（gsk_...）API 金鑰即可開始使用。`,
+          : `歡迎 ${username}！請點「工具匣」貼入你的 Gemini（AIzaSy...）或 Groq（gsk_...）API 金鑰即可開始使用。`,
         time: formatTime(),
         fav: false
       }];
@@ -1367,7 +1450,6 @@
       showToast('已安全登出帳號');
     }
 
-    /* --- 連結應用程式管理中心 --- */
     function getAppCfg(username) {
       try { return JSON.parse(localStorage.getItem('kashin_appcfg_' + username) || '{}'); } catch (e) { return {}; }
     }
@@ -1457,7 +1539,6 @@
       send();
     }
 
-    /* --- 金鑰管理與對話歷史 --- */
     function getKeysByType(username, type) {
       try {
         const store = JSON.parse(localStorage.getItem('kashin_keys_' + username) || '{"gemini":[],"groq":[]}');
@@ -1484,7 +1565,6 @@
       localStorage.setItem('kashin_hist_' + username, JSON.stringify(hist.slice(-6)));
     }
 
-    /* --- 智慧連結直讀解析器 (Spotify / YouTube oEmbed) --- */
     async function inspectAppUrlsInText(text, username) {
       const urls = text.match(/https?:\/\/[^\s]+/gi) || [];
       if (!urls.length) return "";
@@ -1525,7 +1605,6 @@
       return summaries.length ? "\n\n" + summaries.join("\n\n") : "";
     }
 
-    /* --- 工具定義與本地/跨網域執行器 --- */
     function getToolDeclarations() {
       return [
         {
@@ -1627,7 +1706,7 @@
           }
 
           if (app.includes("line")) {
-            return { status: "hint", message: "純前端版本請點擊輸入框左側「+」上傳 LINE 匯出的 .txt 聊天紀錄進行分析，或在「連結應用」設定 GAS 雲端橋接。" };
+            return { status: "hint", message: "請點擊輸入框左側「+」上傳 LINE 匯出的 .txt 聊天紀錄進行分析，或在「連結應用」設定 GAS 雲端橋接。" };
           }
         }
 
@@ -1671,7 +1750,6 @@
       return { status: "unknown_tool" };
     }
 
-    /* --- Gemini & Groq 前端直連雙引擎 --- */
     async function tryGeminiEngine(username, requestContents, isActionTask, isSearchTask) {
       const keys = getKeysByType(username, "gemini");
       if (!keys.length) return null;
@@ -1906,7 +1984,7 @@
       }
 
       if (!replyText) {
-        return "尚未設定可用 API 金鑰或額度已滿。請在左側欄（或工具匣）貼入 Gemini（AIzaSy...）或 Groq（gsk_...）金鑰。";
+        return "尚未設定可用 API 金鑰或額度已滿。請點「工具匣」貼入 Gemini（AIzaSy...）或 Groq（gsk_...）金鑰。";
       }
 
       history.push({ role: "model", parts: [{ text: replyText }] });
@@ -1914,7 +1992,6 @@
       return replyText;
     }
 
-    /* --- 多圖片／檔案選取與自動壓縮處理 --- */
     async function handleFilesSelected(event) {
       const fileList = Array.from(event.target.files || []);
       event.target.value = '';
@@ -2033,7 +2110,6 @@
       }).join('');
     }
 
-    /* --- 對話渲染與手勢交互 --- */
     function setFilter(filter, btnEl) {
       currentFilter = filter;
       document.querySelectorAll('.filter-group .pill-btn').forEach(b => b.classList.remove('active'));
@@ -2289,14 +2365,13 @@
       showToast('對話記憶已重置');
     }
 
-    /* --- 語音輸入引擎 --- */
     let recognition = null;
     let isListening = false;
 
     function resetVoiceUI() {
       isListening = false;
       micBtn.classList.remove('recording');
-      input.placeholder = '貼上 Spotify/YT/IG/LINE 連結或輸入指令...';
+      input.placeholder = '輸入訊息、班次或貼上連結...';
     }
 
     function fallbackToKeyboardVoice(msg) {
