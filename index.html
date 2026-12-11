@@ -8,16 +8,19 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#07060a">
   <title>Kashin Assistant</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     :root {
       --bg-obsidian: #07060a;
+      --surface-elevated: rgba(20, 17, 30, 0.92);
+      --surface-card: rgba(26, 22, 38, 0.94);
+      --surface-pill: rgba(255, 255, 255, 0.055);
+      --border-hairline: rgba(255, 255, 255, 0.1);
+      --border-highlight: rgba(255, 255, 255, 0.18);
       --rose-glow: #db2777;
       --violet-glow: #9333ea;
       --text-primary: #ffffff;
       --text-secondary: #b4adc2;
-      --glass-surface: rgba(255, 255, 255, 0.045);
-      --glass-card: rgba(22, 18, 32, 0.86);
-      --glass-border: rgba(255, 255, 255, 0.09);
       --spring-ease: cubic-bezier(0.22, 1, 0.36, 1);
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -39,60 +42,71 @@
       overflow: hidden;
       background-color: var(--bg-obsidian);
       background-image:
-        radial-gradient(circle at 12% 8%, rgba(219, 39, 119, 0.16) 0%, rgba(219, 39, 119, 0) 44%),
-        radial-gradient(circle at 88% 92%, rgba(147, 51, 234, 0.18) 0%, rgba(147, 51, 234, 0) 48%);
+        radial-gradient(circle at 12% 8%, rgba(219, 39, 119, 0.14) 0%, rgba(219, 39, 119, 0) 42%),
+        radial-gradient(circle at 88% 92%, rgba(147, 51, 234, 0.16) 0%, rgba(147, 51, 234, 0) 46%);
       color: var(--text-primary);
       user-select: none;
     }
 
     .hidden { display: none !important; }
 
-    .glass-panel {
-      background: var(--glass-surface);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid var(--glass-border);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    /* 高效能深曜石質感面板（無重疊模糊濾鏡，降低 GPU 負載） */
+    .obsidian-panel {
+      background: linear-gradient(180deg, rgba(28, 24, 42, 0.88) 0%, rgba(17, 14, 26, 0.94) 100%);
+      border: 1px solid var(--border-hairline);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.09),
+        0 8px 24px -6px rgba(0, 0, 0, 0.45);
     }
 
+    /* 精修高質感主漸層按鈕 */
     .gradient-accent {
-      background: linear-gradient(135deg, var(--rose-glow) 0%, var(--violet-glow) 100%);
+      background: linear-gradient(135deg, #e11d74 0%, #9333ea 100%);
       color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      box-shadow: 0 6px 20px -4px rgba(219, 39, 119, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.32),
+        0 6px 18px -4px rgba(219, 39, 119, 0.48);
     }
 
     .spring-btn {
-      transition: transform 0.28s var(--spring-ease), opacity 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+      transition: transform 0.24s var(--spring-ease), opacity 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
       transform: translate3d(0, 0, 0) scale(1);
       cursor: pointer;
     }
-    .spring-btn:hover { transform: translate3d(0, -1px, 0) scale(1.02); }
-    .spring-btn:active { transform: translate3d(0, 0, 0) scale(0.94); }
-    .spring-btn:disabled { opacity: 0.4; pointer-events: none; }
+    .spring-btn:hover {
+      border-color: var(--border-highlight);
+      transform: translate3d(0, -1px, 0);
+    }
+    .spring-btn:active {
+      transform: translate3d(0, 0, 0) scale(0.95);
+    }
+    .spring-btn:disabled {
+      opacity: 0.4;
+      pointer-events: none;
+    }
 
     .spring-card {
-      transition: transform 0.3s var(--spring-ease), border-color 0.2s ease;
-      transform: translate3d(0, 0, 0) scale(1);
+      transition: transform 0.26s var(--spring-ease), border-color 0.18s ease;
+      transform: translate3d(0, 0, 0);
     }
-    .spring-card:active { transform: translate3d(0, 0, 0) scale(0.985); }
+    .spring-card:active { transform: translate3d(0, 0, 0) scale(0.988); }
 
     @keyframes staggerIn {
-      0% { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.98); }
-      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+      0% { opacity: 0; transform: translate3d(0, 10px, 0); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0); }
     }
 
     .stagger-item {
       opacity: 0;
-      animation: staggerIn 0.38s var(--spring-ease) forwards;
-      animation-delay: calc(var(--stagger-idx, 0) * 40ms);
+      animation: staggerIn 0.32s var(--spring-ease) forwards;
+      animation-delay: calc(var(--stagger-idx, 0) * 32ms);
     }
 
+    /* 輕量化骨架屏 */
     .skeleton-card {
-      position: relative;
-      overflow: hidden;
-      background: var(--glass-card);
-      border: 1px solid var(--glass-border);
+      background: var(--surface-card);
+      border: 1px solid var(--border-hairline);
       border-radius: 20px;
       padding: 15px;
       display: flex;
@@ -103,22 +117,16 @@
     .skeleton-line {
       height: 10px;
       border-radius: 9999px;
-      background: rgba(255, 255, 255, 0.07);
+      background: rgba(255, 255, 255, 0.08);
+      animation: pulseOpacity 1.2s ease-in-out infinite;
     }
 
-    .skeleton-card::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      transform: translate3d(-100%, 0, 0);
-      background: linear-gradient(90deg, transparent 0%, rgba(219, 39, 119, 0.16) 45%, rgba(147, 51, 234, 0.18) 55%, transparent 100%);
-      animation: shimmerSweep 1.4s infinite linear;
+    @keyframes pulseOpacity {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 0.95; }
     }
 
-    @keyframes shimmerSweep {
-      100% { transform: translate3d(100%, 0, 0); }
-    }
-
+    /* 懸浮提示膠囊 */
     #toast-container {
       position: fixed;
       top: calc(12px + var(--safe-top));
@@ -140,15 +148,16 @@
       gap: 8px;
       padding: 8px 16px;
       border-radius: 9999px;
-      background: rgba(18, 14, 28, 0.95);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+      background: rgba(20, 16, 32, 0.96);
+      border: 1px solid var(--border-highlight);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 24px rgba(0, 0, 0, 0.55);
       color: #ffffff;
       font-size: 12px;
       font-weight: 500;
+      letter-spacing: 0.01em;
       opacity: 0;
-      transform: translate3d(0, -18px, 0) scale(0.94);
-      transition: transform 0.34s var(--spring-ease), opacity 0.25s ease;
+      transform: translate3d(0, -14px, 0) scale(0.95);
+      transition: transform 0.28s var(--spring-ease), opacity 0.2s ease;
     }
 
     .capsule-toast.show { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
@@ -158,8 +167,10 @@
       height: 6px;
       border-radius: 50%;
       background: linear-gradient(135deg, var(--rose-glow), var(--violet-glow));
+      flex-shrink: 0;
     }
 
+    /* Google 登入畫面 */
     #auth-screen {
       width: 100%;
       height: 100dvh;
@@ -171,101 +182,82 @@
 
     .auth-card {
       width: 100%;
-      max-width: 380px;
+      max-width: 390px;
       border-radius: 28px;
-      padding: 26px 22px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
-    }
-
-    .brand-header {
+      padding: 28px 24px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 6px;
-      margin-bottom: 20px;
+      text-align: center;
     }
 
     .brand-orb {
-      width: 40px;
-      height: 40px;
+      width: 48px;
+      height: 48px;
       border-radius: 50%;
       background: linear-gradient(135deg, var(--rose-glow), var(--violet-glow));
+      border: 1px solid rgba(255, 255, 255, 0.28);
       display: flex;
       align-items: center;
       justify-content: center;
       font-weight: 700;
-      font-size: 17px;
-      box-shadow: 0 0 20px rgba(219, 39, 119, 0.42);
+      font-size: 20px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 24px rgba(219, 39, 119, 0.42);
+      margin-bottom: 12px;
     }
 
-    .brand-title { font-size: 19px; font-weight: 700; letter-spacing: 0.3px; }
-    .brand-sub { font-size: 12px; color: var(--text-secondary); }
+    .brand-title { font-size: 20px; font-weight: 700; letter-spacing: 0.3px; }
+    .brand-sub { font-size: 12px; color: var(--text-secondary); margin-top: 4px; margin-bottom: 22px; }
 
-    .capsule-tabs {
+    .google-btn-wrap {
+      width: 100%;
+      min-height: 44px;
       display: flex;
-      padding: 4px;
-      border-radius: 9999px;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+    }
+
+    .client-setup-box {
+      width: 100%;
+      padding: 14px;
+      border-radius: 20px;
       background: rgba(255, 255, 255, 0.03);
-      border: 1px solid var(--glass-border);
-      margin-bottom: 18px;
-    }
-
-    .capsule-tab {
-      flex: 1;
-      border: none;
-      background: transparent;
-      color: var(--text-secondary);
-      padding: 8px 12px;
-      border-radius: 9999px;
-      font-size: 13px;
-      font-weight: 600;
-    }
-
-    .capsule-tab.active {
-      background: linear-gradient(135deg, var(--rose-glow), var(--violet-glow));
-      color: #ffffff;
-    }
-
-    .field { margin-bottom: 13px; }
-    .field label {
-      display: block;
-      font-size: 12px;
-      color: var(--text-secondary);
-      margin-bottom: 5px;
-      padding-left: 12px;
+      border: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      text-align: left;
+      margin-top: 4px;
     }
 
     .capsule-input {
       width: 100%;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--glass-border);
+      background: rgba(12, 10, 18, 0.75);
+      border: 1px solid var(--border-hairline);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
       color: #ffffff;
-      padding: 11px 16px;
+      padding: 10px 15px;
       border-radius: 9999px;
-      font-size: 14px;
+      font-size: 13px;
       outline: none;
-      transition: border-color 0.2s ease, background 0.2s ease;
+      transition: border-color 0.18s ease, background 0.18s ease;
     }
 
-    .capsule-input::placeholder { color: rgba(180, 173, 194, 0.5); }
+    .capsule-input::placeholder { color: rgba(180, 173, 194, 0.52); }
     .capsule-input:focus {
-      border-color: rgba(219, 39, 119, 0.65);
-      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(219, 39, 119, 0.7);
+      background: rgba(18, 15, 28, 0.92);
     }
 
-    .auth-submit-btn {
-      width: 100%;
-      padding: 12px 20px;
-      border-radius: 9999px;
-      font-size: 14px;
-      font-weight: 600;
-      margin-top: 6px;
+    .auth-hint {
+      margin-top: 12px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.5;
     }
 
-    .auth-msg { margin-top: 10px; font-size: 12px; text-align: center; color: #fb7185; min-height: 16px; }
-    .auth-hint { margin-top: 6px; font-size: 11px; color: var(--text-secondary); text-align: center; line-height: 1.45; }
-
-    /* 主應用容器 */
+    /* 主工作區 */
     #app-screen {
       width: 100%;
       height: 100dvh;
@@ -283,7 +275,7 @@
       .desktop-sidebar {
         display: flex;
         flex-direction: column;
-        width: 284px;
+        width: 288px;
         flex-shrink: 0;
         margin: 12px 0 12px 12px;
         border-radius: 24px;
@@ -313,24 +305,56 @@
       flex-shrink: 0;
     }
 
+    /* 精修角色與狀態標籤質感 */
     .role-pill {
       font-size: 11px;
       font-weight: 600;
+      letter-spacing: 0.03em;
       padding: 3px 10px;
       border-radius: 9999px;
-      background: rgba(219, 39, 119, 0.16);
-      border: 1px solid rgba(219, 39, 119, 0.35);
-      color: #f9a8d4;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      color: #d8b4fe;
       white-space: nowrap;
       flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       line-height: 1.25;
+    }
+
+    .role-pill.admin-badge {
+      background: linear-gradient(135deg, rgba(219, 39, 119, 0.24) 0%, rgba(147, 51, 234, 0.24) 100%);
+      border: 1px solid rgba(244, 114, 182, 0.45);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 10px rgba(219, 39, 119, 0.22);
+      color: #fbcfe8;
+    }
+
+    .role-pill.admin-badge::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #f472b6;
+      box-shadow: 0 0 6px #f472b6;
+    }
+
+    .user-avatar {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1.5px solid rgba(244, 114, 182, 0.55);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
     }
 
     .section-label {
       font-size: 11px;
       font-weight: 600;
       color: var(--text-secondary);
-      letter-spacing: 0.5px;
+      letter-spacing: 0.04em;
       padding: 0 8px;
     }
 
@@ -345,8 +369,9 @@
     .quick-item {
       padding: 10px 14px;
       border-radius: 18px;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid var(--glass-border);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.025) 100%);
+      border: 1px solid var(--border-hairline);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
       display: flex;
       flex-direction: column;
       gap: 2px;
@@ -354,7 +379,10 @@
       color: var(--text-primary);
     }
 
-    .quick-item:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(219, 39, 119, 0.35); }
+    .quick-item:hover {
+      background: rgba(255, 255, 255, 0.075);
+      border-color: rgba(219, 39, 119, 0.42);
+    }
     .quick-item-title { font-size: 13px; font-weight: 600; }
     .quick-item-desc { font-size: 11px; color: var(--text-secondary); }
 
@@ -368,7 +396,6 @@
       gap: 10px;
     }
 
-    /* 優化後的頂部控制區 */
     .top-bar {
       border-radius: 24px;
       padding: 11px 13px;
@@ -395,8 +422,9 @@
     }
 
     .header-username {
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 700;
+      letter-spacing: 0.01em;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -410,7 +438,6 @@
       flex-shrink: 0;
     }
 
-    /* 手機版專屬三等分主功能列 */
     .mobile-action-row {
       display: flex;
       align-items: center;
@@ -424,14 +451,17 @@
       padding: 7px 8px;
     }
 
+    /* 精修膠囊按鈕質感 */
     .pill-btn {
       padding: 6px 12px;
       border-radius: 9999px;
-      border: 1px solid var(--glass-border);
-      background: rgba(255, 255, 255, 0.045);
-      color: var(--text-secondary);
+      border: 1px solid var(--border-hairline);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.035) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 6px rgba(0, 0, 0, 0.22);
+      color: #d6d0e2;
       font-size: 12px;
       font-weight: 500;
+      letter-spacing: 0.02em;
       white-space: nowrap;
       flex-shrink: 0;
       display: inline-flex;
@@ -441,14 +471,19 @@
     }
 
     .pill-btn.active {
-      background: linear-gradient(135deg, var(--rose-glow), var(--violet-glow));
+      background: linear-gradient(135deg, #e11d74 0%, #9333ea 100%);
       color: #ffffff;
-      border-color: rgba(255, 255, 255, 0.18);
+      font-weight: 600;
+      border-color: rgba(255, 255, 255, 0.24);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 4px 14px -2px rgba(219, 39, 119, 0.42);
     }
 
-    .pill-btn.danger { color: #fda4af; border-color: rgba(244, 63, 94, 0.28); }
+    .pill-btn.danger {
+      color: #fda4af;
+      border-color: rgba(244, 63, 94, 0.32);
+      background: linear-gradient(180deg, rgba(244, 63, 94, 0.12) 0%, rgba(244, 63, 94, 0.05) 100%);
+    }
 
-    /* 篩選與搜尋列：手機版全寬對稱，桌面版並排 */
     .filter-search-row {
       display: flex;
       flex-direction: column;
@@ -499,14 +534,15 @@
       width: 100%;
       padding: 7px 14px 7px 32px;
       border-radius: 9999px;
-      border: 1px solid var(--glass-border);
-      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border-hairline);
+      background: rgba(12, 10, 18, 0.65);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
       color: #ffffff;
       font-size: 12px;
       outline: none;
     }
     .search-pill::placeholder { color: var(--text-secondary); }
-    .search-pill:focus { border-color: rgba(147, 51, 234, 0.6); }
+    .search-pill:focus { border-color: rgba(147, 51, 234, 0.65); }
 
     .search-icon {
       position: absolute;
@@ -524,7 +560,7 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
-      contain: content;
+      contain: layout style;
     }
 
     #chat::-webkit-scrollbar { width: 4px; }
@@ -547,7 +583,7 @@
       z-index: 1;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.2s ease;
+      transition: opacity 0.18s ease;
     }
 
     .swipe-wrapper.swiped .swipe-actions-bg {
@@ -560,8 +596,8 @@
       border-radius: 9999px;
       font-size: 11px;
       font-weight: 600;
-      border: 1px solid var(--glass-border);
-      background: rgba(24, 18, 36, 0.95);
+      border: 1px solid var(--border-hairline);
+      background: rgba(24, 18, 36, 0.96);
       color: #ffffff;
       white-space: nowrap;
     }
@@ -575,7 +611,7 @@
       z-index: 2;
       display: flex;
       width: 100%;
-      transition: transform 0.3s var(--spring-ease);
+      transition: transform 0.28s var(--spring-ease);
       transform: translate3d(0, 0, 0);
     }
 
@@ -600,24 +636,24 @@
     }
 
     .msg-card.bot {
-      background: var(--glass-card);
-      border: 1px solid var(--glass-border);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      background: linear-gradient(180deg, rgba(30, 25, 44, 0.92) 0%, rgba(20, 17, 30, 0.96) 100%);
+      border: 1px solid var(--border-hairline);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px rgba(0, 0, 0, 0.25);
       color: var(--text-primary);
       border-bottom-left-radius: 6px;
     }
 
     .msg-card.user {
-      background: linear-gradient(135deg, rgba(219, 39, 119, 0.9) 0%, rgba(147, 51, 234, 0.92) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: linear-gradient(135deg, #db2777 0%, #9333ea 100%);
+      border: 1px solid rgba(255, 255, 255, 0.22);
       color: #ffffff;
       border-bottom-right-radius: 6px;
-      box-shadow: 0 8px 22px -6px rgba(147, 51, 234, 0.45);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 6px 18px -6px rgba(147, 51, 234, 0.45);
     }
 
     .msg-card.bookmarked {
-      border-color: rgba(219, 39, 119, 0.7);
-      box-shadow: 0 0 18px rgba(219, 39, 119, 0.22);
+      border-color: rgba(244, 114, 182, 0.72);
+      box-shadow: 0 0 16px rgba(219, 39, 119, 0.25);
     }
 
     .msg-thumbs {
@@ -653,7 +689,7 @@
       gap: 10px;
       margin-top: 6px;
       font-size: 10px;
-      color: rgba(255, 255, 255, 0.52);
+      color: rgba(255, 255, 255, 0.55);
     }
 
     .fav-tag { color: #f9a8d4; font-weight: 600; }
@@ -668,7 +704,7 @@
       pointer-events: none;
       background: radial-gradient(circle, rgba(255, 255, 255, 0.85) 0%, rgba(219, 39, 119, 0.5) 48%, transparent 75%);
       transform: translate3d(0, 0, 0) scale(0);
-      animation: lightRipple 0.55s var(--spring-ease) forwards;
+      animation: lightRipple 0.5s var(--spring-ease) forwards;
     }
 
     @keyframes lightRipple {
@@ -689,7 +725,6 @@
     #attachment-strip::-webkit-scrollbar { display: none; }
 
     .att-preview-item {
-      position: relative;
       display: flex;
       align-items: center;
       gap: 7px;
@@ -743,7 +778,6 @@
       flex-shrink: 0;
     }
 
-    /* 底部輸入列：優化比例與防文字截斷 */
     .composer-bar {
       border-radius: 9999px;
       padding: 6px 8px;
@@ -757,8 +791,9 @@
       width: 38px;
       height: 38px;
       border-radius: 50%;
-      border: 1px solid var(--glass-border);
-      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid var(--border-hairline);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
       color: var(--text-primary);
       display: flex;
       align-items: center;
@@ -766,22 +801,17 @@
       flex-shrink: 0;
     }
 
-    .circle-icon-btn:hover {
-      background: rgba(255, 255, 255, 0.09);
-      border-color: rgba(219, 39, 119, 0.4);
-    }
-
     .circle-icon-btn.has-files {
       border-color: rgba(219, 39, 119, 0.65);
       color: #f9a8d4;
-      background: rgba(219, 39, 119, 0.15);
+      background: rgba(219, 39, 119, 0.18);
     }
 
     .circle-icon-btn.recording {
       background: linear-gradient(135deg, #e11d48, #db2777);
       border-color: #fda4af;
       color: #ffffff;
-      box-shadow: 0 0 16px rgba(225, 29, 72, 0.65);
+      box-shadow: 0 0 14px rgba(225, 29, 72, 0.65);
     }
 
     .composer-input {
@@ -807,15 +837,17 @@
       flex-shrink: 0;
     }
 
-    /* 手機版底部抽屜彈窗 */
+    /* 輕量化彈窗遮罩（僅此層保留微模糊） */
     .drawer-backdrop {
       position: fixed;
       inset: 0;
       z-index: 60;
-      background: rgba(7, 6, 10, 0.72);
+      background: rgba(7, 6, 10, 0.76);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.26s ease;
+      transition: opacity 0.22s ease;
     }
 
     .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
@@ -826,19 +858,18 @@
       right: 0;
       bottom: 0;
       z-index: 70;
-      max-height: 78dvh;
+      max-height: 82dvh;
       border-top-left-radius: 28px;
       border-top-right-radius: 28px;
-      background: rgba(16, 13, 24, 0.96);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(18, 15, 28, 0.98);
+      border-top: 1px solid var(--border-highlight);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 -12px 40px rgba(0, 0, 0, 0.65);
       padding: 12px 18px calc(20px + var(--safe-bottom)) 18px;
       display: flex;
       flex-direction: column;
       gap: 12px;
       transform: translate3d(0, 100%, 0);
-      transition: transform 0.36s var(--spring-ease);
+      transition: transform 0.32s var(--spring-ease);
     }
 
     .bottom-drawer.open { transform: translate3d(0, 0, 0); }
@@ -847,7 +878,7 @@
       width: 38px;
       height: 4px;
       border-radius: 9999px;
-      background: rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.24);
       margin: 0 auto 2px auto;
     }
 
@@ -860,14 +891,16 @@
       position: fixed;
       inset: 0;
       z-index: 90;
-      background: rgba(7, 6, 10, 0.76);
+      background: rgba(7, 6, 10, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 16px;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.25s ease;
+      transition: opacity 0.22s ease;
     }
 
     .modal-overlay.open { opacity: 1; pointer-events: auto; }
@@ -877,15 +910,15 @@
       max-width: 480px;
       max-height: 84dvh;
       border-radius: 28px;
-      background: rgba(16, 13, 24, 0.96);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+      background: rgba(18, 15, 28, 0.98);
+      border: 1px solid var(--border-highlight);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 24px 60px rgba(0, 0, 0, 0.75);
       padding: 20px 18px;
       display: flex;
       flex-direction: column;
       gap: 14px;
-      transform: translate3d(0, 18px, 0) scale(0.96);
-      transition: transform 0.34s var(--spring-ease);
+      transform: translate3d(0, 14px, 0) scale(0.97);
+      transition: transform 0.28s var(--spring-ease);
     }
 
     .modal-overlay.open .apps-modal-card {
@@ -904,7 +937,7 @@
       border-radius: 20px;
       padding: 14px;
       background: rgba(255, 255, 255, 0.035);
-      border: 1px solid var(--glass-border);
+      border: 1px solid var(--border-hairline);
       display: flex;
       flex-direction: column;
       gap: 9px;
@@ -919,19 +952,21 @@
 
     .app-badge {
       font-size: 11px;
+      font-weight: 500;
       padding: 3px 10px;
       border-radius: 9999px;
       background: rgba(255, 255, 255, 0.06);
       color: var(--text-secondary);
-      border: 1px solid var(--glass-border);
+      border: 1px solid var(--border-hairline);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
       white-space: nowrap;
       flex-shrink: 0;
     }
 
     .app-badge.connected {
-      background: rgba(219, 39, 119, 0.18);
-      color: #f9a8d4;
-      border-color: rgba(219, 39, 119, 0.42);
+      background: linear-gradient(135deg, rgba(219, 39, 119, 0.22), rgba(147, 51, 234, 0.22));
+      color: #fbcfe8;
+      border-color: rgba(244, 114, 182, 0.45);
     }
 
     .app-desc {
@@ -947,6 +982,16 @@
       flex-wrap: wrap;
     }
 
+    .admin-panel-box {
+      border-radius: 18px;
+      padding: 12px;
+      background: linear-gradient(135deg, rgba(219, 39, 119, 0.1), rgba(147, 51, 234, 0.1));
+      border: 1px solid rgba(244, 114, 182, 0.28);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
@@ -959,48 +1004,40 @@
 
   <div id="toast-container"></div>
 
-  <!-- 登入與註冊畫面 -->
+  <!-- Google 帳號登入畫面 -->
   <div id="auth-screen">
-    <div class="auth-card glass-panel stagger-item" style="--stagger-idx: 0;">
-      <div class="brand-header">
-        <div class="brand-orb">K</div>
-        <div class="brand-title">Kashin Assistant</div>
-        <div class="brand-sub">Japanese Deep Obsidian Workspace</div>
+    <div class="auth-card obsidian-panel stagger-item" style="--stagger-idx: 0;">
+      <div class="brand-orb">K</div>
+      <div class="brand-title">Kashin Assistant</div>
+      <div class="brand-sub">使用 Google 帳號安全登入個人工作區</div>
+
+      <div id="google-signin-btn" class="google-btn-wrap"></div>
+
+      <div id="client-id-setup" class="client-setup-box hidden">
+        <div style="font-size:12px;font-weight:600;color:#f9a8d4;">首次啟用：綁定 Google OAuth Client ID</div>
+        <div style="font-size:11px;color:var(--text-secondary);line-height:1.45;">
+          請貼上 Google Cloud Console 建立的網頁應用程式 Client ID（結尾為 <code>.apps.googleusercontent.com</code>）：
+        </div>
+        <input id="oauth-client-input" class="capsule-input" placeholder="貼上 123456789-xxx.apps.googleusercontent.com">
+        <button class="pill-btn active spring-btn" style="width:100%;justify-content:center;padding:9px;" onclick="saveGoogleClientId()">啟用 Google 登入按鈕</button>
       </div>
 
-      <div class="capsule-tabs">
-        <button id="tab-login" class="capsule-tab active spring-btn" onclick="switchMode('login')">登入帳號</button>
-        <button id="tab-register" class="capsule-tab spring-btn" onclick="switchMode('register')">建立新帳號</button>
+      <div id="auth-msg" style="margin-top:8px;font-size:12px;color:#fb7185;min-height:16px;"></div>
+      <div class="auth-hint">
+        系統會自動核對你的電子郵件信箱：<br>
+        管理員信箱登入後將自動解鎖「管理員」權限與控制台。
       </div>
-
-      <div class="field">
-        <label>使用者帳號（3～20 碼英數或底線）</label>
-        <input id="auth-user" class="capsule-input" type="text" autocomplete="username" placeholder="例如 kashin01" onkeydown="if(event.key==='Enter') submitAuth()">
-      </div>
-
-      <div class="field">
-        <label>登入密碼（至少 4 碼）</label>
-        <input id="auth-pass" class="capsule-input" type="password" autocomplete="current-password" placeholder="輸入密碼" onkeydown="if(event.key==='Enter') submitAuth()">
-      </div>
-
-      <div id="confirm-field" class="field hidden">
-        <label>確認密碼</label>
-        <input id="auth-pass2" class="capsule-input" type="password" autocomplete="new-password" placeholder="再次輸入密碼" onkeydown="if(event.key==='Enter') submitAuth()">
-      </div>
-
-      <button id="auth-submit" class="auth-submit-btn gradient-accent spring-btn" onclick="submitAuth()">進入工作區</button>
-      <div id="auth-msg" class="auth-msg"></div>
-      <div id="auth-hint" class="auth-hint hidden">資料安全儲存於本機瀏覽器，首位註冊者自動成為管理員。</div>
     </div>
   </div>
 
   <!-- 主工作區畫面 -->
   <div id="app-screen" class="hidden">
 
-    <aside class="desktop-sidebar glass-panel">
+    <aside class="desktop-sidebar obsidian-panel">
       <div class="sidebar-brand">
         <div class="sidebar-brand-left">
-          <span class="status-pulse"></span>
+          <img id="desktop-avatar" class="user-avatar hidden" src="" alt="">
+          <span id="desktop-pulse" class="status-pulse"></span>
           <strong style="font-size:15px;">Kashin AI</strong>
         </div>
         <span id="desktop-role" class="role-pill"></span>
@@ -1011,10 +1048,23 @@
         連結應用程式（Spotify / YT / IG / LINE）
       </button>
 
+      <!-- 管理員專屬白名單管理區塊 -->
+      <div id="desktop-admin-box" class="admin-panel-box hidden">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <strong style="font-size:12px;color:#fbcfe8;">管理員權限白名單</strong>
+          <span style="font-size:10px;color:var(--text-secondary);">Email 自動驗證</span>
+        </div>
+        <div id="desktop-admin-list" style="font-size:11px;color:var(--text-secondary);word-break:break-all;"></div>
+        <div class="key-box">
+          <input id="desktop-admin-input" class="capsule-input" style="padding:7px 11px;font-size:11px;" placeholder="新增管理員 Gmail...">
+          <button class="pill-btn active spring-btn" style="padding:6px 10px;font-size:11px;" onclick="addAdminEmailUI('desktop-admin-input')">新增</button>
+        </div>
+      </div>
+
       <div class="section-label">快捷代理與全球交通指令</div>
       <div id="desktop-quick-list" class="quick-list"></div>
 
-      <div class="section-label">API 金鑰池（本機加密儲存）</div>
+      <div class="section-label">API 金鑰池（本機獨立儲存）</div>
       <div class="key-box">
         <input id="desktop-key-input" class="capsule-input" style="padding:8px 12px;font-size:12px;" placeholder="貼上 AIzaSy... 或 gsk_..." onkeydown="if(event.key==='Enter') quickAddKey('desktop-key-input')">
         <button class="pill-btn active spring-btn" onclick="quickAddKey('desktop-key-input')">加入</button>
@@ -1023,11 +1073,11 @@
 
     <main class="main-workspace">
 
-      <header class="top-bar glass-panel">
-        <!-- 第一列：完整顯示帳號與身分徽章 + 登出 -->
+      <header class="top-bar obsidian-panel">
         <div class="top-row">
           <div class="user-identity-group">
-            <span class="status-pulse"></span>
+            <img id="mobile-avatar" class="user-avatar hidden" src="" alt="">
+            <span id="mobile-pulse" class="status-pulse"></span>
             <strong id="header-username" class="header-username">Kashin</strong>
             <span id="mobile-role" class="role-pill mobile-only"></span>
           </div>
@@ -1038,14 +1088,12 @@
           </div>
         </div>
 
-        <!-- 手機版第二列：三等分核心功能列 -->
         <div class="mobile-action-row mobile-only">
           <button class="pill-btn active spring-btn" onclick="openAppsModal()">連結應用</button>
           <button class="pill-btn spring-btn" onclick="openDrawer()">工具匣</button>
           <button class="pill-btn spring-btn" onclick="resetMemory()">清除記憶</button>
         </div>
 
-        <!-- 篩選與搜尋列 -->
         <div class="filter-search-row">
           <div class="filter-group">
             <button class="pill-btn active spring-btn" data-filter="all" onclick="setFilter('all', this)">全部對話</button>
@@ -1066,9 +1114,9 @@
 
       <section id="chat"></section>
 
-      <div id="attachment-strip" class="glass-panel hidden"></div>
+      <div id="attachment-strip" class="obsidian-panel hidden"></div>
 
-      <footer class="composer-bar glass-panel">
+      <footer class="composer-bar obsidian-panel">
         <input id="fileInput" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.js,.html,.css,.py,.xml,.log" class="hidden" onchange="handleFilesSelected(event)">
 
         <button id="attachBtn" class="circle-icon-btn spring-btn" onclick="document.getElementById('fileInput').click()" title="上傳多個圖片或檔案" aria-label="上傳圖片或檔案">
@@ -1106,30 +1154,28 @@
       <div class="drawer-header">
         <div>
           <strong style="font-size:16px;">連結應用程式（Connected Apps）</strong>
-          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">純前端直連解析，憑證僅儲存於你的本機瀏覽器</div>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">憑證與資料依你的 Google 帳號隔離儲存於本機</div>
         </div>
         <button class="pill-btn spring-btn" onclick="closeAppsModal()">關閉</button>
       </div>
 
       <div class="apps-scroll">
-        <!-- YouTube -->
         <div class="app-connect-card">
           <div class="app-card-top">
             <strong style="font-size:14px;">YouTube / YouTube Music</strong>
-            <span id="badge-youtube" class="app-badge">網址直讀已就緒</span>
+            <span id="badge-youtube" class="app-badge">網址直讀模式</span>
           </div>
-          <div class="app-desc">貼上任何影片或播放清單網址即可自動解析；填入 Google Cloud 的 YouTube Data API v3 Key 可讀取頻道與公開播放清單詳情。</div>
+          <div class="app-desc">貼上影片或播放清單網址即可自動解析；填入 YouTube Data API v3 Key 可讀取頻道與公開播放清單詳情。</div>
           <div class="app-input-row">
             <input id="input-yt-key" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="選填：YouTube Data API Key...">
             <button class="pill-btn active spring-btn" onclick="saveAppCred('youtube')">儲存</button>
           </div>
         </div>
 
-        <!-- Spotify -->
         <div class="app-connect-card">
           <div class="app-card-top">
             <strong style="font-size:14px;">Spotify</strong>
-            <span id="badge-spotify" class="app-badge">網址直讀已就緒</span>
+            <span id="badge-spotify" class="app-badge">網址直讀模式</span>
           </div>
           <div class="app-desc">貼上 Spotify 單曲、專輯或歌單連結即可解析曲目；綁定 Access Token 可直接讀取個人歌單與收藏曲目。</div>
           <div class="app-input-row">
@@ -1139,11 +1185,10 @@
           </div>
         </div>
 
-        <!-- Instagram -->
         <div class="app-connect-card">
           <div class="app-card-top">
             <strong style="font-size:14px;">Instagram（IG）</strong>
-            <span id="badge-ig" class="app-badge">網址直讀已就緒</span>
+            <span id="badge-ig" class="app-badge">網址直讀模式</span>
           </div>
           <div class="app-desc">貼上公開貼文或 Reels 連結可由搜尋摘要解析；創作者／商業帳號填入 Graph API Token 可直接讀取近期貼文。</div>
           <div class="app-input-row">
@@ -1153,13 +1198,12 @@
           </div>
         </div>
 
-        <!-- LINE & GAS 雲端橋接 -->
         <div class="app-connect-card">
           <div class="app-card-top">
             <strong style="font-size:14px;">LINE 對話紀錄 / GAS 雲端橋接</strong>
-            <span id="badge-line" class="app-badge">支援匯入與橋接</span>
+            <span id="badge-line" class="app-badge">支援 .txt 匯入</span>
           </div>
-          <div class="app-desc">點輸入框左側「+」可直接上傳 LINE 匯出的 .txt 聊天紀錄進行分析；若你有部署 Google Apps Script 後端，也可貼上網址啟用雲端橋接。</div>
+          <div class="app-desc">點輸入框左側「+」可直接上傳 LINE 匯出的 .txt 聊天紀錄進行分析；若有部署 Google Apps Script 後端，也可貼上網址啟用雲端橋接。</div>
           <div class="app-input-row">
             <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="選填：https://script.google.com/macros/s/.../exec">
             <button class="pill-btn active spring-btn" onclick="saveAppCred('gas')">儲存</button>
@@ -1174,9 +1218,23 @@
   <div id="bottom-drawer" class="bottom-drawer">
     <div class="drawer-handle" onclick="closeDrawer()"></div>
     <div class="drawer-header">
-      <strong style="font-size:15px;">快捷代理與 API 金鑰設定</strong>
+      <strong style="font-size:15px;">快捷代理與工作區設定</strong>
       <button class="pill-btn spring-btn" onclick="closeDrawer()">關閉</button>
     </div>
+
+    <!-- 手機版管理員白名單區塊 -->
+    <div id="mobile-admin-box" class="admin-panel-box hidden">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <strong style="font-size:12px;color:#fbcfe8;">管理員權限控制台（Email 自動驗證）</strong>
+        <span class="role-pill admin-badge" style="font-size:10px;padding:2px 8px;">已授權</span>
+      </div>
+      <div id="mobile-admin-list" style="font-size:11px;color:var(--text-secondary);word-break:break-all;"></div>
+      <div class="key-box">
+        <input id="mobile-admin-input" class="capsule-input" style="padding:8px 12px;font-size:12px;" placeholder="新增其他管理員 Gmail...">
+        <button class="pill-btn active spring-btn" onclick="addAdminEmailUI('mobile-admin-input')">新增</button>
+      </div>
+    </div>
+
     <div class="key-box">
       <input id="mobile-key-input" class="capsule-input" style="padding:9px 14px;font-size:13px;" placeholder="貼上 AIzaSy... 或 gsk_... 擴充額度">
       <button class="pill-btn active spring-btn" onclick="quickAddKey('mobile-key-input')">新增</button>
@@ -1185,16 +1243,23 @@
   </div>
 
   <script>
+    /* =========================================================================
+       【核心設定區】已綁定你的 Google OAuth Client ID 與管理員 Gmail
+       ========================================================================= */
+    const DEFAULT_GOOGLE_CLIENT_ID = "193754663600-o6t3t00fesfg440vkmv9676piququ0kr.apps.googleusercontent.com";
+    const PRESET_ADMIN_EMAILS = [
+      "joshroy980701@gmail.com",
+      "jpandmine@gmail.com"
+    ];
+
     const GEMINI_MODEL = "gemini-3.5-flash-lite";
     const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
     const SYSTEM_PROMPT = "你是 Kashin Assistant，極度精簡的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 直接給出核心答案，禁止任何開場白、客套話、表情符號或結尾反問。2. 一般問題控制在 3 句話以內；條列最多 3 點。3. 遇到行程、郵件、待辦、備忘、讀取網頁或讀取已連結應用程式（YouTube、Spotify、Instagram、LINE）需求時直接呼叫工具執行。4. 查詢全球公車、火車、高鐵、地鐵或飛機航班時，主動搜尋最新動態並條列班次、起訖站、時間與誤點狀態。";
 
-    let authMode = 'login';
-    let sessionToken = localStorage.getItem('kashin_token') || '';
     let currentFilter = 'all';
     let messagesState = [];
     let pendingAttachments = [];
-    let currentUser = { username: '', isAdmin: false };
+    let currentUser = { email: '', name: '', picture: '', isAdmin: false };
 
     const QUICK_COMMANDS = [
       { title: '連結應用程式中心', desc: '設定 Spotify、YouTube、IG 與 LINE 讀取', openApps: true },
@@ -1225,7 +1290,7 @@
       requestAnimationFrame(() => toast.classList.add('show'));
       setTimeout(() => {
         toast.classList.remove('show');
-        setTimeout(() => toast.remove(), 320);
+        setTimeout(() => toast.remove(), 260);
       }, 2200);
     }
 
@@ -1235,97 +1300,209 @@
       }[m]));
     }
 
-    async function sha256Hex(str) {
-      if (window.crypto && window.crypto.subtle) {
-        const buf = new TextEncoder().encode(str);
-        const hashBuf = await window.crypto.subtle.digest('SHA-256', buf);
-        return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    /* --- 管理員信箱自動偵測與白名單管理 --- */
+    function getAdminEmailsList() {
+      let stored = [];
+      try {
+        stored = JSON.parse(localStorage.getItem('kashin_admin_emails') || '[]');
+      } catch (e) {}
+      const combined = new Set([
+        ...PRESET_ADMIN_EMAILS.map(e => String(e).trim().toLowerCase()).filter(Boolean),
+        ...stored.map(e => String(e).trim().toLowerCase()).filter(Boolean)
+      ]);
+      return Array.from(combined);
+    }
+
+    function checkAndAssignAdmin(email) {
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      if (!cleanEmail) return false;
+      const admins = getAdminEmailsList();
+      return admins.includes(cleanEmail);
+    }
+
+    function renderAdminUI() {
+      const isAdmin = currentUser.isAdmin;
+      document.getElementById('desktop-admin-box').classList.toggle('hidden', !isAdmin);
+      document.getElementById('mobile-admin-box').classList.toggle('hidden', !isAdmin);
+      if (!isAdmin) return;
+
+      const listText = '已授權信箱：' + getAdminEmailsList().join('、');
+      document.getElementById('desktop-admin-list').textContent = listText;
+      document.getElementById('mobile-admin-list').textContent = listText;
+    }
+
+    function addAdminEmailUI(inputId) {
+      if (!currentUser.isAdmin) return showToast('僅管理員可執行此操作');
+      const el = document.getElementById(inputId);
+      const newEmail = el.value.trim().toLowerCase();
+      if (!newEmail || !newEmail.includes('@')) {
+        return showToast('請輸入有效的電子郵件信箱');
       }
-      let h = 2166136261;
-      for (let i = 0; i < str.length; i++) {
-        h ^= str.charCodeAt(i);
-        h = Math.imul(h, 16777619);
+      const admins = getAdminEmailsList();
+      if (!admins.includes(newEmail)) {
+        admins.push(newEmail);
+        localStorage.setItem('kashin_admin_emails', JSON.stringify(admins));
       }
-      return (h >>> 0).toString(16).padStart(8, '0');
+      el.value = '';
+      renderAdminUI();
+      showToast(`已將 ${newEmail} 加入管理員`);
     }
 
-    function getUsersDB() {
-      try { return JSON.parse(localStorage.getItem('kashin_users_db') || '{}'); } catch (e) { return {}; }
-    }
-    function saveUsersDB(db) {
-      localStorage.setItem('kashin_users_db', JSON.stringify(db));
-    }
-    function getSessionsDB() {
-      try { return JSON.parse(localStorage.getItem('kashin_sessions_db') || '{}'); } catch (e) { return {}; }
-    }
-    function saveSessionsDB(db) {
-      localStorage.setItem('kashin_sessions_db', JSON.stringify(db));
+    /* --- Google Identity Services (GIS) 登入與 JWT 解碼 --- */
+    function getActiveClientId() {
+      return DEFAULT_GOOGLE_CLIENT_ID.trim() || (localStorage.getItem('kashin_google_client_id') || '').trim();
     }
 
-    async function registerUserLocal(rawUsername, password) {
-      const username = String(rawUsername || "").trim().toLowerCase();
-      const pwd = String(password || "");
-      if (!/^[a-z0-9_]{3,20}$/.test(username)) {
-        return { ok: false, error: "帳號須為 3～20 碼英文字母、數字或底線。" };
+    function saveGoogleClientId() {
+      const val = document.getElementById('oauth-client-input').value.trim();
+      if (!val || !val.includes('.apps.googleusercontent.com')) {
+        document.getElementById('auth-msg').textContent = '請輸入正確的 Google Client ID（結尾須為 .apps.googleusercontent.com）';
+        return;
       }
-      if (pwd.length < 4) {
-        return { ok: false, error: "密碼長度至少需要 4 個字元。" };
-      }
-      const users = getUsersDB();
-      if (users[username]) {
-        return { ok: false, error: "此帳號已被註冊，請更換其他名稱。" };
-      }
-      const isAdmin = Object.keys(users).length === 0;
-      const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
-      const hash = await sha256Hex(pwd + salt);
-      users[username] = { username, salt, hash, isAdmin, createdAt: new Date().toISOString() };
-      saveUsersDB(users);
-
-      const token = 'tok_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
-      const sessions = getSessionsDB();
-      sessions[token] = username;
-      saveSessionsDB(sessions);
-      return { ok: true, token, username, isAdmin };
+      localStorage.setItem('kashin_google_client_id', val);
+      document.getElementById('auth-msg').textContent = '';
+      document.getElementById('client-id-setup').classList.add('hidden');
+      initGoogleSignIn();
+      showToast('已儲存 Google Client ID');
     }
 
-    async function loginUserLocal(rawUsername, password) {
-      const username = String(rawUsername || "").trim().toLowerCase();
-      const pwd = String(password || "");
-      const users = getUsersDB();
-      const userObj = users[username];
-      if (!userObj) return { ok: false, error: "帳號或密碼錯誤。" };
-
-      const hash = await sha256Hex(pwd + userObj.salt);
-      if (hash !== userObj.hash) return { ok: false, error: "帳號或密碼錯誤。" };
-
-      const token = 'tok_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
-      const sessions = getSessionsDB();
-      sessions[token] = username;
-      saveSessionsDB(sessions);
-      return { ok: true, token, username, isAdmin: Boolean(userObj.isAdmin) };
+    function decodeJwtPayload(token) {
+      const base64Url = token.split('.')[1];
+      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      const jsonPayload = decodeURIComponent(
+        atob(base64).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')
+      );
+      return JSON.parse(jsonPayload);
     }
 
-    function verifySessionLocal(token) {
-      if (!token) return { ok: false };
-      const sessions = getSessionsDB();
-      const username = sessions[token];
-      if (!username) return { ok: false };
-      const users = getUsersDB();
-      const userObj = users[username];
-      if (!userObj) return { ok: false };
-      return { ok: true, username, isAdmin: Boolean(userObj.isAdmin) };
+    function handleGoogleCredentialResponse(response) {
+      try {
+        const profile = decodeJwtPayload(response.credential);
+        const email = String(profile.email || '').toLowerCase();
+        const name = profile.name || email.split('@')[0];
+        const picture = profile.picture || '';
+        const isAdmin = checkAndAssignAdmin(email);
+
+        const sessionData = { email, name, picture, exp: profile.exp || 0 };
+        localStorage.setItem('kashin_google_session', JSON.stringify(sessionData));
+        enterApp(email, name, picture, isAdmin);
+      } catch (err) {
+        document.getElementById('auth-msg').textContent = 'Google 登入驗證解析失敗，請重試。';
+      }
+    }
+
+    function initGoogleSignIn() {
+      const clientId = getActiveClientId();
+      const setupBox = document.getElementById('client-id-setup');
+      const btnContainer = document.getElementById('google-signin-btn');
+
+      if (!clientId) {
+        setupBox.classList.remove('hidden');
+        btnContainer.innerHTML = '';
+        return;
+      }
+
+      setupBox.classList.add('hidden');
+      const tryRender = () => {
+        if (window.google && google.accounts && google.accounts.id) {
+          google.accounts.id.initialize({
+            client_id: clientId,
+            callback: handleGoogleCredentialResponse,
+            auto_select: false
+          });
+          btnContainer.innerHTML = '';
+          google.accounts.id.renderButton(btnContainer, {
+            theme: 'filled_black',
+            size: 'large',
+            shape: 'pill',
+            text: 'signin_with',
+            locale: 'zh-TW',
+            width: 280
+          });
+        } else {
+          setTimeout(tryRender, 150);
+        }
+      };
+      tryRender();
     }
 
     window.onload = function() {
       renderQuickCommands();
-      const res = verifySessionLocal(sessionToken);
-      if (res.ok) {
-        enterApp(res.username, res.isAdmin);
-      } else {
-        localStorage.removeItem('kashin_token');
-        showAuth();
-      }
+      try {
+        const saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
+        if (saved && saved.email) {
+          const isAdmin = checkAndAssignAdmin(saved.email);
+          enterApp(saved.email, saved.name, saved.picture, isAdmin);
+          return;
+        }
+      } catch (e) {}
+      showAuth();
+      initGoogleSignIn();
     };
+
+    function showAuth() {
+      appScreen.classList.add('hidden');
+      authScreen.classList.remove('hidden');
+    }
+
+    function enterApp(email, name, picture, isAdmin) {
+      currentUser = { email, name, picture, isAdmin };
+      authScreen.classList.add('hidden');
+      appScreen.classList.remove('hidden');
+
+      document.getElementById('header-username').textContent = name || email;
+
+      const setAvatar = (imgId, pulseId) => {
+        const imgEl = document.getElementById(imgId);
+        const pulseEl = document.getElementById(pulseId);
+        if (picture) {
+          imgEl.src = picture;
+          imgEl.classList.remove('hidden');
+          pulseEl.classList.add('hidden');
+        } else {
+          imgEl.classList.add('hidden');
+          pulseEl.classList.remove('hidden');
+        }
+      };
+      setAvatar('desktop-avatar', 'desktop-pulse');
+      setAvatar('mobile-avatar', 'mobile-pulse');
+
+      const roleText = isAdmin ? '管理員' : '標準成員';
+      ['desktop-role', 'mobile-role'].forEach(id => {
+        const badge = document.getElementById(id);
+        badge.textContent = roleText;
+        badge.classList.toggle('admin-badge', isAdmin);
+      });
+
+      renderAdminUI();
+
+      const gKeys = getKeysByType(email, 'gemini');
+      const qKeys = getKeysByType(email, 'groq');
+      const hasKey = gKeys.length > 0 || qKeys.length > 0;
+
+      messagesState = [{
+        id: 'welcome-' + Date.now(),
+        role: 'bot',
+        text: hasKey
+          ? `已透過 Google 帳號（${email}）連線${isAdmin ? '，已自動核對為管理員權限' : ''}。目前 Gemini ${gKeys.length} 組、Groq ${qKeys.length} 組金鑰就緒。`
+          : `歡迎 ${name}（${email}）${isAdmin ? '，已自動啟用管理員權限' : ''}！請開啟「工具匣」貼入你的 Gemini（AIzaSy...）或 Groq（gsk_...）金鑰即可開始使用。`,
+        time: formatTime(),
+        fav: false
+      }];
+      renderMessages();
+      showToast(isAdmin ? `管理員已驗證：${email}` : `已登入：${email}`);
+    }
+
+    function logout() {
+      localStorage.removeItem('kashin_google_session');
+      if (window.google && google.accounts && google.accounts.id) {
+        google.accounts.id.disableAutoSelect();
+      }
+      currentUser = { email: '', name: '', picture: '', isAdmin: false };
+      showAuth();
+      initGoogleSignIn();
+      showToast('已登出 Google 帳號');
+    }
 
     function renderQuickCommands() {
       const desktopList = document.getElementById('desktop-quick-list');
@@ -1360,101 +1537,12 @@
       });
     }
 
-    function showAuth() {
-      appScreen.classList.add('hidden');
-      authScreen.classList.remove('hidden');
+    /* --- 連結應用程式管理中心 --- */
+    function getAppCfg(accountKey) {
+      try { return JSON.parse(localStorage.getItem('kashin_appcfg_' + accountKey) || '{}'); } catch (e) { return {}; }
     }
-
-    function enterApp(username, isAdmin) {
-      currentUser = { username, isAdmin };
-      authScreen.classList.add('hidden');
-      appScreen.classList.remove('hidden');
-
-      document.getElementById('header-username').textContent = '@' + username;
-      const roleText = isAdmin ? '管理員' : '標準成員';
-      document.getElementById('desktop-role').textContent = roleText;
-      document.getElementById('mobile-role').textContent = roleText;
-
-      const gKeys = getKeysByType(username, 'gemini');
-      const qKeys = getKeysByType(username, 'groq');
-      const hasKey = gKeys.length > 0 || qKeys.length > 0;
-
-      messagesState = [{
-        id: 'welcome-' + Date.now(),
-        role: 'bot',
-        text: hasKey
-          ? `已連線至 ${username} 的工作區（Gemini ${gKeys.length} 組、Groq ${qKeys.length} 組金鑰就緒）。可直接查詢全球交通（/transit）或貼上 Spotify、YouTube、IG 連結讀取資料。`
-          : `歡迎 ${username}！請點「工具匣」貼入你的 Gemini（AIzaSy...）或 Groq（gsk_...）API 金鑰即可開始使用。`,
-        time: formatTime(),
-        fav: false
-      }];
-      renderMessages();
-      showToast(`歡迎回來，@${username}`);
-    }
-
-    function switchMode(mode) {
-      authMode = mode;
-      document.getElementById('auth-msg').textContent = '';
-      document.getElementById('tab-login').classList.toggle('active', mode === 'login');
-      document.getElementById('tab-register').classList.toggle('active', mode === 'register');
-      document.getElementById('confirm-field').classList.toggle('hidden', mode === 'login');
-      document.getElementById('auth-hint').classList.toggle('hidden', mode === 'login');
-      document.getElementById('auth-submit').textContent = mode === 'login' ? '進入工作區' : '建立帳號並進入';
-    }
-
-    async function submitAuth() {
-      const user = document.getElementById('auth-user').value.trim();
-      const pass = document.getElementById('auth-pass').value;
-      const pass2 = document.getElementById('auth-pass2').value;
-      const msgEl = document.getElementById('auth-msg');
-      const btn = document.getElementById('auth-submit');
-
-      if (!user || !pass) {
-        msgEl.textContent = '請輸入帳號與密碼。';
-        return;
-      }
-      if (authMode === 'register' && pass !== pass2) {
-        msgEl.textContent = '兩次輸入的密碼不一致。';
-        return;
-      }
-
-      msgEl.textContent = '';
-      btn.disabled = true;
-      btn.textContent = '驗證中...';
-
-      const res = authMode === 'login'
-        ? await loginUserLocal(user, pass)
-        : await registerUserLocal(user, pass);
-
-      btn.disabled = false;
-      btn.textContent = authMode === 'login' ? '進入工作區' : '建立帳號並進入';
-
-      if (res.ok) {
-        sessionToken = res.token;
-        localStorage.setItem('kashin_token', sessionToken);
-        enterApp(res.username, res.isAdmin);
-      } else {
-        msgEl.textContent = res.error;
-      }
-    }
-
-    function logout() {
-      const sessions = getSessionsDB();
-      delete sessions[sessionToken];
-      saveSessionsDB(sessions);
-      sessionToken = '';
-      localStorage.removeItem('kashin_token');
-      document.getElementById('auth-pass').value = '';
-      document.getElementById('auth-pass2').value = '';
-      showAuth();
-      showToast('已安全登出帳號');
-    }
-
-    function getAppCfg(username) {
-      try { return JSON.parse(localStorage.getItem('kashin_appcfg_' + username) || '{}'); } catch (e) { return {}; }
-    }
-    function saveAppCfg(username, cfg) {
-      localStorage.setItem('kashin_appcfg_' + username, JSON.stringify(cfg));
+    function saveAppCfg(accountKey, cfg) {
+      localStorage.setItem('kashin_appcfg_' + accountKey, JSON.stringify(cfg));
     }
 
     function openAppsModal() {
@@ -1467,7 +1555,7 @@
     }
 
     function refreshAppsBadges() {
-      const cfg = getAppCfg(currentUser.username);
+      const cfg = getAppCfg(currentUser.email);
       const ytBadge = document.getElementById('badge-youtube');
       ytBadge.textContent = cfg.ytKey ? 'API Key 已綁定' : '網址直讀模式';
       ytBadge.classList.toggle('connected', Boolean(cfg.ytKey));
@@ -1486,7 +1574,7 @@
     }
 
     function saveAppCred(appId) {
-      const cfg = getAppCfg(currentUser.username);
+      const cfg = getAppCfg(currentUser.email);
       if (appId === 'youtube') {
         const val = document.getElementById('input-yt-key').value.trim();
         if (!val) return showToast('請輸入 YouTube API Key');
@@ -1508,7 +1596,7 @@
         cfg.gasUrl = val;
         document.getElementById('input-gas-url').value = '';
       }
-      saveAppCfg(currentUser.username, cfg);
+      saveAppCfg(currentUser.email, cfg);
       refreshAppsBadges();
       showToast('連結設定已儲存於本機');
     }
@@ -1539,36 +1627,37 @@
       send();
     }
 
-    function getKeysByType(username, type) {
+    /* --- 金鑰管理與對話記憶（依 Google Email 隔離） --- */
+    function getKeysByType(accountKey, type) {
       try {
-        const store = JSON.parse(localStorage.getItem('kashin_keys_' + username) || '{"gemini":[],"groq":[]}');
+        const store = JSON.parse(localStorage.getItem('kashin_keys_' + accountKey) || '{"gemini":[],"groq":[]}');
         return Array.isArray(store[type]) ? store[type] : [];
       } catch (e) {
         return [];
       }
     }
 
-    function addKeyToStore(username, type, key) {
+    function addKeyToStore(accountKey, type, key) {
       let store = { gemini: [], groq: [] };
       try {
-        store = JSON.parse(localStorage.getItem('kashin_keys_' + username) || '{"gemini":[],"groq":[]}');
+        store = JSON.parse(localStorage.getItem('kashin_keys_' + accountKey) || '{"gemini":[],"groq":[]}');
       } catch (e) {}
       if (!Array.isArray(store[type])) store[type] = [];
       if (!store[type].includes(key)) store[type].unshift(key);
-      localStorage.setItem('kashin_keys_' + username, JSON.stringify(store));
+      localStorage.setItem('kashin_keys_' + accountKey, JSON.stringify(store));
     }
 
-    function getHistory(username) {
-      try { return JSON.parse(localStorage.getItem('kashin_hist_' + username) || '[]'); } catch (e) { return []; }
+    function getHistory(accountKey) {
+      try { return JSON.parse(localStorage.getItem('kashin_hist_' + accountKey) || '[]'); } catch (e) { return []; }
     }
-    function saveHistory(username, hist) {
-      localStorage.setItem('kashin_hist_' + username, JSON.stringify(hist.slice(-6)));
+    function saveHistory(accountKey, hist) {
+      localStorage.setItem('kashin_hist_' + accountKey, JSON.stringify(hist.slice(-6)));
     }
 
-    async function inspectAppUrlsInText(text, username) {
+    async function inspectAppUrlsInText(text, accountKey) {
       const urls = text.match(/https?:\/\/[^\s]+/gi) || [];
       if (!urls.length) return "";
-      const cfg = getAppCfg(username);
+      const cfg = getAppCfg(accountKey);
       const summaries = [];
 
       for (const rawUrl of urls.slice(0, 3)) {
@@ -1657,8 +1746,8 @@
       ];
     }
 
-    async function executeLocalTool(name, args, username) {
-      const cfg = getAppCfg(username);
+    async function executeLocalTool(name, args, accountKey) {
+      const cfg = getAppCfg(accountKey);
       try {
         if (name === "readConnectedApp") {
           const app = String(args.app || "").toLowerCase();
@@ -1711,7 +1800,7 @@
         }
 
         if (name === "manageTasks") {
-          const key = 'kashin_tasks_' + username;
+          const key = 'kashin_tasks_' + accountKey;
           let tasks = JSON.parse(localStorage.getItem(key) || '[]');
           if (args.action === "add" && args.item) {
             tasks.push(args.item);
@@ -1727,7 +1816,7 @@
         }
 
         if (name === "saveOrGetNotes") {
-          const key = 'kashin_notes_' + username;
+          const key = 'kashin_notes_' + accountKey;
           const notes = JSON.parse(localStorage.getItem(key) || '[]');
           if (args.action === "save" && args.content) {
             notes.push(args.content);
@@ -1750,8 +1839,8 @@
       return { status: "unknown_tool" };
     }
 
-    async function tryGeminiEngine(username, requestContents, isActionTask, isSearchTask) {
-      const keys = getKeysByType(username, "gemini");
+    async function tryGeminiEngine(accountKey, requestContents, isActionTask, isSearchTask) {
+      const keys = getKeysByType(accountKey, "gemini");
       if (!keys.length) return null;
 
       const localHistory = JSON.parse(JSON.stringify(requestContents));
@@ -1778,7 +1867,7 @@
 
       if (fnPart) {
         const fnCall = fnPart.functionCall;
-        const toolResult = await executeLocalTool(fnCall.name, fnCall.args || {}, username);
+        const toolResult = await executeLocalTool(fnCall.name, fnCall.args || {}, accountKey);
         localHistory.push(candidate);
         localHistory.push({
           role: "user",
@@ -1812,8 +1901,8 @@
       return { ok: false };
     }
 
-    async function tryGroqEngine(username, history, files, isActionTask, parsedAppContext) {
-      const keys = getKeysByType(username, "groq");
+    async function tryGroqEngine(accountKey, history, files, isActionTask, parsedAppContext) {
+      const keys = getKeysByType(accountKey, "groq");
       if (!keys.length) return null;
 
       const messages = [{ role: "system", content: SYSTEM_PROMPT }];
@@ -1848,7 +1937,7 @@
         for (const tc of msg.tool_calls) {
           let args = {};
           try { args = JSON.parse(tc.function.arguments || "{}"); } catch (e) {}
-          const toolResult = await executeLocalTool(tc.function.name, args, username);
+          const toolResult = await executeLocalTool(tc.function.name, args, accountKey);
           messages.push({
             role: "tool",
             tool_call_id: tc.id,
@@ -1917,27 +2006,27 @@
     }
 
     async function processMessageLocal(userText, attachments) {
-      const username = currentUser.username;
+      const accountKey = currentUser.email;
       const rawText = String(userText || "").trim();
       const files = Array.isArray(attachments) ? attachments : [];
 
       if (rawText.startsWith("/addkey ")) {
         const newKey = rawText.replace("/addkey ", "").trim();
         if (newKey.startsWith("AIzaSy")) {
-          addKeyToStore(username, "gemini", newKey);
-          return `已加入專屬 Gemini 金鑰（可用：Gemini ${getKeysByType(username, "gemini").length} 組、Groq ${getKeysByType(username, "groq").length} 組）。`;
+          addKeyToStore(accountKey, "gemini", newKey);
+          return `已加入專屬 Gemini 金鑰（可用：Gemini ${getKeysByType(accountKey, "gemini").length} 組、Groq ${getKeysByType(accountKey, "groq").length} 組）。`;
         }
         if (newKey.startsWith("gsk_")) {
-          addKeyToStore(username, "groq", newKey);
-          return `已接入專屬 Groq 備援金鑰（可用：Gemini ${getKeysByType(username, "gemini").length} 組、Groq ${getKeysByType(username, "groq").length} 組）。`;
+          addKeyToStore(accountKey, "groq", newKey);
+          return `已接入專屬 Groq 備援金鑰（可用：Gemini ${getKeysByType(accountKey, "gemini").length} 組、Groq ${getKeysByType(accountKey, "groq").length} 組）。`;
         }
         return "格式錯誤：Gemini 金鑰須以 AIzaSy 開頭，Groq 金鑰須以 gsk_ 開頭。";
       }
 
       if (rawText === "/keys") {
-        const gKeys = getKeysByType(username, "gemini");
-        const qKeys = getKeysByType(username, "groq");
-        return `目前帳號（${username}）本機金鑰：\n• Gemini：${gKeys.length} 組\n• Groq 備援：${qKeys.length} 組`;
+        const gKeys = getKeysByType(accountKey, "gemini");
+        const qKeys = getKeysByType(accountKey, "groq");
+        return `目前帳號（${accountKey}）本機金鑰：\n• Gemini：${gKeys.length} 組\n• Groq 備援：${qKeys.length} 組`;
       }
 
       const isTransitCmd = /^\/transit(\s|$)/i.test(rawText);
@@ -1947,13 +2036,13 @@
         return "請在 /transit 後輸入查詢內容，例如：/transit 長榮 BR198 或 /transit 高鐵左營到台北";
       }
 
-      let history = getHistory(username);
+      let history = getHistory(accountKey);
       const fileLabel = files.length ? `[附件：${files.map(f => f.name).join(", ")}] ` : "";
       const storedUserText = fileLabel + (text || "請分析以上附件內容。");
       history.push({ role: "user", parts: [{ text: storedUserText }] });
       if (history.length > 6) history = history.slice(history.length - 6);
 
-      const parsedAppContext = await inspectAppUrlsInText(text, username);
+      const parsedAppContext = await inspectAppUrlsInText(text, accountKey);
 
       const isTransitTask = isTransitCmd || /(公車|客運|巴士|火車|台鐵|高鐵|捷運|地鐵|輕軌|新幹線|列車|飛機|航班|班機|機票|時刻表|誤點|起飛|降落|轉乘|車站|機場|航廈|登機門|渡輪|flight|train|bus|metro|subway|transit|shinkansen)/i.test(text);
       const isAppTask = !files.length && /(spotify|youtube|yt|instagram|ig|line|歌單|播放清單|訂閱頻道|貼文|同步訊息|連結應用)/i.test(text);
@@ -1978,17 +2067,17 @@
 
       const requestContents = history.slice(0, -1).concat([{ role: "user", parts: currentParts }]);
 
-      let replyText = await tryGeminiEngine(username, requestContents, isActionTask, isSearchTask);
+      let replyText = await tryGeminiEngine(accountKey, requestContents, isActionTask, isSearchTask);
       if (!replyText) {
-        replyText = await tryGroqEngine(username, history, files, isActionTask, parsedAppContext);
+        replyText = await tryGroqEngine(accountKey, history, files, isActionTask, parsedAppContext);
       }
 
       if (!replyText) {
-        return "尚未設定可用 API 金鑰或額度已滿。請點「工具匣」貼入 Gemini（AIzaSy...）或 Groq（gsk_...）金鑰。";
+        return "尚未設定可用 API 金鑰或額度已滿。請開啟「工具匣」貼入 Gemini（AIzaSy...）或 Groq（gsk_...）金鑰。";
       }
 
       history.push({ role: "model", parts: [{ text: replyText }] });
-      saveHistory(username, history);
+      saveHistory(accountKey, history);
       return replyText;
     }
 
@@ -2126,7 +2215,7 @@
       const wrapper = document.createElement('div');
       wrapper.className = 'swipe-wrapper stagger-item';
       wrapper.dataset.msgId = msg.id;
-      wrapper.style.setProperty('--stagger-idx', Math.min(staggerIdx, 8));
+      wrapper.style.setProperty('--stagger-idx', Math.min(staggerIdx, 6));
 
       const actionsBg = document.createElement('div');
       actionsBg.className = 'swipe-actions-bg';
@@ -2163,7 +2252,7 @@
         ripple.style.left = (clientX - rect.left) + 'px';
         ripple.style.top = (clientY - rect.top) + 'px';
         card.appendChild(ripple);
-        setTimeout(() => ripple.remove(), 580);
+        setTimeout(() => ripple.remove(), 520);
         toggleFav(msg.id, true);
       };
 
@@ -2191,7 +2280,7 @@
       }, { passive: true });
 
       card.addEventListener('touchend', e => {
-        row.style.transition = 'transform 0.3s var(--spring-ease)';
+        row.style.transition = 'transform 0.28s var(--spring-ease)';
         if (isSwiping) {
           if (deltaX < -56) {
             row.style.transform = 'translate3d(-144px, 0, 0)';
@@ -2273,7 +2362,7 @@
       if (!target) return;
       target.fav = !target.fav;
       showToast(target.fav ? '已加入光波收藏' : '已取消收藏');
-      if (silentRender) setTimeout(() => renderMessages(), 240);
+      if (silentRender) setTimeout(() => renderMessages(), 220);
       else renderMessages();
     }
 
@@ -2352,7 +2441,7 @@
     }
 
     function resetMemory() {
-      localStorage.removeItem('kashin_hist_' + currentUser.username);
+      localStorage.removeItem('kashin_hist_' + currentUser.email);
       const sysMsg = {
         id: 'sys-' + Date.now(),
         role: 'bot',
