@@ -166,6 +166,36 @@
       flex-shrink: 0;
     }
 
+    /* 外部喚醒手勢確認遮罩（當瀏覽器阻擋無點擊自動開麥時顯示） */
+    #wake-tap-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 140;
+      background: rgba(7, 6, 10, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 24px;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .wake-orb-ring {
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #e11d74, #9333ea);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 36px rgba(219, 39, 119, 0.65);
+      animation: pulseOpacity 1.4s ease-in-out infinite;
+    }
+
     /* 登入與註冊審核畫面 */
     #auth-screen, #register-screen {
       width: 100%;
@@ -469,12 +499,6 @@
       font-weight: 600;
       border-color: rgba(255, 255, 255, 0.24);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 4px 14px -2px rgba(219, 39, 119, 0.42);
-    }
-
-    .pill-btn.wake-active {
-      background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(5, 150, 105, 0.28));
-      border-color: rgba(52, 211, 153, 0.6);
-      color: #a7f3d0;
     }
 
     .pill-btn.danger {
@@ -1186,6 +1210,21 @@
 
   <div id="toast-container"></div>
 
+  <!-- 外部喚醒手勢確認遮罩 -->
+  <div id="wake-tap-overlay" class="hidden" onclick="confirmWakeTap(event)">
+    <div class="wake-orb-ring">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="2" width="6" height="11" rx="3"></rect>
+        <path d="M5 10a7 7 0 0 0 14 0"></path>
+        <line x1="12" y1="19" x2="12" y2="22"></line>
+        <line x1="8" y1="22" x2="16" y2="22"></line>
+      </svg>
+    </div>
+    <div style="font-size:18px;font-weight:700;">已透過 Hello KA 喚醒</div>
+    <div style="font-size:13px;color:var(--text-secondary);max-width:280px;line-height:1.5;">輕點螢幕任意處立即啟動麥克風收音</div>
+    <button class="pill-btn danger spring-btn" style="margin-top:8px;" onclick="event.stopPropagation();dismissWakeOverlay();">取消</button>
+  </div>
+
   <!-- Google 帳號登入畫面 -->
   <div id="auth-screen">
     <div class="auth-card obsidian-panel stagger-item" style="--stagger-idx: 0;">
@@ -1307,7 +1346,6 @@
           </div>
 
           <div class="top-actions">
-            <button id="wake-word-btn" class="pill-btn spring-btn" onclick="toggleWakeWord()" title="語音喚醒 Hello KA">Hello KA</button>
             <button class="pill-btn desktop-only spring-btn" onclick="resetMemory()">清除記憶</button>
             <button class="pill-btn danger spring-btn" onclick="logout()">登出</button>
           </div>
@@ -1377,7 +1415,7 @@
           </svg>
         </button>
 
-        <button id="micBtn" class="circle-icon-btn spring-btn" onclick="toggleVoice()" title="點擊開始或停止語音輸入" aria-label="語音輸入">
+        <button id="micBtn" class="circle-icon-btn spring-btn" onclick="toggleVoice(false)" title="點擊開始或停止語音輸入" aria-label="語音輸入">
           <svg id="micIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="9" y="2" width="6" height="11" rx="3"></rect>
             <path d="M5 10a7 7 0 0 0 14 0"></path>
@@ -1771,6 +1809,7 @@
     const voiceBar = document.getElementById('voice-bar');
     const voiceLiveText = document.getElementById('voice-live-text');
     const promptSuggestBox = document.getElementById('prompt-suggest-box');
+    const wakeTapOverlay = document.getElementById('wake-tap-overlay');
 
     function showToast(message) {
       const container = document.getElementById('toast-container');
@@ -2418,7 +2457,7 @@
           id: 'welcome-' + Date.now(),
           role: 'bot',
           text: hasKey
-            ? `已連線（${email}），目前身分：${roleText}。可開啟「全功能中心」使用 Spotify 播放、系統鬧鐘、Google 日曆時間排程、全球天氣通知與地圖分類，或直接說「Hello KA」喚醒語音。`
+            ? `已連線（${email}），目前身分：${roleText}。可點擊左下角麥克風圖示進行語音輸入，或開啟「全功能中心」使用各項工具。`
             : `歡迎 ${name}（${email}）！目前尚未設定 AI 金鑰，輸入 /addkey 貼上金鑰後將自動存入你的帳戶並同步。`,
           time: formatTime(),
           fav: false
@@ -2431,9 +2470,8 @@
         try { sessionStorage.removeItem('kashin_pending_wake'); } catch (e) {}
         setTimeout(() => {
           playWakeChime();
-          showToast('已透過 Hello KA 喚醒，正在聆聽指令...');
-          if (!isListening) toggleVoice();
-        }, 350);
+          if (!isListening) toggleVoice(true);
+        }, 300);
       } else {
         showToast(`${roleText}已登入：${email}`);
       }
@@ -2444,7 +2482,7 @@
       if (window.google && google.accounts && google.accounts.id) {
         google.accounts.id.disableAutoSelect();
       }
-      if (isWakeWordMode) toggleWakeWord(true);
+      if (isListening) stopVoiceSession(true);
       currentUser = { email: '', name: '', picture: '', isAdmin: false };
       showAuth();
       initGoogleSignIn();
@@ -4066,11 +4104,9 @@
     }
 
     /* =========================================================================
-       【語音指令「Hello KA」喚醒 + 雙模式智慧語音輸入】
+       【高相容性雙模式語音輸入引擎 + ?wake=1 外部喚醒支援】
        ========================================================================= */
     let recognition = null;
-    let wakeRecognition = null;
-    let isWakeWordMode = false;
     let mediaRecorder = null;
     let recordedChunks = [];
     let activeMicStream = null;
@@ -4095,71 +4131,19 @@
       } catch (e) {}
     }
 
-    function toggleWakeWord(forceOff) {
-      const btn = document.getElementById('wake-word-btn');
-      if (isWakeWordMode || forceOff) {
-        isWakeWordMode = false;
-        btn.classList.remove('wake-active');
-        btn.textContent = 'Hello KA';
-        if (wakeRecognition) {
-          try { wakeRecognition.abort(); } catch (e) {}
-          wakeRecognition = null;
-        }
-        if (!forceOff) showToast('已關閉「Hello KA」語音喚醒監聽');
-        return;
-      }
-
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRec) {
-        return showToast('目前瀏覽器不支援背景語音喚醒，請使用 Chrome 開啟');
-      }
-
-      isWakeWordMode = true;
-      btn.classList.add('wake-active');
-      btn.textContent = '聆聽 Hello KA...';
-      showToast('已啟動「Hello KA」語音喚醒，請說出 Hello KA');
-      startWakeWordLoop();
+    function showWakeTapOverlay() {
+      wakeTapOverlay.classList.remove('hidden');
     }
 
-    function startWakeWordLoop() {
-      if (!isWakeWordMode || isListening) return;
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRec) return;
+    function dismissWakeOverlay() {
+      wakeTapOverlay.classList.add('hidden');
+    }
 
-      try {
-        wakeRecognition = new SpeechRec();
-        wakeRecognition.lang = 'zh-TW';
-        wakeRecognition.interimResults = true;
-        wakeRecognition.continuous = true;
-
-        wakeRecognition.onresult = event => {
-          for (let i = event.resultIndex; i < event.results.length; i++) {
-            const said = String(event.results[i][0].transcript || '').toLowerCase();
-            if (/(hello\s*ka|hello\s*k\s*a|哈囉\s*ka|哈囉\s*k\s*a|hello\s*kate|hello\s*car)/i.test(said)) {
-              try { wakeRecognition.abort(); } catch (e) {}
-              wakeRecognition = null;
-              playWakeChime();
-              showToast('已喚醒 Kashin Assistant！請說出指令...');
-              toggleVoice();
-              return;
-            }
-          }
-        };
-
-        wakeRecognition.onend = () => {
-          if (isWakeWordMode && !isListening) {
-            setTimeout(startWakeWordLoop, 300);
-          }
-        };
-
-        wakeRecognition.onerror = () => {
-          if (isWakeWordMode && !isListening) {
-            setTimeout(startWakeWordLoop, 1000);
-          }
-        };
-
-        wakeRecognition.start();
-      } catch (e) {}
+    function confirmWakeTap(e) {
+      if (e) e.stopPropagation();
+      dismissWakeOverlay();
+      playWakeChime();
+      toggleVoice(false);
     }
 
     function updateVoiceAutoSendUI() {
@@ -4187,9 +4171,6 @@
         activeMicStream.getTracks().forEach(t => t.stop());
         activeMicStream = null;
       }
-      if (isWakeWordMode) {
-        setTimeout(startWakeWordLoop, 400);
-      }
     }
 
     function stopVoiceSession(cancel) {
@@ -4209,19 +4190,64 @@
       }
     }
 
-    async function startAudioFallbackRecording() {
+    function pickSupportedAudioMimeType() {
+      if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+        return '';
+      }
+      const candidates = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/ogg;codecs=opus',
+        'audio/mp4'
+      ];
+      for (const m of candidates) {
+        try {
+          if (MediaRecorder.isTypeSupported(m)) return m;
+        } catch (e) {}
+      }
+      return '';
+    }
+
+    async function transcribeWithGroqWhisper(blob, ext) {
+      const groqKeys = getKeysByType('groq');
+      if (!groqKeys.length) return '';
+      for (const key of groqKeys) {
+        try {
+          const fd = new FormData();
+          fd.append('file', blob, `voice.${ext}`);
+          fd.append('model', 'whisper-large-v3-turbo');
+          fd.append('language', 'zh');
+          const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + key },
+            body: fd
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.text) return String(data.text).trim();
+          }
+        } catch (e) {}
+      }
+      return '';
+    }
+
+    async function startAudioFallbackRecording(isAutoWake) {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
         resetVoiceUI();
-        showToast('請改用 Chrome 開啟網址，或直接點擊手機鍵盤左下角麥克風');
-        input.focus();
+        showToast('目前環境不支援麥克風 API，請確認網址為 HTTPS 或改用獨立 App 開啟');
         return;
       }
 
       try {
-        activeMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        activeMicStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
         recordedChunks = [];
-        const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
-        mediaRecorder = new MediaRecorder(activeMicStream, { mimeType });
+        const chosenMime = pickSupportedAudioMimeType();
+        mediaRecorder = chosenMime
+          ? new MediaRecorder(activeMicStream, { mimeType: chosenMime })
+          : new MediaRecorder(activeMicStream);
+        const actualMime = mediaRecorder.mimeType || chosenMime || 'audio/webm';
 
         mediaRecorder.ondataavailable = e => {
           if (e.data && e.data.size > 0) recordedChunks.push(e.data);
@@ -4234,15 +4260,32 @@
           mediaRecorder = null;
           if (wasCancelled || !chunks.length) return;
 
-          const blob = new Blob(chunks, { type: mimeType });
+          const blob = new Blob(chunks, { type: actualMime });
+          const ext = actualMime.includes('mp4') ? 'm4a' : (actualMime.includes('ogg') ? 'ogg' : 'webm');
+
+          // 優先嘗試 Groq Whisper 轉成精準繁體文字
+          showToast('正在辨識語音內容...');
+          const transcript = await transcribeWithGroqWhisper(blob, ext);
+          if (transcript) {
+            input.value = (input.value ? input.value.trim() + ' ' : '') + transcript;
+            handleComposerInput();
+            if (voiceAutoSend) send();
+            else {
+              input.focus();
+              showToast('語音已轉為文字');
+            }
+            return;
+          }
+
+          // 若無 Groq 金鑰，則直接透過 Gemini 多模態音訊處理
           const reader = new FileReader();
           reader.onload = async () => {
             const base64Data = String(reader.result || '').split(',')[1] || '';
             if (!base64Data) return;
             pendingAttachments.push({
               id: 'voice-' + Date.now(),
-              name: '語音指令.' + (mimeType.includes('webm') ? 'webm' : 'm4a'),
-              mimeType,
+              name: '語音指令.' + ext,
+              mimeType: actualMime.split(';')[0],
               isImage: false,
               isPdf: false,
               isAudio: true,
@@ -4258,29 +4301,34 @@
         isListening = true;
         micBtn.classList.add('recording');
         voiceBar.classList.remove('hidden');
-        voiceLiveText.textContent = '錄音直傳模式：請說話，說完點擊「完成」...';
+        voiceLiveText.textContent = '正在錄音：請說話，說完點擊「完成」...';
         mediaRecorder.start();
       } catch (err) {
         resetVoiceUI();
-        showToast('麥克風權限未開啟，請改用 Chrome 或鍵盤麥克風');
-        input.focus();
+        if (isAutoWake) {
+          showWakeTapOverlay();
+        } else if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+          showToast('麥克風權限被拒絕，請至應用程式權限開啟麥克風');
+        } else {
+          showToast('無法啟動麥克風：' + (err?.message || '請檢查硬體設定'));
+        }
       }
     }
 
-    async function toggleVoice() {
+    async function toggleVoice(isAutoWake = false) {
       if (isListening) {
         stopVoiceSession(false);
         return;
       }
 
-      if (wakeRecognition) {
-        try { wakeRecognition.abort(); } catch (e) {}
-        wakeRecognition = null;
+      if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        showToast('麥克風需要 HTTPS 安全連線才能啟用');
+        return;
       }
 
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRec) {
-        await startAudioFallbackRecording();
+        await startAudioFallbackRecording(isAutoWake);
         return;
       }
 
@@ -4325,14 +4373,13 @@
             showToast('未偵測到語音，請靠近麥克風再試一次');
             return;
           }
-          if (event.error === 'not-allowed' || event.error === 'service-not-allowed' || event.error === 'network') {
-            resetVoiceUI();
-            recognition = null;
-            await startAudioFallbackRecording();
+          resetVoiceUI();
+          recognition = null;
+          if (isAutoWake && (event.error === 'not-allowed' || event.error === 'service-not-allowed')) {
+            showWakeTapOverlay();
             return;
           }
-          resetVoiceUI();
-          showToast('語音辨識異常：' + event.error);
+          await startAudioFallbackRecording(isAutoWake);
         };
 
         recognition.onend = () => {
@@ -4352,7 +4399,11 @@
         recognition.start();
       } catch (err) {
         resetVoiceUI();
-        await startAudioFallbackRecording();
+        if (isAutoWake) {
+          showWakeTapOverlay();
+        } else {
+          await startAudioFallbackRecording(false);
+        }
       }
     }
   </script>
