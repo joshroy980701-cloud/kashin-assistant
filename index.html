@@ -434,7 +434,7 @@
       flex-shrink: 0;
     }
 
-    /* 功能標籤橫向排版列（第 13 點） */
+    /* 功能標籤橫向排版列 */
     .feature-ribbon {
       display: flex;
       align-items: center;
@@ -720,7 +720,7 @@
       100% { transform: translate3d(0, 0, 0) scale(10); opacity: 0; }
     }
 
-    /* 第 13 點示意圖：輸入框上方懸浮提示詞選單 */
+    /* 輸入框上方懸浮提示詞選單 */
     #prompt-suggest-box {
       border-radius: 20px;
       padding: 8px;
@@ -1203,7 +1203,7 @@
     </div>
   </div>
 
-  <!-- 第 6、7、8 點：未授權使用者註冊與權限申請頁面 -->
+  <!-- 未授權使用者註冊與權限申請頁面 -->
   <div id="register-screen" class="hidden">
     <div class="auth-card obsidian-panel stagger-item" style="--stagger-idx: 0;">
       <div class="brand-orb">K</div>
@@ -1216,7 +1216,7 @@
         <label style="font-size:11px;color:var(--text-secondary);padding-left:6px;">顯示名稱</label>
         <input id="reg-name-input" class="capsule-input" placeholder="請輸入你的姓名或暱稱">
 
-        <label style="font-size:11px;color:var(--text-secondary);padding-left:6px;">申請權限類型（第 7 點：管理員請求功能）</label>
+        <label style="font-size:11px;color:var(--text-secondary);padding-left:6px;">申請權限類型</label>
         <select id="reg-role-select" class="capsule-select">
           <option value="user">一般使用者權限</option>
           <option value="admin">管理員權限（需管理員審核同意）</option>
@@ -1258,13 +1258,13 @@
         連結應用程式與帳號同步
       </button>
 
-      <!-- 管理員專屬：使用者管理清單按鈕（第 6、7、8、9 點） -->
+      <!-- 管理員專屬：使用者管理清單按鈕 -->
       <button id="desktop-user-mgmt-btn" class="pill-btn spring-btn hidden" style="justify-content:center;padding:8px 14px;border-color:rgba(244,114,182,0.45);color:#fbcfe8;" onclick="openUserAdminModal()">
         使用者管理清單（審核 / 授權）
         <span id="desktop-pending-badge" class="badge-count hidden">0</span>
       </button>
 
-      <!-- 帳號金鑰與同步狀態（第 14 點） -->
+      <!-- 帳號金鑰與同步狀態 -->
       <div class="shared-pool-box">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <strong style="font-size:12px;color:#e9d5ff;">帳號金鑰與資料同步</strong>
@@ -1313,7 +1313,7 @@
           </div>
         </div>
 
-        <!-- 第 13 點：適當排版的功能標籤列 -->
+        <!-- 功能標籤列 -->
         <div class="feature-ribbon">
           <button class="pill-btn active spring-btn" onclick="openAllFeaturesModal()">全功能中心</button>
           <button class="pill-btn spring-btn" onclick="openAppsModal()">連結應用程式</button>
@@ -1362,7 +1362,7 @@
         </div>
       </div>
 
-      <!-- 第 13 點示意圖：輸入框上方即時提示詞選擇清單（點擊後直接傳送） -->
+      <!-- 輸入框上方即時提示詞選擇清單（點擊後直接傳送） -->
       <div id="prompt-suggest-box" class="hidden"></div>
 
       <div id="attachment-strip" class="obsidian-panel hidden"></div>
@@ -1399,7 +1399,7 @@
     </main>
   </div>
 
-  <!-- 第 13 點：全功能中心彈窗（排除管理員專用第 6、7、8、9 點） -->
+  <!-- 全功能中心彈窗 -->
   <div id="all-features-modal" class="modal-overlay" onclick="if(event.target===this) closeAllFeaturesModal()">
     <div class="apps-modal-card">
       <div class="drawer-header">
@@ -1422,7 +1422,7 @@
             </div>
           </div>
 
-          <!-- 12. 系統鬧鐘設定 -->
+          <!-- 2. 系統鬧鐘設定 -->
           <div class="app-connect-card">
             <strong style="font-size:13.5px;">2. 系統鬧鐘設定</strong>
             <div class="app-desc">直接於內部設定時間並新增至手機系統鬧鐘 App。</div>
@@ -1444,7 +1444,7 @@
             </div>
           </div>
 
-          <!-- 4 & 11. 全球城市／縣市天氣與定時系統通知 -->
+          <!-- 4. 全球城市／縣市天氣與定時系統通知 -->
           <div class="app-connect-card">
             <strong style="font-size:13.5px;">4. 全球天氣與定時通知</strong>
             <div class="app-desc">支援國際城市與台灣縣市天氣查詢，並可設定每日定時通知。</div>
@@ -1459,7 +1459,7 @@
           </div>
         </div>
 
-        <!-- 2. 多郵箱通知與發信 -->
+        <!-- 5. 多郵箱通知與發信 -->
         <div class="app-connect-card">
           <div class="app-card-top">
             <strong style="font-size:13.5px;">5. 郵箱帳號整合（Gmail / Outlook 通知與快速發信）</strong>
@@ -1468,7 +1468,7 @@
           <div id="hub-email-list" class="app-input-row"></div>
         </div>
 
-        <!-- 10. Google Maps 帳戶收藏地點分類（洲 → 國家 → 縣市） -->
+        <!-- 6. Google Maps 帳戶收藏地點分類（洲 → 國家 → 縣市） -->
         <div class="app-connect-card">
           <div class="app-card-top">
             <strong style="font-size:13.5px;">6. Google Maps 收藏地點分類（洲 → 國家 → 縣市）</strong>
@@ -1587,10 +1587,10 @@
           </div>
         </div>
 
-        <!-- 第 14、15 點：帳戶資料雲端同步中心 -->
+        <!-- 帳戶資料雲端同步中心 -->
         <div class="app-connect-card" style="border-color:rgba(192,132,252,0.35);">
           <div class="app-card-top">
-            <strong style="font-size:14px;">帳號雲端同步與備份（第 14、15 點）</strong>
+            <strong style="font-size:14px;">帳號雲端同步與備份</strong>
             <span id="badge-cloud" class="app-badge">本機已同步</span>
           </div>
           <div class="app-desc">金鑰、連結網址、日曆設定、地圖分類與聊天記錄皆已綁定帳號自動儲存；填入 GAS 雲端網址可即時跨裝置同步。</div>
@@ -1607,7 +1607,7 @@
     </div>
   </div>
 
-  <!-- 第 6、7、8、9 點：管理員專用「使用者管理清單（接收請求 / 授予權限）」彈窗 -->
+  <!-- 管理員專用「使用者管理清單（接收請求 / 授予權限）」彈窗 -->
   <div id="user-admin-modal" class="modal-overlay" onclick="if(event.target===this) closeUserAdminModal()">
     <div class="apps-modal-card">
       <div class="drawer-header">
@@ -1704,6 +1704,29 @@
     const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
     const SYSTEM_PROMPT = "你是 Kashin Assistant，極度精簡的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 直接給出核心答案，禁止任何開場白、客套話、表情符號或結尾反問。2. 一般問題控制在 3 句話以內；條列最多 3 點（查詢多筆日曆行程、地點分類或交通班次時可完整列出）。3. 遇到播放音樂或歌單需求，呼叫 playSpotifyMusic；遇到鬧鐘需求，呼叫 setSystemAlarm；遇到 Google 日曆需求，呼叫 manageGoogleCalendar；遇到郵箱需求，呼叫 manageEmailAccount；遇到 Google Maps 收藏地點分類，呼叫 classifyMapPlaces 並依「洲 → 國家 → 縣市」分類；遇到天氣查詢或定時通知，呼叫 getGlobalWeather。4. 查詢全球交通時刻表時，主動搜尋最新動態並條列班次、時間與誤點狀態。";
 
+    /* =========================================================================
+       【啟動時立即偵測 ?wake=1 或 #wake=1 外部熱詞喚醒參數】
+       ========================================================================= */
+    let pendingWakeOnEnter = false;
+    (function captureWakeParam() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const hasQueryWake = params.get('wake') === '1';
+        const hasHashWake = /wake=1/i.test(window.location.hash || '');
+        if (hasQueryWake || hasHashWake) {
+          pendingWakeOnEnter = true;
+          sessionStorage.setItem('kashin_pending_wake', '1');
+          params.delete('wake');
+          const cleanSearch = params.toString();
+          const cleanHash = (window.location.hash || '').replace(/([#&])wake=1&?/i, '$1').replace(/[#&]$/, '');
+          const cleanUrl = window.location.pathname + (cleanSearch ? '?' + cleanSearch : '') + cleanHash;
+          window.history.replaceState({}, '', cleanUrl);
+        } else if (sessionStorage.getItem('kashin_pending_wake') === '1') {
+          pendingWakeOnEnter = true;
+        }
+      } catch (e) {}
+    })();
+
     let currentFilter = 'all';
     let messagesState = [];
     let pendingAttachments = [];
@@ -1712,7 +1735,7 @@
     let gcalTokenClient = null;
     let weatherNotifyTimer = null;
 
-    /* 第 13 點示意圖：輸入框即時提示詞資料庫（輸入關鍵字彈出，點擊直接傳送） */
+    /* 輸入框即時提示詞資料庫（輸入關鍵字彈出，點擊直接傳送） */
     const PROMPT_SUGGESTIONS = [
       { keywords: ['設', '鬧', 'alarm', '起床'], text: '設定鬧鐘 07:30 起床', tag: '系統鬧鐘' },
       { keywords: ['設', '天', '通知', '推播'], text: '設定每天早上 08:00 播送台南市天氣系統通知', tag: '天氣通知' },
@@ -1725,7 +1748,7 @@
       { keywords: ['高鐵', '台鐵', '班', '飛', '公車'], text: '查詢高鐵台南到台北最新車次時刻表', tag: '全球交通' }
     ];
 
-    /* 快捷指令（排除管理員專用第 6、7、8、9 點） */
+    /* 快捷指令 */
     const QUICK_COMMANDS = [
       { title: '開啟全功能中心', desc: '音樂、鬧鐘、日曆、天氣通知與地圖分類', openHub: true },
       { title: '在 Spotify 播放音樂', desc: '輸入歌名或歌單於背景跳轉 Spotify 播放', prompt: '在 Spotify 播放 ', fillOnly: true },
@@ -1770,7 +1793,7 @@
     }
 
     /* =========================================================================
-       【第 6、7、8、9 點：使用者註冊審核與權限資料庫管理】
+       【使用者註冊審核與權限資料庫管理】
        ========================================================================= */
     function getUserRegistryDB() {
       try {
@@ -2013,7 +2036,7 @@
     }
 
     /* =========================================================================
-       【第 14、15 點：金鑰與全帳號資料自動儲存與雲端同步】
+       【金鑰與全帳號資料自動儲存與雲端同步】
        ========================================================================= */
     function getAccountVault(email) {
       try {
@@ -2402,7 +2425,18 @@
         }];
       }
       renderMessages();
-      showToast(`${roleText}已登入：${email}`);
+
+      if (pendingWakeOnEnter) {
+        pendingWakeOnEnter = false;
+        try { sessionStorage.removeItem('kashin_pending_wake'); } catch (e) {}
+        setTimeout(() => {
+          playWakeChime();
+          showToast('已透過 Hello KA 喚醒，正在聆聽指令...');
+          if (!isListening) toggleVoice();
+        }, 350);
+      } else {
+        showToast(`${roleText}已登入：${email}`);
+      }
     }
 
     function logout() {
@@ -2452,7 +2486,7 @@
     }
 
     /* =========================================================================
-       【第 13 點：輸入框即時提示詞彈出與全功能中心】
+       【輸入框即時提示詞彈出與全功能中心】
        ========================================================================= */
     function handleComposerInput() {
       const val = input.value.trim().toLowerCase();
@@ -2502,7 +2536,7 @@
     }
 
     /* =========================================================================
-       【第 1 點：Spotify 背景跳轉播放】
+       【Spotify 背景跳轉播放】
        ========================================================================= */
     function triggerSpotifyBackgroundPlay(query) {
       const q = String(query || '').trim();
@@ -2525,7 +2559,7 @@
     }
 
     /* =========================================================================
-       【第 12 點：直接新增鬧鐘於系統鬧鐘應用程式】
+       【直接新增鬧鐘於系統鬧鐘應用程式】
        ========================================================================= */
     function triggerSystemAlarm(hour, minute, label) {
       const h = Math.min(Math.max(parseInt(hour, 10) || 7, 0), 23);
@@ -2562,7 +2596,7 @@
     }
 
     /* =========================================================================
-       【第 4 & 11 點：國際城市與台灣縣市天氣查詢 + 指定時間系統通知】
+       【國際城市與台灣縣市天氣查詢 + 指定時間系統通知】
        ========================================================================= */
     async function fetchGlobalWeatherData(locationName) {
       const loc = String(locationName || '台南市').trim();
@@ -2653,7 +2687,7 @@
     }
 
     /* =========================================================================
-       【第 10 點：Google Maps 帳戶收藏地點分類（洲 → 國家 → 縣市）】
+       【Google Maps 帳戶收藏地點分類（洲 → 國家 → 縣市）】
        ========================================================================= */
     function inferLocationHierarchy(placeRaw) {
       const s = String(placeRaw || '').trim();
@@ -2742,7 +2776,7 @@
     }
 
     /* =========================================================================
-       【第 2 點：多郵箱帳號（Gmail / Outlook）通知與直接前往發信】
+       【多郵箱帳號（Gmail / Outlook）通知與直接前往發信】
        ========================================================================= */
     function getBoundEmails() {
       const vault = getAccountVault(currentUser.email);
@@ -2803,7 +2837,7 @@
     }
 
     /* =========================================================================
-       【第 3 點：Google 日曆 OAuth 2.0 授權與時間選擇器新增行程】
+       【Google 日曆 OAuth 2.0 授權與時間選擇器新增行程】
        ========================================================================= */
     function getValidGcalToken(accountKey) {
       try {
@@ -3579,7 +3613,6 @@
       const rawText = String(userText || "").trim();
       const files = Array.isArray(attachments) ? attachments : [];
 
-      /* 第 14 點：運作所需金鑰第一次輸入後，直接存入帳戶並同步 */
       if (rawText.startsWith("/addkey ") || /^(AIzaSy|gsk_)[A-Za-z0-9_-]{16,}$/.test(rawText)) {
         const newKey = rawText.replace("/addkey ", "").trim();
         if (newKey.startsWith("AIzaSy")) {
@@ -4033,7 +4066,7 @@
     }
 
     /* =========================================================================
-       【第 5 點：語音指令「Hello KA」喚醒 + 雙模式智慧語音輸入】
+       【語音指令「Hello KA」喚醒 + 雙模式智慧語音輸入】
        ========================================================================= */
     let recognition = null;
     let wakeRecognition = null;
