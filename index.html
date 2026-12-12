@@ -128,7 +128,7 @@
       top: calc(12px + var(--safe-top));
       left: 50%;
       transform: translate3d(-50%, 0, 0);
-      z-index: 120;
+      z-index: 150;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -166,8 +166,8 @@
       flex-shrink: 0;
     }
 
-    /* Google 登入畫面 */
-    #auth-screen {
+    /* 登入與註冊審核畫面 */
+    #auth-screen, #register-screen {
       width: 100%;
       height: 100dvh;
       display: flex;
@@ -178,13 +178,14 @@
 
     .auth-card {
       width: 100%;
-      max-width: 390px;
+      max-width: 410px;
       border-radius: 28px;
-      padding: 28px 24px;
+      padding: 26px 22px;
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
+      gap: 10px;
     }
 
     .brand-orb {
@@ -199,11 +200,10 @@
       font-weight: 700;
       font-size: 20px;
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 24px rgba(219, 39, 119, 0.42);
-      margin-bottom: 12px;
     }
 
     .brand-title { font-size: 20px; font-weight: 700; letter-spacing: 0.3px; }
-    .brand-sub { font-size: 12px; color: var(--text-secondary); margin-top: 4px; margin-bottom: 22px; }
+    .brand-sub { font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
 
     .google-btn-wrap {
       width: 100%;
@@ -211,16 +211,16 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      margin-bottom: 14px;
+      margin: 6px 0;
     }
 
-    .capsule-input {
+    .capsule-input, .capsule-select {
       width: 100%;
-      background: rgba(12, 10, 18, 0.75);
+      background: rgba(12, 10, 18, 0.78);
       border: 1px solid var(--border-hairline);
       box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
       color: #ffffff;
-      padding: 10px 15px;
+      padding: 10px 14px;
       border-radius: 9999px;
       font-size: 13px;
       outline: none;
@@ -228,16 +228,27 @@
     }
 
     .capsule-input::placeholder { color: rgba(180, 173, 194, 0.52); }
-    .capsule-input:focus {
+    .capsule-input:focus, .capsule-select:focus {
       border-color: rgba(219, 39, 119, 0.7);
-      background: rgba(18, 15, 28, 0.92);
+      background: rgba(18, 15, 28, 0.94);
     }
 
     .auth-hint {
-      margin-top: 12px;
       font-size: 11px;
       color: var(--text-secondary);
       line-height: 1.5;
+    }
+
+    .reg-status-box {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 18px;
+      background: rgba(219, 39, 119, 0.12);
+      border: 1px solid rgba(244, 114, 182, 0.35);
+      font-size: 12px;
+      color: #fbcfe8;
+      line-height: 1.5;
+      text-align: left;
     }
 
     /* 主工作區 */
@@ -258,12 +269,12 @@
       .desktop-sidebar {
         display: flex;
         flex-direction: column;
-        width: 304px;
+        width: 310px;
         flex-shrink: 0;
         margin: 12px 0 12px 12px;
         border-radius: 24px;
         padding: 16px 14px;
-        gap: 11px;
+        gap: 10px;
         overflow-y: auto;
       }
       .mobile-only { display: none !important; }
@@ -343,7 +354,7 @@
 
     .quick-list {
       flex: 1;
-      min-height: 140px;
+      min-height: 130px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
@@ -377,15 +388,16 @@
       min-width: 0;
       height: 100%;
       padding: 10px 12px calc(12px + var(--safe-bottom)) 12px;
-      gap: 10px;
+      gap: 9px;
+      position: relative;
     }
 
     .top-bar {
       border-radius: 24px;
-      padding: 11px 13px;
+      padding: 10px 12px;
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 8px;
       flex-shrink: 0;
     }
 
@@ -422,21 +434,19 @@
       flex-shrink: 0;
     }
 
-    .mobile-action-row {
+    /* 功能標籤橫向排版列（第 13 點） */
+    .feature-ribbon {
       display: flex;
       align-items: center;
       gap: 6px;
-      width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: 1px;
     }
-
-    .mobile-action-row .pill-btn {
-      flex: 1;
-      justify-content: center;
-      padding: 7px 8px;
-    }
+    .feature-ribbon::-webkit-scrollbar { display: none; }
 
     .pill-btn {
-      padding: 6px 12px;
+      padding: 6px 11px;
       border-radius: 9999px;
       border: 1px solid var(--border-hairline);
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.035) 100%);
@@ -461,16 +471,31 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 4px 14px -2px rgba(219, 39, 119, 0.42);
     }
 
+    .pill-btn.wake-active {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(5, 150, 105, 0.28));
+      border-color: rgba(52, 211, 153, 0.6);
+      color: #a7f3d0;
+    }
+
     .pill-btn.danger {
       color: #fda4af;
       border-color: rgba(244, 63, 94, 0.32);
       background: linear-gradient(180deg, rgba(244, 63, 94, 0.12) 0%, rgba(244, 63, 94, 0.05) 100%);
     }
 
+    .badge-count {
+      background: #f43f5e;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 9999px;
+    }
+
     .filter-search-row {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
       width: 100%;
     }
 
@@ -484,7 +509,7 @@
     .filter-group .pill-btn {
       flex: 1;
       justify-content: center;
-      padding: 6px 8px;
+      padding: 5px 8px;
     }
 
     .search-pill-wrap {
@@ -515,7 +540,7 @@
 
     .search-pill {
       width: 100%;
-      padding: 7px 14px 7px 32px;
+      padding: 6px 14px 6px 32px;
       border-radius: 9999px;
       border: 1px solid var(--border-hairline);
       background: rgba(12, 10, 18, 0.65);
@@ -693,6 +718,50 @@
     @keyframes lightRipple {
       0% { transform: translate3d(0, 0, 0) scale(0.2); opacity: 0.9; }
       100% { transform: translate3d(0, 0, 0) scale(10); opacity: 0; }
+    }
+
+    /* 第 13 點示意圖：輸入框上方懸浮提示詞選單 */
+    #prompt-suggest-box {
+      border-radius: 20px;
+      padding: 8px;
+      background: rgba(22, 18, 36, 0.97);
+      border: 1px solid rgba(244, 114, 182, 0.42);
+      box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 190px;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+
+    .suggest-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid transparent;
+      color: #ffffff;
+      font-size: 13px;
+      text-align: left;
+    }
+
+    .suggest-item:hover, .suggest-item:active {
+      background: linear-gradient(135deg, rgba(219, 39, 119, 0.24), rgba(147, 51, 234, 0.24));
+      border-color: rgba(244, 114, 182, 0.45);
+    }
+
+    .suggest-tag {
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #e9d5ff;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     #attachment-strip {
@@ -925,7 +994,6 @@
     .drawer-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
     .key-box { display: flex; gap: 6px; align-items: center; }
 
-    /* 共享金鑰池與管理員面板 */
     .shared-pool-box {
       border-radius: 18px;
       padding: 11px 12px;
@@ -975,7 +1043,7 @@
       white-space: nowrap;
     }
 
-    /* 連結應用程式管理中心彈窗 */
+    /* 通用彈窗（全功能中心 / 連結應用程式 / 使用者管理清單） */
     .modal-overlay {
       position: fixed;
       inset: 0;
@@ -986,7 +1054,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      padding: 14px;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.22s ease;
@@ -996,16 +1064,16 @@
 
     .apps-modal-card {
       width: 100%;
-      max-width: 490px;
-      max-height: 85dvh;
+      max-width: 540px;
+      max-height: 88dvh;
       border-radius: 28px;
       background: rgba(18, 15, 28, 0.98);
       border: 1px solid var(--border-highlight);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 24px 60px rgba(0, 0, 0, 0.75);
-      padding: 20px 18px;
+      padding: 18px 16px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
       transform: translate3d(0, 14px, 0) scale(0.97);
       transition: transform 0.28s var(--spring-ease);
     }
@@ -1024,7 +1092,7 @@
 
     .app-connect-card {
       border-radius: 20px;
-      padding: 14px;
+      padding: 13px;
       background: rgba(255, 255, 255, 0.035);
       border: 1px solid var(--border-hairline);
       display: flex;
@@ -1069,7 +1137,7 @@
       color: #e9d5ff;
       background: rgba(147, 51, 234, 0.14);
       border: 1px solid rgba(192, 132, 252, 0.28);
-      padding: 5px 10px;
+      padding: 6px 10px;
       border-radius: 12px;
       word-break: break-all;
       display: flex;
@@ -1083,6 +1151,27 @@
       gap: 6px;
       align-items: center;
       flex-wrap: wrap;
+    }
+
+    .hub-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    @media (min-width: 520px) {
+      .hub-grid { grid-template-columns: 1fr 1fr; }
+    }
+
+    .map-tree-box {
+      border-radius: 14px;
+      padding: 10px;
+      background: rgba(12, 10, 18, 0.72);
+      border: 1px solid var(--border-hairline);
+      font-size: 12px;
+      line-height: 1.6;
+      max-height: 210px;
+      overflow-y: auto;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1102,14 +1191,46 @@
     <div class="auth-card obsidian-panel stagger-item" style="--stagger-idx: 0;">
       <div class="brand-orb">K</div>
       <div class="brand-title">Kashin Assistant</div>
-      <div class="brand-sub">使用 Google 帳號登入即可共用全體 AI 引擎</div>
+      <div class="brand-sub">使用 Google 帳號登入（支援跨裝置帳號同步與權限審核）</div>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
-      <div id="auth-msg" style="margin-top:8px;font-size:12px;color:#fb7185;min-height:16px;"></div>
+      <div id="auth-msg" style="margin-top:4px;font-size:12px;color:#fb7185;min-height:16px;"></div>
       <div class="auth-hint">
-        全體共享金鑰池已啟用：一般成員登入立即可用，<br>
-        管理員信箱登入自動解鎖金鑰管理與永久封裝控制台。
+        依權限規範：預設僅限管理員直接進入；<br>
+        新使用者登入後可送出註冊申請，經管理員核准後方可啟用。
+      </div>
+    </div>
+  </div>
+
+  <!-- 第 6、7、8 點：未授權使用者註冊與權限申請頁面 -->
+  <div id="register-screen" class="hidden">
+    <div class="auth-card obsidian-panel stagger-item" style="--stagger-idx: 0;">
+      <div class="brand-orb">K</div>
+      <div class="brand-title">帳號註冊與使用權限申請</div>
+      <div id="reg-user-email" class="brand-sub"></div>
+
+      <div id="reg-status-banner" class="reg-status-box hidden"></div>
+
+      <div id="reg-form-area" style="width:100%;display:flex;flex-direction:column;gap:9px;text-align:left;">
+        <label style="font-size:11px;color:var(--text-secondary);padding-left:6px;">顯示名稱</label>
+        <input id="reg-name-input" class="capsule-input" placeholder="請輸入你的姓名或暱稱">
+
+        <label style="font-size:11px;color:var(--text-secondary);padding-left:6px;">申請權限類型（第 7 點：管理員請求功能）</label>
+        <select id="reg-role-select" class="capsule-select">
+          <option value="user">一般使用者權限</option>
+          <option value="admin">管理員權限（需管理員審核同意）</option>
+        </select>
+
+        <label style="font-size:11px;color:var(--text-secondary);padding-left:6px;">申請說明 / 備註</label>
+        <input id="reg-note-input" class="capsule-input" placeholder="例如：團隊成員申請日常行程與助理使用權限">
+
+        <button class="pill-btn active spring-btn" style="justify-content:center;padding:10px;margin-top:4px;" onclick="submitRegistrationRequest()">傳送請求給管理員</button>
+      </div>
+
+      <div style="display:flex;gap:8px;width:100%;margin-top:6px;">
+        <button class="pill-btn spring-btn" style="flex:1;justify-content:center;" onclick="recheckRegistrationStatus()">重新檢查審核狀態</button>
+        <button class="pill-btn danger spring-btn" style="flex:1;justify-content:center;" onclick="logout()">切換帳號 / 登出</button>
       </div>
     </div>
   </div>
@@ -1127,30 +1248,41 @@
         <span id="desktop-role" class="role-pill"></span>
       </div>
 
-      <button class="pill-btn active spring-btn" style="justify-content:center;padding:9px 14px;" onclick="openAppsModal()">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-        連結應用程式（日曆 / 個人檔案）
+      <button class="pill-btn active spring-btn" style="justify-content:center;padding:9px 14px;" onclick="openAllFeaturesModal()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+        全功能中心（點選或快捷執行）
       </button>
 
-      <!-- 全體共享金鑰池狀態 -->
+      <button class="pill-btn spring-btn" style="justify-content:center;padding:8px 14px;" onclick="openAppsModal()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+        連結應用程式與帳號同步
+      </button>
+
+      <!-- 管理員專屬：使用者管理清單按鈕（第 6、7、8、9 點） -->
+      <button id="desktop-user-mgmt-btn" class="pill-btn spring-btn hidden" style="justify-content:center;padding:8px 14px;border-color:rgba(244,114,182,0.45);color:#fbcfe8;" onclick="openUserAdminModal()">
+        使用者管理清單（審核 / 授權）
+        <span id="desktop-pending-badge" class="badge-count hidden">0</span>
+      </button>
+
+      <!-- 帳號金鑰與同步狀態（第 14 點） -->
       <div class="shared-pool-box">
         <div style="display:flex;align-items:center;justify-content:space-between;">
-          <strong style="font-size:12px;color:#e9d5ff;">全體共享 AI 金鑰池</strong>
+          <strong style="font-size:12px;color:#e9d5ff;">帳號金鑰與資料同步</strong>
           <span id="desktop-shared-keys-status" style="font-size:10px;color:#f9a8d4;font-weight:600;">載入中...</span>
         </div>
         <div style="font-size:11px;color:var(--text-secondary);line-height:1.4;">
-          所有登入成員自動共用此金鑰池並支援多組自動輪替。
+          首次輸入的金鑰、連結網址與對話記錄已自動存入帳戶並同步。
         </div>
       </div>
 
       <!-- 管理員專屬：新增共享金鑰 + 永久寫入程式碼匯出 -->
       <div id="desktop-admin-box" class="admin-panel-box hidden">
         <div style="display:flex;align-items:center;justify-content:space-between;">
-          <strong style="font-size:12px;color:#fbcfe8;">管理員共享金鑰控制台</strong>
-          <span style="font-size:10px;color:var(--text-secondary);">全員通用</span>
+          <strong style="font-size:12px;color:#fbcfe8;">管理員金鑰控制台</strong>
+          <span style="font-size:10px;color:var(--text-secondary);">帳戶同步</span>
         </div>
         <div class="key-box">
-          <input id="desktop-key-input" class="capsule-input" style="padding:7px 11px;font-size:11px;" placeholder="填入 AIzaSy... 或 gsk_... 永久共享" onkeydown="if(event.key==='Enter') quickAddKey('desktop-key-input')">
+          <input id="desktop-key-input" class="capsule-input" style="padding:7px 11px;font-size:11px;" placeholder="填入 AIzaSy... 或 gsk_... 存入帳戶" onkeydown="if(event.key==='Enter') quickAddKey('desktop-key-input')">
           <button class="pill-btn active spring-btn" style="padding:6px 10px;font-size:11px;" onclick="quickAddKey('desktop-key-input')">加入</button>
         </div>
         <div id="desktop-shared-keys-list" class="key-chip-list"></div>
@@ -1159,7 +1291,7 @@
         </div>
       </div>
 
-      <div class="section-label">快捷代理與日曆指令</div>
+      <div class="section-label">快捷指令標籤</div>
       <div id="desktop-quick-list" class="quick-list"></div>
     </aside>
 
@@ -1175,15 +1307,22 @@
           </div>
 
           <div class="top-actions">
+            <button id="wake-word-btn" class="pill-btn spring-btn" onclick="toggleWakeWord()" title="語音喚醒 Hello KA">Hello KA</button>
             <button class="pill-btn desktop-only spring-btn" onclick="resetMemory()">清除記憶</button>
             <button class="pill-btn danger spring-btn" onclick="logout()">登出</button>
           </div>
         </div>
 
-        <div class="mobile-action-row mobile-only">
-          <button class="pill-btn active spring-btn" onclick="openAppsModal()">連結日曆 / 檔案</button>
-          <button class="pill-btn spring-btn" onclick="openDrawer()">工具匣</button>
-          <button class="pill-btn spring-btn" onclick="resetMemory()">清除記憶</button>
+        <!-- 第 13 點：適當排版的功能標籤列 -->
+        <div class="feature-ribbon">
+          <button class="pill-btn active spring-btn" onclick="openAllFeaturesModal()">全功能中心</button>
+          <button class="pill-btn spring-btn" onclick="openAppsModal()">連結應用程式</button>
+          <button id="mobile-user-mgmt-btn" class="pill-btn spring-btn hidden" style="border-color:rgba(244,114,182,0.45);color:#fbcfe8;" onclick="openUserAdminModal()">
+            使用者管理
+            <span id="mobile-pending-badge" class="badge-count hidden">0</span>
+          </button>
+          <button class="pill-btn mobile-only spring-btn" onclick="openDrawer()">工具匣</button>
+          <button class="pill-btn mobile-only spring-btn" onclick="resetMemory()">清除記憶</button>
         </div>
 
         <div class="filter-search-row">
@@ -1223,6 +1362,9 @@
         </div>
       </div>
 
+      <!-- 第 13 點示意圖：輸入框上方即時提示詞選擇清單（點擊後直接傳送） -->
+      <div id="prompt-suggest-box" class="hidden"></div>
+
       <div id="attachment-strip" class="obsidian-panel hidden"></div>
 
       <footer class="composer-bar obsidian-panel">
@@ -1244,7 +1386,7 @@
           </svg>
         </button>
 
-        <input id="input" class="composer-input" type="text" placeholder="輸入訊息、行程、班次或點擊麥克風說話..." onkeydown="if(event.key==='Enter') send()">
+        <input id="input" class="composer-input" type="text" placeholder="輸入關鍵字（如「設」）選擇提示詞，或直接下達指令..." oninput="handleComposerInput()" onkeydown="if(event.key==='Enter') send()">
 
         <button id="sendBtn" class="send-icon-btn gradient-accent spring-btn" onclick="send()" title="送出訊息" aria-label="送出訊息">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
@@ -1257,29 +1399,149 @@
     </main>
   </div>
 
-  <!-- 連結應用程式（Google 日曆 + 個人檔案連結直讀）管理中心彈窗 -->
+  <!-- 第 13 點：全功能中心彈窗（排除管理員專用第 6、7、8、9 點） -->
+  <div id="all-features-modal" class="modal-overlay" onclick="if(event.target===this) closeAllFeaturesModal()">
+    <div class="apps-modal-card">
+      <div class="drawer-header">
+        <div>
+          <strong style="font-size:16px;">全功能中心</strong>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">可直接點擊功能卡片操作，或在下方輸入框輸入關鍵字快選</div>
+        </div>
+        <button class="pill-btn spring-btn" onclick="closeAllFeaturesModal()">關閉</button>
+      </div>
+
+      <div class="apps-scroll">
+        <div class="hub-grid">
+          <!-- 1. Spotify 背景播放 -->
+          <div class="app-connect-card">
+            <strong style="font-size:13.5px;">1. Spotify 背景播放</strong>
+            <div class="app-desc">輸入歌名或播放清單名稱，直接跳轉 Spotify 播放。</div>
+            <div class="app-input-row">
+              <input id="hub-spotify-query" class="capsule-input" style="flex:1;padding:6px 10px;font-size:12px;" placeholder="輸入歌曲或歌單名稱...">
+              <button class="pill-btn active spring-btn" onclick="runHubSpotify()">播放</button>
+            </div>
+          </div>
+
+          <!-- 12. 系統鬧鐘設定 -->
+          <div class="app-connect-card">
+            <strong style="font-size:13.5px;">2. 系統鬧鐘設定</strong>
+            <div class="app-desc">直接於內部設定時間並新增至手機系統鬧鐘 App。</div>
+            <div class="app-input-row">
+              <input id="hub-alarm-time" type="time" class="capsule-input" style="width:110px;padding:6px 10px;font-size:12px;" value="07:30">
+              <input id="hub-alarm-label" class="capsule-input" style="flex:1;min-width:80px;padding:6px 10px;font-size:12px;" placeholder="標籤">
+              <button class="pill-btn active spring-btn" onclick="runHubAlarm()">新增鬧鐘</button>
+            </div>
+          </div>
+
+          <!-- 3. Google 日曆選擇時間新增行程 -->
+          <div class="app-connect-card">
+            <strong style="font-size:13.5px;">3. Google 日曆新增行程</strong>
+            <div class="app-desc">選擇日期與時間，直接寫入你的 Google 日曆。</div>
+            <input id="hub-cal-title" class="capsule-input" style="padding:6px 10px;font-size:12px;" placeholder="輸入行程名稱（如：專案會議）">
+            <div class="app-input-row">
+              <input id="hub-cal-datetime" type="datetime-local" class="capsule-input" style="flex:1;padding:6px 10px;font-size:11px;">
+              <button class="pill-btn active spring-btn" onclick="runHubCalendarCreate()">寫入日曆</button>
+            </div>
+          </div>
+
+          <!-- 4 & 11. 全球城市／縣市天氣與定時系統通知 -->
+          <div class="app-connect-card">
+            <strong style="font-size:13.5px;">4. 全球天氣與定時通知</strong>
+            <div class="app-desc">支援國際城市與台灣縣市天氣查詢，並可設定每日定時通知。</div>
+            <div class="app-input-row">
+              <input id="hub-weather-city" class="capsule-input" style="flex:1;padding:6px 10px;font-size:12px;" placeholder="如：台南市、東京、倫敦">
+              <button class="pill-btn active spring-btn" onclick="runHubWeatherQuery()">查詢</button>
+            </div>
+            <div class="app-input-row">
+              <input id="hub-weather-notify-time" type="time" class="capsule-input" style="width:105px;padding:5px 9px;font-size:11px;" value="08:00">
+              <button class="pill-btn spring-btn" style="font-size:11px;" onclick="saveWeatherNotifySchedule()">設為每日系統通知</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 多郵箱通知與發信 -->
+        <div class="app-connect-card">
+          <div class="app-card-top">
+            <strong style="font-size:13.5px;">5. 郵箱帳號整合（Gmail / Outlook 通知與快速發信）</strong>
+            <button class="pill-btn spring-btn" style="font-size:11px;" onclick="closeAllFeaturesModal();openAppsModal();">管理信箱</button>
+          </div>
+          <div id="hub-email-list" class="app-input-row"></div>
+        </div>
+
+        <!-- 10. Google Maps 帳戶收藏地點分類（洲 → 國家 → 縣市） -->
+        <div class="app-connect-card">
+          <div class="app-card-top">
+            <strong style="font-size:13.5px;">6. Google Maps 收藏地點分類（洲 → 國家 → 縣市）</strong>
+            <span class="app-badge connected">三層自動歸類</span>
+          </div>
+          <div class="app-desc">貼上 Google Maps 收藏地點名稱、網址或清單文字，自動依「洲 → 國家 → 縣市」分類並存入帳號同步。</div>
+          <div class="app-input-row">
+            <input id="hub-map-input" class="capsule-input" style="flex:1;min-width:150px;padding:6px 11px;font-size:12px;" placeholder="輸入地點（如：台南奇美博物館、東京晴空塔、巴黎羅浮宮）...">
+            <button class="pill-btn active spring-btn" onclick="addAndClassifyMapPlace()">分類加入</button>
+          </div>
+          <div id="hub-map-tree" class="map-tree-box"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 連結應用程式與帳號資料同步彈窗 -->
   <div id="apps-modal" class="modal-overlay" onclick="if(event.target===this) closeAppsModal()">
     <div class="apps-modal-card">
       <div class="drawer-header">
         <div>
-          <strong style="font-size:16px;">連結應用程式（日曆與個人檔案）</strong>
-          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">授權 Google 日曆即時讀寫，或綁定各平台主頁連結直讀</div>
+          <strong style="font-size:16px;">連結應用程式與帳號資料同步</strong>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">所有綁定網址、郵箱與金鑰皆自動存入帳號並跨裝置同步</div>
         </div>
         <button class="pill-btn spring-btn" onclick="closeAppsModal()">關閉</button>
       </div>
 
       <div class="apps-scroll">
-        <!-- Google 日曆（OAuth 2.0 授權連結） -->
+        <!-- Google 日曆 -->
         <div class="app-connect-card" style="border-color:rgba(244,114,182,0.34);background:linear-gradient(135deg,rgba(219,39,119,0.08),rgba(147,51,234,0.08));">
           <div class="app-card-top">
             <strong style="font-size:14px;">Google 日曆（Google Calendar）</strong>
             <span id="badge-gcal" class="app-badge">未連結</span>
           </div>
-          <div class="app-desc">授權連結你的 Google 行事曆後，助理可直接查詢今天或本週行程，並透過文字或語音幫你建立新活動。</div>
+          <div class="app-desc">授權連結後可直接查詢行程，或在「全功能中心」選擇時間新增行程。</div>
           <div id="preview-gcal" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
             <button id="btn-connect-gcal" class="pill-btn active spring-btn" onclick="connectGoogleCalendar()">授權連結 Google 日曆</button>
             <button class="pill-btn spring-btn" onclick="triggerCalendarRead()">讀取近期行程</button>
+          </div>
+        </div>
+
+        <!-- 郵箱帳號（Gmail / Outlook 等） -->
+        <div class="app-connect-card">
+          <div class="app-card-top">
+            <strong style="font-size:14px;">郵箱帳號整合（Gmail / Outlook 等）</strong>
+            <span id="badge-emails" class="app-badge">0 組信箱</span>
+          </div>
+          <div class="app-desc">新增多組信箱帳號接收通知提示，並可一鍵直接前往該信箱發送新郵件。</div>
+          <div id="preview-emails" style="display:flex;flex-direction:column;gap:5px;"></div>
+          <div class="app-input-row">
+            <select id="input-email-provider" class="capsule-select" style="width:105px;padding:7px 10px;font-size:12px;">
+              <option value="gmail">Gmail</option>
+              <option value="outlook">Outlook</option>
+              <option value="other">其他信箱</option>
+            </select>
+            <input id="input-email-addr" class="capsule-input" style="flex:1;min-width:130px;padding:7px 12px;font-size:12px;" placeholder="輸入信箱帳號...">
+            <button class="pill-btn active spring-btn" onclick="addBoundEmailAccount()">新增</button>
+          </div>
+        </div>
+
+        <!-- Spotify -->
+        <div class="app-connect-card">
+          <div class="app-card-top">
+            <strong style="font-size:14px;">Spotify（個人檔案與背景播放）</strong>
+            <span id="badge-spotify" class="app-badge">未綁定檔案</span>
+          </div>
+          <div class="app-desc">綁定 Spotify 個人檔案或歌單網址，說出歌名即可於背景跳轉播放。</div>
+          <div id="preview-spotify" class="bound-link-preview hidden"></div>
+          <div class="app-input-row">
+            <input id="input-spotify-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Spotify 個人檔案或歌單網址...">
+            <button class="pill-btn active spring-btn" onclick="saveProfileLink('spotify')">綁定</button>
+            <button class="pill-btn spring-btn" onclick="triggerProfileRead('spotify')">讀取</button>
           </div>
         </div>
 
@@ -1289,27 +1551,11 @@
             <strong style="font-size:14px;">YouTube / YouTube Music</strong>
             <span id="badge-youtube" class="app-badge">未綁定檔案</span>
           </div>
-          <div class="app-desc">貼上你的 YouTube 個人頻道網址（如 <code>https://www.youtube.com/@帳號</code>）或公開播放清單連結，直接讀取頻道與影片資訊。</div>
           <div id="preview-youtube" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
             <input id="input-yt-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 YouTube 頻道網址或 @帳號...">
             <button class="pill-btn active spring-btn" onclick="saveProfileLink('youtube')">綁定</button>
-            <button class="pill-btn spring-btn" onclick="triggerProfileRead('youtube')">讀取檔案</button>
-          </div>
-        </div>
-
-        <!-- Spotify -->
-        <div class="app-connect-card">
-          <div class="app-card-top">
-            <strong style="font-size:14px;">Spotify</strong>
-            <span id="badge-spotify" class="app-badge">未綁定檔案</span>
-          </div>
-          <div class="app-desc">貼上你的 Spotify 個人檔案連結（<code>https://open.spotify.com/user/...</code>）或公開歌單網址，直接解析公開歌單與曲目。</div>
-          <div id="preview-spotify" class="bound-link-preview hidden"></div>
-          <div class="app-input-row">
-            <input id="input-spotify-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Spotify 個人檔案或歌單網址...">
-            <button class="pill-btn active spring-btn" onclick="saveProfileLink('spotify')">綁定</button>
-            <button class="pill-btn spring-btn" onclick="triggerProfileRead('spotify')">讀取檔案</button>
+            <button class="pill-btn spring-btn" onclick="triggerProfileRead('youtube')">讀取</button>
           </div>
         </div>
 
@@ -1319,41 +1565,78 @@
             <strong style="font-size:14px;">Instagram（IG）</strong>
             <span id="badge-ig" class="app-badge">未綁定檔案</span>
           </div>
-          <div class="app-desc">貼上你的 Instagram 個人檔案網址（<code>https://www.instagram.com/帳號/</code>）或直接輸入 <code>@帳號</code>，自動讀取個人主頁與公開貼文資訊。</div>
           <div id="preview-ig" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
             <input id="input-ig-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 IG 個人主頁網址或 @帳號...">
             <button class="pill-btn active spring-btn" onclick="saveProfileLink('instagram')">綁定</button>
-            <button class="pill-btn spring-btn" onclick="triggerProfileRead('instagram')">讀取檔案</button>
+            <button class="pill-btn spring-btn" onclick="triggerProfileRead('instagram')">讀取</button>
           </div>
         </div>
 
-        <!-- Threads / 個人網站 -->
+        <!-- Threads -->
         <div class="app-connect-card">
           <div class="app-card-top">
-            <strong style="font-size:14px;">Threads / 個人主頁連結</strong>
+            <strong style="font-size:14px;">Threads / 個人網站</strong>
             <span id="badge-threads" class="app-badge">未綁定檔案</span>
           </div>
-          <div class="app-desc">貼上 Threads 個人檔案（<code>https://www.threads.net/@帳號</code>）或任何個人網站／Linktree 連結，直接讀取簡介與最新公開內容。</div>
           <div id="preview-threads" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
             <input id="input-threads-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Threads 或個人網站連結...">
             <button class="pill-btn active spring-btn" onclick="saveProfileLink('threads')">綁定</button>
-            <button class="pill-btn spring-btn" onclick="triggerProfileRead('threads')">讀取檔案</button>
+            <button class="pill-btn spring-btn" onclick="triggerProfileRead('threads')">讀取</button>
           </div>
         </div>
 
-        <!-- 全體共享金鑰雲端橋接（僅管理員顯示） -->
-        <div id="modal-cloud-sync-card" class="app-connect-card hidden">
+        <!-- 第 14、15 點：帳戶資料雲端同步中心 -->
+        <div class="app-connect-card" style="border-color:rgba(192,132,252,0.35);">
           <div class="app-card-top">
-            <strong style="font-size:14px;">管理員：全體共享金鑰雲端同步（GAS）</strong>
-            <span id="badge-cloud" class="app-badge">選填</span>
+            <strong style="font-size:14px;">帳號雲端同步與備份（第 14、15 點）</strong>
+            <span id="badge-cloud" class="app-badge">本機已同步</span>
           </div>
-          <div class="app-desc">填入 Google Apps Script Web App 網址後，管理員新增的金鑰會即時同步給所有裝置。</div>
+          <div class="app-desc">金鑰、連結網址、日曆設定、地圖分類與聊天記錄皆已綁定帳號自動儲存；填入 GAS 雲端網址可即時跨裝置同步。</div>
+          <div id="cloud-url-row" class="app-input-row">
+            <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Google Apps Script 同步網址...">
+            <button class="pill-btn active spring-btn" onclick="saveCloudSyncUrl()">連結雲端</button>
+          </div>
           <div class="app-input-row">
-            <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="https://script.google.com/macros/s/.../exec">
-            <button class="pill-btn active spring-btn" onclick="saveCloudSyncUrl()">儲存</button>
+            <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;" onclick="syncFullAccountNow()">立即同步帳號資料</button>
+            <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;" onclick="exportAccountBackup()">匯出帳號備份檔</button>
           </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 第 6、7、8、9 點：管理員專用「使用者管理清單（接收請求 / 授予權限）」彈窗 -->
+  <div id="user-admin-modal" class="modal-overlay" onclick="if(event.target===this) closeUserAdminModal()">
+    <div class="apps-modal-card">
+      <div class="drawer-header">
+        <div>
+          <strong style="font-size:16px;">使用者管理清單（管理員專屬）</strong>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">接收註冊請求、授予權限，或關閉已授權帳號</div>
+        </div>
+        <button class="pill-btn spring-btn" onclick="closeUserAdminModal()">關閉</button>
+      </div>
+
+      <div class="apps-scroll">
+        <!-- 分區 1：接收請求 -->
+        <div class="app-connect-card" style="border-color:rgba(244,114,182,0.38);">
+          <div class="app-card-top">
+            <strong style="font-size:14px;color:#fbcfe8;">一、接收請求（待審核申請）</strong>
+            <span id="admin-pending-count-tag" class="app-badge connected">0 筆待審</span>
+          </div>
+          <div class="app-desc">用戶於註冊頁面提交請求後顯示於此。同意後自動加入下方使用者清單並啟用權限；不同意則無法註冊。</div>
+          <div id="admin-pending-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+
+        <!-- 分區 2：授予權限與已核准使用者清單 -->
+        <div class="app-connect-card">
+          <div class="app-card-top">
+            <strong style="font-size:14px;color:#e9d5ff;">二、授予權限（已授權使用者清單）</strong>
+            <span id="admin-approved-count-tag" class="app-badge">0 位成員</span>
+          </div>
+          <div class="app-desc">若關閉某位使用者或管理員權限，該帳號將從應用程式內部資料庫刪除，須重新註冊並經同意後方可使用。</div>
+          <div id="admin-approved-list" style="display:flex;flex-direction:column;gap:8px;"></div>
         </div>
       </div>
     </div>
@@ -1364,25 +1647,25 @@
   <div id="bottom-drawer" class="bottom-drawer">
     <div class="drawer-handle" onclick="closeDrawer()"></div>
     <div class="drawer-header">
-      <strong style="font-size:15px;">快捷代理與共享金鑰控制台</strong>
+      <strong style="font-size:15px;">快捷工具與金鑰控制台</strong>
       <button class="pill-btn spring-btn" onclick="closeDrawer()">關閉</button>
     </div>
 
     <div class="shared-pool-box">
       <div style="display:flex;align-items:center;justify-content:space-between;">
-        <strong style="font-size:12px;color:#e9d5ff;">全體共享 AI 金鑰池</strong>
+        <strong style="font-size:12px;color:#e9d5ff;">帳號金鑰與同步狀態</strong>
         <span id="mobile-shared-keys-status" style="font-size:11px;color:#f9a8d4;font-weight:600;">載入中...</span>
       </div>
-      <div style="font-size:11px;color:var(--text-secondary);">所有成員登入後自動共用此金鑰池，無需各自填寫。</div>
+      <div style="font-size:11px;color:var(--text-secondary);">首次輸入之金鑰與所有資料已存入帳號並自動同步。</div>
     </div>
 
     <div id="mobile-admin-box" class="admin-panel-box hidden">
       <div style="display:flex;align-items:center;justify-content:space-between;">
-        <strong style="font-size:12px;color:#fbcfe8;">管理員新增共享金鑰（全員可用）</strong>
+        <strong style="font-size:12px;color:#fbcfe8;">管理員新增金鑰（自動存入帳戶同步）</strong>
         <span class="role-pill admin-badge" style="font-size:10px;padding:2px 8px;">管理員</span>
       </div>
       <div class="key-box">
-        <input id="mobile-key-input" class="capsule-input" style="padding:9px 14px;font-size:13px;" placeholder="貼上 AIzaSy... 或 gsk_... 永久共享">
+        <input id="mobile-key-input" class="capsule-input" style="padding:9px 14px;font-size:13px;" placeholder="貼上 AIzaSy... 或 gsk_...">
         <button class="pill-btn active spring-btn" onclick="quickAddKey('mobile-key-input')">新增</button>
       </div>
       <div id="mobile-shared-keys-list" class="key-chip-list"></div>
@@ -1396,7 +1679,7 @@
 
   <script>
     /* =========================================================================
-       【核心設定區】已綁定你的 Google OAuth Client ID 與管理員 Gmail
+       【核心設定區】已綁定你的 Google OAuth Client ID 與預設管理員 Gmail
        ========================================================================= */
     const DEFAULT_GOOGLE_CLIENT_ID = "193754663600-o6t3t00fesfg440vkmv9676piququ0kr.apps.googleusercontent.com";
     const PRESET_ADMIN_EMAILS = [
@@ -1405,7 +1688,7 @@
     ];
 
     /* =========================================================================
-       【永久內建共享金鑰區】把金鑰貼在下方引號內並提交，所有人登入皆可永久直接使用
+       【永久內建共享金鑰區】
        ========================================================================= */
     const SHARED_GEMINI_KEYS = [
       // "AIzaSy在這裡貼上你的Gemini金鑰"
@@ -1419,7 +1702,7 @@
 
     const GEMINI_MODEL = "gemini-3.5-flash-lite";
     const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
-    const SYSTEM_PROMPT = "你是 Kashin Assistant，極度精簡的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 直接給出核心答案，禁止任何開場白、客套話、表情符號或結尾反問。2. 一般問題控制在 3 句話以內；條列最多 3 點（查詢多筆日曆行程或交通班次時可完整列出）。3. 遇到 Google 日曆查詢或新增行程需求時，立即呼叫 manageGoogleCalendar 工具並依據目前台灣時間推算正確 ISO 8601 時間（含 +08:00）。4. 遇到讀取已綁定的個人檔案連結（YouTube、Spotify、Instagram、Threads）、讀取網頁、待辦或備忘需求時，直接呼叫工具讀取並摘要核心內容。5. 查詢全球公車、火車、高鐵、地鐵或飛機航班時，主動搜尋最新動態並條列班次、起訖站、時間與誤點狀態。";
+    const SYSTEM_PROMPT = "你是 Kashin Assistant，極度精簡的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 直接給出核心答案，禁止任何開場白、客套話、表情符號或結尾反問。2. 一般問題控制在 3 句話以內；條列最多 3 點（查詢多筆日曆行程、地點分類或交通班次時可完整列出）。3. 遇到播放音樂或歌單需求，呼叫 playSpotifyMusic；遇到鬧鐘需求，呼叫 setSystemAlarm；遇到 Google 日曆需求，呼叫 manageGoogleCalendar；遇到郵箱需求，呼叫 manageEmailAccount；遇到 Google Maps 收藏地點分類，呼叫 classifyMapPlaces 並依「洲 → 國家 → 縣市」分類；遇到天氣查詢或定時通知，呼叫 getGlobalWeather。4. 查詢全球交通時刻表時，主動搜尋最新動態並條列班次、時間與誤點狀態。";
 
     let currentFilter = 'all';
     let messagesState = [];
@@ -1427,18 +1710,34 @@
     let currentUser = { email: '', name: '', picture: '', isAdmin: false };
     let cloudSyncedKeys = { gemini: [], groq: [] };
     let gcalTokenClient = null;
+    let weatherNotifyTimer = null;
 
+    /* 第 13 點示意圖：輸入框即時提示詞資料庫（輸入關鍵字彈出，點擊直接傳送） */
+    const PROMPT_SUGGESTIONS = [
+      { keywords: ['設', '鬧', 'alarm', '起床'], text: '設定鬧鐘 07:30 起床', tag: '系統鬧鐘' },
+      { keywords: ['設', '天', '通知', '推播'], text: '設定每天早上 08:00 播送台南市天氣系統通知', tag: '天氣通知' },
+      { keywords: ['設', '日', '行', '會'], text: '在 Google 日曆新增明天下午 3 點專案會議', tag: 'Google 日曆' },
+      { keywords: ['播', '音', '歌', 'spotify', '聽'], text: '在 Spotify 播放我最愛的流行音樂清單', tag: 'Spotify 播放' },
+      { keywords: ['天', '氣', '溫', '雨'], text: '查詢台南市與東京目前的即時天氣', tag: '全球天氣' },
+      { keywords: ['日', '行', '程', '查'], text: '查詢接下來 7 天的 Google 日曆行程', tag: 'Google 日曆' },
+      { keywords: ['地', '圖', 'map', '收', '洲'], text: '查看我的 Google Maps 收藏地點（依洲 → 國家 → 縣市分類）', tag: '地圖分類' },
+      { keywords: ['信', '郵', 'gmail', 'outlook', '寄'], text: '檢查已綁定的 Gmail 與 Outlook 郵箱並準備發信', tag: '郵箱整合' },
+      { keywords: ['高鐵', '台鐵', '班', '飛', '公車'], text: '查詢高鐵台南到台北最新車次時刻表', tag: '全球交通' }
+    ];
+
+    /* 快捷指令（排除管理員專用第 6、7、8、9 點） */
     const QUICK_COMMANDS = [
-      { title: '授權連結 Google 日曆', desc: '一鍵連結行事曆並讀取未來 7 天行程', connectGcal: true },
-      { title: '查詢 Google 日曆近期行程', desc: '列出未來 7 天的行事曆活動與時間', prompt: '幫我查詢接下來 7 天的 Google 日曆行程' },
-      { title: '新增 Google 日曆行程', desc: '輸入或語音說出時間與事件快速建立', prompt: '幫我在 Google 日曆新增行程：', fillOnly: true },
-      { title: '綁定與讀取個人檔案連結', desc: '設定 YouTube、Spotify、IG 與 Threads 主頁網址', openApps: true },
-      { title: '查詢全球航班／車次動態', desc: '輸入航班編號或高鐵台鐵班次查詢即時狀態', prompt: '/transit ', fillOnly: true },
-      { title: '查看個人待辦與備忘錄', desc: '檢視尚未完成的任務與已存筆記', prompt: '查看我的待辦清單與備忘錄' },
-      { title: '檢查共享金鑰池狀態', desc: '顯示目前全員共用的 Gemini 與 Groq 組數', prompt: '/keys' }
+      { title: '開啟全功能中心', desc: '音樂、鬧鐘、日曆、天氣通知與地圖分類', openHub: true },
+      { title: '在 Spotify 播放音樂', desc: '輸入歌名或歌單於背景跳轉 Spotify 播放', prompt: '在 Spotify 播放 ', fillOnly: true },
+      { title: '設定手機系統鬧鐘', desc: '直接寫入系統鬧鐘應用程式', prompt: '設定鬧鐘 07:30 起床', fillOnly: true },
+      { title: '查詢 Google 日曆行程', desc: '檢視未來 7 天已排定的日曆活動', prompt: '幫我查詢接下來 7 天的 Google 日曆行程' },
+      { title: '查詢國際城市／縣市天氣', desc: '支援全球城市與台灣各縣市氣象', prompt: '查詢台南市與東京目前天氣' },
+      { title: '查看 Google Maps 收藏分類', desc: '依 洲 → 國家 → 縣市 階層檢視地點', prompt: '查看我的 Google Maps 收藏地點分類' },
+      { title: '郵箱通知與前往發信', desc: '檢視綁定的 Gmail / Outlook 信箱', prompt: '查看我綁定的郵箱帳號並開啟發信' }
     ];
 
     const authScreen = document.getElementById('auth-screen');
+    const registerScreen = document.getElementById('register-screen');
     const appScreen = document.getElementById('app-screen');
     const chat = document.getElementById('chat');
     const input = document.getElementById('input');
@@ -1448,6 +1747,7 @@
     const attachmentStrip = document.getElementById('attachment-strip');
     const voiceBar = document.getElementById('voice-bar');
     const voiceLiveText = document.getElementById('voice-live-text');
+    const promptSuggestBox = document.getElementById('prompt-suggest-box');
 
     function showToast(message) {
       const container = document.getElementById('toast-container');
@@ -1469,7 +1769,318 @@
       }[m]));
     }
 
-    /* --- 全體共享金鑰池管理 --- */
+    /* =========================================================================
+       【第 6、7、8、9 點：使用者註冊審核與權限資料庫管理】
+       ========================================================================= */
+    function getUserRegistryDB() {
+      try {
+        const raw = JSON.parse(localStorage.getItem('kashin_user_registry_db') || 'null');
+        if (raw && Array.isArray(raw.approved) && Array.isArray(raw.pending)) {
+          return raw;
+        }
+      } catch (e) {}
+      const initialApproved = PRESET_ADMIN_EMAILS.map(email => ({
+        email: email.toLowerCase(),
+        name: email.split('@')[0],
+        role: 'admin',
+        approvedAt: new Date().toISOString(),
+        isPreset: true
+      }));
+      const db = { approved: initialApproved, pending: [] };
+      localStorage.setItem('kashin_user_registry_db', JSON.stringify(db));
+      return db;
+    }
+
+    function saveUserRegistryDB(db) {
+      localStorage.setItem('kashin_user_registry_db', JSON.stringify(db));
+      updateAdminBadges();
+    }
+
+    function evaluateUserAccess(email) {
+      const clean = String(email || '').trim().toLowerCase();
+      if (!clean) return { allowed: false, status: 'none' };
+
+      const db = getUserRegistryDB();
+      const isPresetAdmin = PRESET_ADMIN_EMAILS.map(e => e.toLowerCase()).includes(clean);
+      const approvedRecord = db.approved.find(u => u.email.toLowerCase() === clean);
+
+      if (approvedRecord) {
+        return {
+          allowed: true,
+          isAdmin: approvedRecord.role === 'admin' || isPresetAdmin,
+          record: approvedRecord
+        };
+      }
+
+      if (isPresetAdmin) {
+        db.approved.push({
+          email: clean,
+          name: clean.split('@')[0],
+          role: 'admin',
+          approvedAt: new Date().toISOString(),
+          isPreset: true
+        });
+        saveUserRegistryDB(db);
+        return { allowed: true, isAdmin: true };
+      }
+
+      const pendingRecord = db.pending.find(p => p.email.toLowerCase() === clean);
+      if (pendingRecord) {
+        return { allowed: false, status: 'pending', pendingRecord };
+      }
+
+      return { allowed: false, status: 'unregistered' };
+    }
+
+    function showRegistrationScreen(profile) {
+      authScreen.classList.add('hidden');
+      appScreen.classList.add('hidden');
+      registerScreen.classList.remove('hidden');
+
+      document.getElementById('reg-user-email').textContent = `Google 帳號：${profile.email}`;
+      document.getElementById('reg-name-input').value = profile.name || profile.email.split('@')[0];
+
+      const access = evaluateUserAccess(profile.email);
+      const banner = document.getElementById('reg-status-banner');
+      const formArea = document.getElementById('reg-form-area');
+
+      if (access.status === 'pending') {
+        banner.classList.remove('hidden');
+        banner.innerHTML = `<strong>審核狀態：等待管理員同意中</strong><br>申請權限：${access.pendingRecord.requestedRole === 'admin' ? '管理員權限' : '一般使用者權限'}<br>管理員於「使用者管理清單」同意後即可進入系統。`;
+        formArea.classList.add('hidden');
+      } else {
+        banner.classList.remove('hidden');
+        banner.innerHTML = `<strong>尚未開通使用權限</strong><br>本系統僅限管理員及已授權使用者存取。請填寫下方資料送出註冊請求（若先前權限遭管理員關閉，須重新送出申請）。`;
+        formArea.classList.remove('hidden');
+      }
+    }
+
+    async function submitRegistrationRequest() {
+      const saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
+      if (!saved || !saved.email) return showToast('請先登入 Google 帳號');
+
+      const name = document.getElementById('reg-name-input').value.trim() || saved.name || saved.email.split('@')[0];
+      const requestedRole = document.getElementById('reg-role-select').value;
+      const note = document.getElementById('reg-note-input').value.trim();
+
+      const db = getUserRegistryDB();
+      db.pending = db.pending.filter(p => p.email.toLowerCase() !== saved.email.toLowerCase());
+      db.pending.unshift({
+        email: saved.email.toLowerCase(),
+        name,
+        requestedRole,
+        note,
+        requestedAt: new Date().toLocaleString('zh-TW', { hour12: false })
+      });
+      saveUserRegistryDB(db);
+      await pushCloudSyncPayload({ type: 'registry_update', registry: db });
+      showToast('已傳送註冊請求給管理員！');
+      showRegistrationScreen(saved);
+    }
+
+    async function recheckRegistrationStatus() {
+      await syncCloudKeysFromServer();
+      const saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
+      if (!saved || !saved.email) return;
+      const access = evaluateUserAccess(saved.email);
+      if (access.allowed) {
+        registerScreen.classList.add('hidden');
+        enterApp(saved.email, saved.name, saved.picture, access.isAdmin);
+      } else {
+        showToast('管理員尚未審核通過，請稍後再試');
+        showRegistrationScreen(saved);
+      }
+    }
+
+    function updateAdminBadges() {
+      if (!currentUser.isAdmin) return;
+      const db = getUserRegistryDB();
+      const count = db.pending.length;
+      ['desktop-pending-badge', 'mobile-pending-badge'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = String(count);
+        el.classList.toggle('hidden', count === 0);
+      });
+    }
+
+    function openUserAdminModal() {
+      if (!currentUser.isAdmin) return showToast('僅管理員可開啟使用者管理清單');
+      document.getElementById('user-admin-modal').classList.add('open');
+      renderUserAdminLists();
+    }
+
+    function closeUserAdminModal() {
+      document.getElementById('user-admin-modal').classList.remove('open');
+    }
+
+    function renderUserAdminLists() {
+      const db = getUserRegistryDB();
+      document.getElementById('admin-pending-count-tag').textContent = `${db.pending.length} 筆待審`;
+      document.getElementById('admin-approved-count-tag').textContent = `${db.approved.length} 位成員`;
+
+      const pendingEl = document.getElementById('admin-pending-list');
+      if (!db.pending.length) {
+        pendingEl.innerHTML = `<div style="font-size:12px;color:var(--text-secondary);">目前沒有待審核的使用者註冊請求。</div>`;
+      } else {
+        pendingEl.innerHTML = db.pending.map(p => `
+          <div class="key-chip-item" style="flex-direction:column;align-items:stretch;gap:6px;padding:9px 11px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <strong style="font-size:12.5px;color:#fff;">${escapeHtml(p.name)}（${escapeHtml(p.email)}）</strong>
+              <span class="key-tag-source">申請：${p.requestedRole === 'admin' ? '管理員' : '一般使用者'}</span>
+            </div>
+            <div style="font-size:11px;color:var(--text-secondary);">備註：${escapeHtml(p.note || '無')}・時間：${escapeHtml(p.requestedAt || '')}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="pill-btn active spring-btn" style="font-size:11px;padding:4px 10px;" onclick="approveUserRequest('${escapeHtml(p.email)}','user')">同意（一般使用者）</button>
+              <button class="pill-btn spring-btn" style="font-size:11px;padding:4px 10px;border-color:rgba(244,114,182,0.5);color:#fbcfe8;" onclick="approveUserRequest('${escapeHtml(p.email)}','admin')">同意（授予管理員）</button>
+              <button class="pill-btn danger spring-btn" style="font-size:11px;padding:4px 10px;" onclick="rejectUserRequest('${escapeHtml(p.email)}')">不同意</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const approvedEl = document.getElementById('admin-approved-list');
+      approvedEl.innerHTML = db.approved.map(u => {
+        const isPreset = PRESET_ADMIN_EMAILS.map(e => e.toLowerCase()).includes(u.email.toLowerCase());
+        const roleLabel = u.role === 'admin' ? '管理員' : '一般使用者';
+        const controls = isPreset
+          ? `<span class="key-tag-source">核心管理員</span>`
+          : `
+            <button class="pill-btn spring-btn" style="font-size:10px;padding:3px 8px;" onclick="toggleApprovedUserRole('${escapeHtml(u.email)}')">切換為${u.role === 'admin' ? '一般使用者' : '管理員'}</button>
+            <button class="pill-btn danger spring-btn" style="font-size:10px;padding:3px 8px;" onclick="revokeApprovedUser('${escapeHtml(u.email)}')">關閉權限</button>
+          `;
+        return `
+          <div class="key-chip-item" style="padding:8px 10px;">
+            <div style="min-width:0;">
+              <div style="font-size:12px;font-weight:600;color:#fff;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(u.name)}（${escapeHtml(u.email)}）</div>
+              <div style="font-size:10px;color:#d8b4fe;">目前權限：${roleLabel}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+              ${controls}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function approveUserRequest(email, grantedRole) {
+      const db = getUserRegistryDB();
+      const idx = db.pending.findIndex(p => p.email.toLowerCase() === email.toLowerCase());
+      if (idx === -1) return;
+      const req = db.pending[idx];
+      db.pending.splice(idx, 1);
+
+      db.approved = db.approved.filter(u => u.email.toLowerCase() !== email.toLowerCase());
+      db.approved.push({
+        email: req.email.toLowerCase(),
+        name: req.name,
+        role: grantedRole,
+        approvedAt: new Date().toISOString()
+      });
+      saveUserRegistryDB(db);
+      renderUserAdminLists();
+      await pushCloudSyncPayload({ type: 'registry_update', registry: db });
+      showToast(`已同意 ${req.name} 註冊並授予${grantedRole === 'admin' ? '管理員' : '一般使用者'}權限`);
+    }
+
+    async function rejectUserRequest(email) {
+      const db = getUserRegistryDB();
+      db.pending = db.pending.filter(p => p.email.toLowerCase() !== email.toLowerCase());
+      saveUserRegistryDB(db);
+      renderUserAdminLists();
+      await pushCloudSyncPayload({ type: 'registry_update', registry: db });
+      showToast('已拒絕該註冊請求（無法註冊）');
+    }
+
+    async function toggleApprovedUserRole(email) {
+      const db = getUserRegistryDB();
+      const user = db.approved.find(u => u.email.toLowerCase() === email.toLowerCase());
+      if (!user) return;
+      user.role = user.role === 'admin' ? 'user' : 'admin';
+      saveUserRegistryDB(db);
+      renderUserAdminLists();
+      await pushCloudSyncPayload({ type: 'registry_update', registry: db });
+      showToast(`已將 ${user.name} 調整為${user.role === 'admin' ? '管理員' : '一般使用者'}`);
+    }
+
+    async function revokeApprovedUser(email) {
+      const db = getUserRegistryDB();
+      db.approved = db.approved.filter(u => u.email.toLowerCase() !== email.toLowerCase());
+      saveUserRegistryDB(db);
+      renderUserAdminLists();
+      await pushCloudSyncPayload({ type: 'registry_update', registry: db });
+      showToast('已關閉該帳號使用權限並從內部資料庫移除，對方須重新申請');
+    }
+
+    /* =========================================================================
+       【第 14、15 點：金鑰與全帳號資料自動儲存與雲端同步】
+       ========================================================================= */
+    function getAccountVault(email) {
+      try {
+        return JSON.parse(localStorage.getItem('kashin_vault_' + email) || '{}');
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveAccountVault(email, patch) {
+      const current = getAccountVault(email);
+      const updated = { ...current, ...patch, updatedAt: Date.now() };
+      localStorage.setItem('kashin_vault_' + email, JSON.stringify(updated));
+      scheduleAutoCloudSync();
+    }
+
+    let syncDebounceTimer = null;
+    function scheduleAutoCloudSync() {
+      if (!currentUser.email || !getCloudSyncUrl()) return;
+      clearTimeout(syncDebounceTimer);
+      syncDebounceTimer = setTimeout(() => {
+        syncFullAccountNow(true);
+      }, 1500);
+    }
+
+    async function syncFullAccountNow(silent) {
+      const url = getCloudSyncUrl();
+      if (!url) {
+        if (!silent) showToast('目前使用本機帳號儲存（填入 GAS 網址可開啟雲端同步）');
+        return;
+      }
+      try {
+        const vault = getAccountVault(currentUser.email);
+        const payload = {
+          type: 'account_sync',
+          email: currentUser.email,
+          vault,
+          keys: getLocalGlobalKeys(),
+          registry: getUserRegistryDB()
+        };
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        if (!silent) showToast('帳號資料、金鑰與對話記錄已同步至雲端');
+      } catch (e) {
+        if (!silent) showToast('雲端同步連線失敗，資料已安全保留於本機帳戶');
+      }
+    }
+
+    function exportAccountBackup() {
+      const backup = {
+        email: currentUser.email,
+        exportedAt: new Date().toISOString(),
+        vault: getAccountVault(currentUser.email),
+        keys: getLocalGlobalKeys(),
+        registry: currentUser.isAdmin ? getUserRegistryDB() : undefined
+      };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `kashin-account-${currentUser.email.split('@')[0]}.json`;
+      a.click();
+      showToast('已匯出帳號完整備份檔');
+    }
+
     function getLocalGlobalKeys() {
       try {
         const data = JSON.parse(localStorage.getItem('kashin_global_shared_keys') || '{"gemini":[],"groq":[]}');
@@ -1484,14 +2095,18 @@
 
     function saveLocalGlobalKeys(obj) {
       localStorage.setItem('kashin_global_shared_keys', JSON.stringify(obj));
+      if (currentUser.email) {
+        saveAccountVault(currentUser.email, { keys: obj });
+      }
     }
 
     function getKeysByType(type) {
       const preset = type === 'gemini' ? SHARED_GEMINI_KEYS : SHARED_GROQ_KEYS;
       const cloud = Array.isArray(cloudSyncedKeys[type]) ? cloudSyncedKeys[type] : [];
       const local = getLocalGlobalKeys()[type] || [];
+      const vaultKeys = (currentUser.email && getAccountVault(currentUser.email).keys?.[type]) || [];
       const merged = new Set(
-        [...preset, ...cloud, ...local]
+        [...preset, ...cloud, ...local, ...vaultKeys]
           .map(k => String(k || '').trim())
           .filter(k => k && !k.includes('在這裡貼上'))
       );
@@ -1516,8 +2131,11 @@
       const isAdmin = currentUser.isAdmin;
       document.getElementById('desktop-admin-box').classList.toggle('hidden', !isAdmin);
       document.getElementById('mobile-admin-box').classList.toggle('hidden', !isAdmin);
-      document.getElementById('modal-cloud-sync-card').classList.toggle('hidden', !isAdmin);
+      document.getElementById('desktop-user-mgmt-btn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('mobile-user-mgmt-btn').classList.toggle('hidden', !isAdmin);
       if (!isAdmin) return;
+
+      updateAdminBadges();
 
       const presetSet = new Set([...SHARED_GEMINI_KEYS, ...SHARED_GROQ_KEYS].map(k => String(k).trim()));
       const cloudSet = new Set([...(cloudSyncedKeys.gemini || []), ...(cloudSyncedKeys.groq || [])].map(k => String(k).trim()));
@@ -1530,7 +2148,7 @@
       const html = items.length ? items.map(it => {
         const isBuiltin = presetSet.has(it.key);
         const isCloud = cloudSet.has(it.key);
-        const tag = isBuiltin ? '軟體內建' : (isCloud ? '雲端共享' : '本機已存');
+        const tag = isBuiltin ? '軟體內建' : (isCloud ? '雲端同步' : '帳戶已存');
         const delBtn = isBuiltin
           ? ''
           : `<button class="pill-btn danger spring-btn" style="padding:2px 7px;font-size:10px;" onclick="removeSharedKey('${it.type}','${escapeHtml(it.key)}')">移除</button>`;
@@ -1557,7 +2175,7 @@
         saveLocalGlobalKeys(localStore);
       }
       renderSharedKeysUI();
-      await pushCloudKeyUpdate('add', type, cleanKey);
+      await pushCloudSyncPayload({ action: 'add', type, key: cleanKey, adminEmail: currentUser.email });
     }
 
     async function removeSharedKey(type, targetKey) {
@@ -1569,8 +2187,8 @@
         cloudSyncedKeys[type] = cloudSyncedKeys[type].filter(k => k !== targetKey);
       }
       renderSharedKeysUI();
-      await pushCloudKeyUpdate('remove', type, targetKey);
-      showToast('已從共享金鑰池移除');
+      await pushCloudSyncPayload({ action: 'remove', type, key: targetKey, adminEmail: currentUser.email });
+      showToast('已從帳號與共享金鑰池移除');
     }
 
     function copyPermanentCodeSnippet() {
@@ -1583,7 +2201,7 @@
 
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(snippet).then(() => {
-          showToast('已複製永久金鑰程式碼！貼回 index.html 即可全員永久生效');
+          showToast('已複製永久金鑰程式碼！貼回 index.html 即可永久生效');
         }).catch(() => fallbackCopyText(snippet));
       } else {
         fallbackCopyText(snippet);
@@ -1606,7 +2224,6 @@
       ta.remove();
     }
 
-    /* --- 雲端共享金鑰同步 --- */
     function getCloudSyncUrl() {
       const localGas = (localStorage.getItem('kashin_global_cloud_url') || '').trim();
       return SHARED_CLOUD_SYNC_URL.trim() || localGas;
@@ -1624,32 +2241,34 @@
             gemini: Array.isArray(data.gemini) ? data.gemini : [],
             groq: Array.isArray(data.groq) ? data.groq : []
           };
-          renderSharedKeysUI();
         }
+        if (data && data.registry && Array.isArray(data.registry.approved)) {
+          saveUserRegistryDB(data.registry);
+        }
+        if (data && data.vaults && currentUser.email && data.vaults[currentUser.email]) {
+          const remoteVault = data.vaults[currentUser.email];
+          const localVault = getAccountVault(currentUser.email);
+          if ((remoteVault.updatedAt || 0) > (localVault.updatedAt || 0)) {
+            localStorage.setItem('kashin_vault_' + currentUser.email, JSON.stringify(remoteVault));
+          }
+        }
+        renderSharedKeysUI();
       } catch (e) {}
     }
 
-    async function pushCloudKeyUpdate(action, type, key) {
+    async function pushCloudSyncPayload(payload) {
       const url = getCloudSyncUrl();
       if (!url) return;
       try {
         await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action, type, key, adminEmail: currentUser.email })
+          body: JSON.stringify(payload)
         });
-        await syncCloudKeysFromServer();
       } catch (e) {}
     }
 
-    /* --- 管理員信箱自動偵測 --- */
-    function checkAndAssignAdmin(email) {
-      const cleanEmail = String(email || '').trim().toLowerCase();
-      if (!cleanEmail) return false;
-      return PRESET_ADMIN_EMAILS.map(e => e.trim().toLowerCase()).includes(cleanEmail);
-    }
-
-    /* --- Google Identity Services (GIS) 登入與 JWT 解碼 --- */
+    /* --- Google Identity Services (GIS) 登入與權限閘道 --- */
     function decodeJwtPayload(token) {
       const base64Url = token.split('.')[1];
       const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
@@ -1659,17 +2278,23 @@
       return JSON.parse(jsonPayload);
     }
 
-    function handleGoogleCredentialResponse(response) {
+    async function handleGoogleCredentialResponse(response) {
       try {
         const profile = decodeJwtPayload(response.credential);
         const email = String(profile.email || '').toLowerCase();
         const name = profile.name || email.split('@')[0];
         const picture = profile.picture || '';
-        const isAdmin = checkAndAssignAdmin(email);
 
         const sessionData = { email, name, picture, exp: profile.exp || 0 };
         localStorage.setItem('kashin_google_session', JSON.stringify(sessionData));
-        enterApp(email, name, picture, isAdmin);
+
+        await syncCloudKeysFromServer();
+        const access = evaluateUserAccess(email);
+        if (!access.allowed) {
+          showRegistrationScreen(sessionData);
+          return;
+        }
+        enterApp(email, name, picture, access.isAdmin);
       } catch (err) {
         document.getElementById('auth-msg').textContent = 'Google 登入驗證解析失敗，請重試。';
       }
@@ -1700,14 +2325,19 @@
       tryRender();
     }
 
-    window.onload = function() {
+    window.onload = async function() {
       renderQuickCommands();
       updateVoiceAutoSendUI();
       try {
         const saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
         if (saved && saved.email) {
-          const isAdmin = checkAndAssignAdmin(saved.email);
-          enterApp(saved.email, saved.name, saved.picture, isAdmin);
+          await syncCloudKeysFromServer();
+          const access = evaluateUserAccess(saved.email);
+          if (!access.allowed) {
+            showRegistrationScreen(saved);
+            return;
+          }
+          enterApp(saved.email, saved.name, saved.picture, access.isAdmin);
           return;
         }
       } catch (e) {}
@@ -1717,12 +2347,14 @@
 
     function showAuth() {
       appScreen.classList.add('hidden');
+      registerScreen.classList.add('hidden');
       authScreen.classList.remove('hidden');
     }
 
     async function enterApp(email, name, picture, isAdmin) {
       currentUser = { email, name, picture, isAdmin };
       authScreen.classList.add('hidden');
+      registerScreen.classList.add('hidden');
       appScreen.classList.remove('hidden');
 
       document.getElementById('header-username').textContent = name || email;
@@ -1742,7 +2374,7 @@
       setAvatar('desktop-avatar', 'desktop-pulse');
       setAvatar('mobile-avatar', 'mobile-pulse');
 
-      const roleText = isAdmin ? '管理員' : '標準成員';
+      const roleText = isAdmin ? '管理員' : '一般使用者';
       ['desktop-role', 'mobile-role'].forEach(id => {
         const badge = document.getElementById(id);
         badge.textContent = roleText;
@@ -1750,24 +2382,27 @@
       });
 
       renderSharedKeysUI();
-      await syncCloudKeysFromServer();
+      startWeatherNotificationLoop();
 
-      const gKeys = getKeysByType('gemini');
-      const qKeys = getKeysByType('groq');
-      const hasKey = gKeys.length > 0 || qKeys.length > 0;
-      const gcalReady = Boolean(getValidGcalToken(email));
-
-      messagesState = [{
-        id: 'welcome-' + Date.now(),
-        role: 'bot',
-        text: hasKey
-          ? `已連線（${email}）${isAdmin ? '，管理員權限已驗證' : ''}。${gcalReady ? 'Google 日曆已連結，' : '可點擊「連結應用程式」授權 Google 日曆與綁定個人檔案，'}也可直接點擊下方麥克風進行語音輸入。`
-          : `歡迎 ${name}（${email}）${isAdmin ? '，已啟用管理員權限！請在左側或工具匣填入共享金鑰即可讓全員使用。' : '！目前共享金鑰池尚未填入金鑰，請通知管理員新增。'}`,
-        time: formatTime(),
-        fav: false
-      }];
+      const vault = getAccountVault(email);
+      if (Array.isArray(vault.chatMessages) && vault.chatMessages.length > 0) {
+        messagesState = vault.chatMessages;
+      } else {
+        const gKeys = getKeysByType('gemini');
+        const qKeys = getKeysByType('groq');
+        const hasKey = gKeys.length > 0 || qKeys.length > 0;
+        messagesState = [{
+          id: 'welcome-' + Date.now(),
+          role: 'bot',
+          text: hasKey
+            ? `已連線（${email}），目前身分：${roleText}。可開啟「全功能中心」使用 Spotify 播放、系統鬧鐘、Google 日曆時間排程、全球天氣通知與地圖分類，或直接說「Hello KA」喚醒語音。`
+            : `歡迎 ${name}（${email}）！目前尚未設定 AI 金鑰，輸入 /addkey 貼上金鑰後將自動存入你的帳戶並同步。`,
+          time: formatTime(),
+          fav: false
+        }];
+      }
       renderMessages();
-      showToast(isAdmin ? `管理員已驗證：${email}` : `已登入：${email}`);
+      showToast(`${roleText}已登入：${email}`);
     }
 
     function logout() {
@@ -1775,6 +2410,7 @@
       if (window.google && google.accounts && google.accounts.id) {
         google.accounts.id.disableAutoSelect();
       }
+      if (isWakeWordMode) toggleWakeWord(true);
       currentUser = { email: '', name: '', picture: '', isAdmin: false };
       showAuth();
       initGoogleSignIn();
@@ -1795,18 +2431,15 @@
           btn.innerHTML = `<span class="quick-item-title">${cmd.title}</span><span class="quick-item-desc">${cmd.desc}</span>`;
           btn.onclick = () => {
             closeDrawer();
-            if (cmd.connectGcal) {
-              connectGoogleCalendar();
-              return;
-            }
-            if (cmd.openApps) {
-              openAppsModal();
+            if (cmd.openHub) {
+              openAllFeaturesModal();
               return;
             }
             input.value = cmd.prompt;
             if (cmd.fillOnly) {
               input.focus();
-              showToast('請繼續輸入內容或點擊麥克風說話');
+              handleComposerInput();
+              showToast('請繼續輸入內容或點選上方提示詞');
             } else {
               send();
             }
@@ -1819,15 +2452,364 @@
     }
 
     /* =========================================================================
-       【Google 日曆 OAuth 2.0 授權與讀寫模組】
+       【第 13 點：輸入框即時提示詞彈出與全功能中心】
+       ========================================================================= */
+    function handleComposerInput() {
+      const val = input.value.trim().toLowerCase();
+      if (!val) {
+        promptSuggestBox.classList.add('hidden');
+        promptSuggestBox.innerHTML = '';
+        return;
+      }
+
+      const matched = PROMPT_SUGGESTIONS.filter(item =>
+        item.keywords.some(kw => val.includes(kw)) || item.text.toLowerCase().includes(val)
+      ).slice(0, 4);
+
+      if (!matched.length) {
+        promptSuggestBox.classList.add('hidden');
+        return;
+      }
+
+      promptSuggestBox.classList.remove('hidden');
+      promptSuggestBox.innerHTML = matched.map(item => `
+        <button class="suggest-item spring-btn" onclick="selectPromptSuggestion('${escapeHtml(item.text)}')">
+          <span>${escapeHtml(item.text)}</span>
+          <span class="suggest-tag">${escapeHtml(item.tag)}・點擊直接傳送</span>
+        </button>
+      `).join('');
+    }
+
+    function selectPromptSuggestion(promptText) {
+      promptSuggestBox.classList.add('hidden');
+      input.value = promptText;
+      send();
+    }
+
+    function openAllFeaturesModal() {
+      document.getElementById('all-features-modal').classList.add('open');
+      const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
+      const localIso = new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      const calInput = document.getElementById('hub-cal-datetime');
+      if (calInput && !calInput.value) calInput.value = localIso;
+
+      renderHubEmails();
+      renderMapTree();
+    }
+
+    function closeAllFeaturesModal() {
+      document.getElementById('all-features-modal').classList.remove('open');
+    }
+
+    /* =========================================================================
+       【第 1 點：Spotify 背景跳轉播放】
+       ========================================================================= */
+    function triggerSpotifyBackgroundPlay(query) {
+      const q = String(query || '').trim();
+      const profiles = getProfileLinks(currentUser.email);
+      let targetUrl = '';
+      if (!q && profiles.spotify) {
+        targetUrl = profiles.spotify;
+      } else {
+        targetUrl = `https://open.spotify.com/search/${encodeURIComponent(q || 'Top Hits')}`;
+      }
+      window.open(targetUrl, '_blank', 'noopener');
+      return { status: 'launched', query: q || '已綁定歌單', url: targetUrl };
+    }
+
+    function runHubSpotify() {
+      const q = document.getElementById('hub-spotify-query').value.trim();
+      const res = triggerSpotifyBackgroundPlay(q);
+      closeAllFeaturesModal();
+      showToast(`已於背景跳轉 Spotify 播放：${res.query}`);
+    }
+
+    /* =========================================================================
+       【第 12 點：直接新增鬧鐘於系統鬧鐘應用程式】
+       ========================================================================= */
+    function triggerSystemAlarm(hour, minute, label) {
+      const h = Math.min(Math.max(parseInt(hour, 10) || 7, 0), 23);
+      const m = Math.min(Math.max(parseInt(minute, 10) || 0, 0), 59);
+      const msg = String(label || 'Kashin 鬧鐘').trim();
+      const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+
+      const isAndroid = /Android/i.test(navigator.userAgent);
+      if (isAndroid) {
+        const intentUrl = `intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${h};i.android.intent.extra.alarm.MINUTES=${m};S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(msg)};b.android.intent.extra.alarm.SKIP_UI=false;end`;
+        window.location.href = intentUrl;
+      }
+
+      const vault = getAccountVault(currentUser.email);
+      const alarms = Array.isArray(vault.alarms) ? vault.alarms : [];
+      alarms.push({ time: timeStr, label: msg, createdAt: Date.now() });
+      saveAccountVault(currentUser.email, { alarms });
+
+      return {
+        status: 'alarm_triggered',
+        time: timeStr,
+        label: msg,
+        platformNote: isAndroid ? '已呼叫 Android 系統鬧鐘應用程式寫入鬧鐘' : '已記錄鬧鐘時間（Android 手機可直接喚起系統鬧鐘 App）'
+      };
+    }
+
+    function runHubAlarm() {
+      const timeVal = document.getElementById('hub-alarm-time').value || '07:30';
+      const label = document.getElementById('hub-alarm-label').value.trim() || 'Kashin 鬧鐘';
+      const [h, m] = timeVal.split(':');
+      const res = triggerSystemAlarm(h, m, label);
+      closeAllFeaturesModal();
+      showToast(`已新增系統鬧鐘 ${res.time}（${res.label}）`);
+    }
+
+    /* =========================================================================
+       【第 4 & 11 點：國際城市與台灣縣市天氣查詢 + 指定時間系統通知】
+       ========================================================================= */
+    async function fetchGlobalWeatherData(locationName) {
+      const loc = String(locationName || '台南市').trim();
+      const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(loc)}&count=1&language=zh&format=json`;
+      const geoRes = await fetch(geoUrl);
+      if (!geoRes.ok) throw new Error('地理編碼查詢失敗');
+      const geoData = await geoRes.json();
+      const place = geoData.results?.[0];
+      if (!place) {
+        return { status: 'not_found', message: `找不到「${loc}」的氣象站座標，請嘗試輸入標準城市或縣市名稱（如：台南市、台北市、Tokyo、London）。` };
+      }
+
+      const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto`;
+      const wRes = await fetch(weatherUrl);
+      const wData = await wRes.json();
+      const cur = wData.current || {};
+      const daily = wData.daily || {};
+
+      return {
+        status: 'ok',
+        location: `${place.name}${place.admin1 ? '・' + place.admin1 : ''}（${place.country || ''}）`,
+        temperature: `${cur.temperature_2m}°C`,
+        apparentTemperature: `${cur.apparent_temperature}°C`,
+        humidity: `${cur.relative_humidity_2m}%`,
+        windSpeed: `${cur.wind_speed_10m} km/h`,
+        todayHighLow: `${daily.temperature_2m_min?.[0] ?? ''}°C ~ ${daily.temperature_2m_max?.[0] ?? ''}°C`,
+        rainProbability: `${daily.precipitation_probability_max?.[0] ?? 0}%`
+      };
+    }
+
+    function runHubWeatherQuery() {
+      const city = document.getElementById('hub-weather-city').value.trim() || '台南市';
+      closeAllFeaturesModal();
+      input.value = `查詢 ${city} 的即時天氣與今日高低溫降雨機率`;
+      send();
+    }
+
+    async function saveWeatherNotifySchedule() {
+      const city = document.getElementById('hub-weather-city').value.trim() || '台南市';
+      const notifyTime = document.getElementById('hub-weather-notify-time').value || '08:00';
+
+      if ('Notification' in window && Notification.permission !== 'granted') {
+        await Notification.requestPermission();
+      }
+
+      saveAccountVault(currentUser.email, {
+        weatherSchedule: { city, time: notifyTime, enabled: true, lastNotifiedDate: '' }
+      });
+
+      startWeatherNotificationLoop();
+      showToast(`已設定每日 ${notifyTime} 自動播送「${city}」天氣系統通知`);
+
+      try {
+        const w = await fetchGlobalWeatherData(city);
+        if (w.status === 'ok' && 'Notification' in window && Notification.permission === 'granted') {
+          new Notification(`Kashin 天氣定時通知（${w.location}）`, {
+            body: `目前氣溫 ${w.temperature}（體感 ${w.apparentTemperature}），今日 ${w.todayHighLow}，降雨機率 ${w.rainProbability}`
+          });
+        }
+      } catch (e) {}
+    }
+
+    function startWeatherNotificationLoop() {
+      if (weatherNotifyTimer) clearInterval(weatherNotifyTimer);
+      weatherNotifyTimer = setInterval(async () => {
+        if (!currentUser.email) return;
+        const vault = getAccountVault(currentUser.email);
+        const sched = vault.weatherSchedule;
+        if (!sched || !sched.enabled || !sched.time) return;
+
+        const now = new Date();
+        const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const todayStr = now.toISOString().slice(0, 10);
+
+        if (hhmm === sched.time && sched.lastNotifiedDate !== todayStr) {
+          sched.lastNotifiedDate = todayStr;
+          saveAccountVault(currentUser.email, { weatherSchedule: sched });
+          try {
+            const w = await fetchGlobalWeatherData(sched.city);
+            if (w.status === 'ok' && 'Notification' in window && Notification.permission === 'granted') {
+              new Notification(`每日天氣播報：${w.location}`, {
+                body: `目前 ${w.temperature}，今日 ${w.todayHighLow}，降雨機率 ${w.rainProbability}`
+              });
+            }
+          } catch (e) {}
+        }
+      }, 20000);
+    }
+
+    /* =========================================================================
+       【第 10 點：Google Maps 帳戶收藏地點分類（洲 → 國家 → 縣市）】
+       ========================================================================= */
+    function inferLocationHierarchy(placeRaw) {
+      const s = String(placeRaw || '').trim();
+      const rules = [
+        { keys: ['台南', '臺南'], continent: '亞洲', country: '台灣', city: '台南市' },
+        { keys: ['台北', '臺北'], continent: '亞洲', country: '台灣', city: '台北市' },
+        { keys: ['新北'], continent: '亞洲', country: '台灣', city: '新北市' },
+        { keys: ['桃園'], continent: '亞洲', country: '台灣', city: '桃園市' },
+        { keys: ['台中', '臺中'], continent: '亞洲', country: '台灣', city: '台中市' },
+        { keys: ['高雄'], continent: '亞洲', country: '台灣', city: '高雄市' },
+        { keys: ['花蓮'], continent: '亞洲', country: '台灣', city: '花蓮縣' },
+        { keys: ['宜蘭'], continent: '亞洲', country: '台灣', city: '宜蘭縣' },
+        { keys: ['嘉義'], continent: '亞洲', country: '台灣', city: '嘉義縣市' },
+        { keys: ['屏東', '墾丁'], continent: '亞洲', country: '台灣', city: '屏東縣' },
+        { keys: ['東京', '澀谷', '新宿', '淺草'], continent: '亞洲', country: '日本', city: '東京都' },
+        { keys: ['大阪', '梅田', '難波'], continent: '亞洲', country: '日本', city: '大阪府' },
+        { keys: ['京都', '嵐山'], continent: '亞洲', country: '日本', city: '京都府' },
+        { keys: ['首爾', '弘大', '明洞'], continent: '亞洲', country: '韓國', city: '首爾特別市' },
+        { keys: ['曼谷'], continent: '亞洲', country: '泰國', city: '曼谷' },
+        { keys: ['新加坡'], continent: '亞洲', country: '新加坡', city: '新加坡' },
+        { keys: ['巴黎', '羅浮宮', '鐵塔'], continent: '歐洲', country: '法國', city: '巴黎' },
+        { keys: ['倫敦'], continent: '歐洲', country: '英國', city: '倫敦' },
+        { keys: ['羅馬', '米蘭'], continent: '歐洲', country: '義大利', city: '羅馬/米蘭' },
+        { keys: ['紐約', '曼哈頓'], continent: '美洲', country: '美國', city: '紐約市' },
+        { keys: ['洛杉磯', '舊金山'], continent: '美洲', country: '美國', city: '加州' },
+        { keys: ['雪梨', '墨爾本'], continent: '大洋洲', country: '澳洲', city: '雪梨/墨爾本' }
+      ];
+      for (const r of rules) {
+        if (r.keys.some(k => s.includes(k))) {
+          return { continent: r.continent, country: r.country, city: r.city, name: s };
+        }
+      }
+      return { continent: '亞洲', country: '台灣', city: '未分類縣市', name: s };
+    }
+
+    function addAndClassifyMapPlace() {
+      const inp = document.getElementById('hub-map-input');
+      const raw = inp.value.trim();
+      if (!raw) return showToast('請輸入 Google Maps 地點名稱或收藏清單');
+
+      const items = raw.split(/[\n,、]+/).map(x => x.trim()).filter(Boolean);
+      const vault = getAccountVault(currentUser.email);
+      const savedPlaces = Array.isArray(vault.mapPlaces) ? vault.mapPlaces : [];
+
+      items.forEach(item => {
+        savedPlaces.push(inferLocationHierarchy(item));
+      });
+
+      saveAccountVault(currentUser.email, { mapPlaces: savedPlaces });
+      inp.value = '';
+      renderMapTree();
+      showToast(`已依「洲 → 國家 → 縣市」分類並存入帳號`);
+    }
+
+    function renderMapTree() {
+      const box = document.getElementById('hub-map-tree');
+      if (!box) return;
+      const vault = getAccountVault(currentUser.email);
+      const list = Array.isArray(vault.mapPlaces) ? vault.mapPlaces : [];
+      if (!list.length) {
+        box.innerHTML = `<span style="color:var(--text-secondary);">尚未匯入地點。請在上方輸入收藏地點（例如：台南奇美博物館、東京晴空塔、巴黎羅浮宮），系統會自動依洲、國家、縣市分層整理。</span>`;
+        return;
+      }
+
+      const tree = {};
+      list.forEach(p => {
+        tree[p.continent] = tree[p.continent] || {};
+        tree[p.continent][p.country] = tree[p.continent][p.country] || {};
+        tree[p.continent][p.country][p.city] = tree[p.continent][p.country][p.city] || [];
+        tree[p.continent][p.country][p.city].push(p.name);
+      });
+
+      let html = '';
+      for (const [continent, countries] of Object.entries(tree)) {
+        html += `<div style="margin-bottom:6px;"><strong style="color:#f472b6;">🌍 ${escapeHtml(continent)}</strong>`;
+        for (const [country, cities] of Object.entries(countries)) {
+          html += `<div style="padding-left:14px;"><strong style="color:#c084fc;">🏳️ ${escapeHtml(country)}</strong>`;
+          for (const [city, places] of Object.entries(cities)) {
+            html += `<div style="padding-left:14px;color:#e9d5ff;">📍 ${escapeHtml(city)}：${places.map(escapeHtml).join('、')}</div>`;
+          }
+          html += `</div>`;
+        }
+        html += `</div>`;
+      }
+      box.innerHTML = html;
+    }
+
+    /* =========================================================================
+       【第 2 點：多郵箱帳號（Gmail / Outlook）通知與直接前往發信】
+       ========================================================================= */
+    function getBoundEmails() {
+      const vault = getAccountVault(currentUser.email);
+      return Array.isArray(vault.boundEmails) ? vault.boundEmails : [];
+    }
+
+    function addBoundEmailAccount() {
+      const provider = document.getElementById('input-email-provider').value;
+      const addr = document.getElementById('input-email-addr').value.trim();
+      if (!addr || !addr.includes('@')) return showToast('請輸入有效的 Email 信箱地址');
+
+      const list = getBoundEmails();
+      if (!list.some(e => e.email.toLowerCase() === addr.toLowerCase())) {
+        list.push({ provider, email: addr });
+        saveAccountVault(currentUser.email, { boundEmails: list });
+      }
+      document.getElementById('input-email-addr').value = '';
+      refreshProfileBadges();
+      renderHubEmails();
+      showToast('已綁定郵箱並同步至帳號');
+    }
+
+    function removeBoundEmailAccount(addr) {
+      const list = getBoundEmails().filter(e => e.email !== addr);
+      saveAccountVault(currentUser.email, { boundEmails: list });
+      refreshProfileBadges();
+      renderHubEmails();
+      showToast('已移除郵箱帳號');
+    }
+
+    function openEmailComposeWindow(provider, emailAddr, toAddr, subject, body) {
+      const p = String(provider || '').toLowerCase();
+      let url = '';
+      if (p === 'gmail' || emailAddr.endsWith('@gmail.com')) {
+        url = `https://mail.google.com/mail/?view=cm&fs=1&authuser=${encodeURIComponent(emailAddr)}&to=${encodeURIComponent(toAddr || '')}&su=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`;
+      } else if (p === 'outlook' || /(outlook|hotmail|live)\./i.test(emailAddr)) {
+        url = `https://outlook.live.com/mail/0/deeplink/compose?to=${encodeURIComponent(toAddr || '')}&subject=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`;
+      } else {
+        url = `mailto:${encodeURIComponent(toAddr || '')}?subject=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`;
+      }
+      window.open(url, '_blank', 'noopener');
+    }
+
+    function renderHubEmails() {
+      const container = document.getElementById('hub-email-list');
+      if (!container) return;
+      const list = getBoundEmails();
+      if (!list.length) {
+        container.innerHTML = `<span style="font-size:11px;color:var(--text-secondary);">尚未綁定額外信箱（預設使用 ${escapeHtml(currentUser.email)}）。</span>
+          <button class="pill-btn active spring-btn" style="font-size:11px;padding:4px 10px;" onclick="openEmailComposeWindow('gmail','${escapeHtml(currentUser.email)}','','','')">開啟 Gmail 發信</button>`;
+        return;
+      }
+      container.innerHTML = list.map(item => `
+        <button class="pill-btn active spring-btn" style="font-size:11px;padding:5px 10px;" onclick="openEmailComposeWindow('${escapeHtml(item.provider)}','${escapeHtml(item.email)}','','','')">
+          ✉️ ${escapeHtml(item.email)}（前往發信）
+        </button>
+      `).join('');
+    }
+
+    /* =========================================================================
+       【第 3 點：Google 日曆 OAuth 2.0 授權與時間選擇器新增行程】
        ========================================================================= */
     function getValidGcalToken(accountKey) {
       try {
         const saved = JSON.parse(localStorage.getItem('kashin_gcal_token_' + accountKey) || 'null');
         if (!saved || !saved.accessToken) return '';
-        if (saved.expiresAt && Date.now() > saved.expiresAt - 60000) {
-          return '';
-        }
+        if (saved.expiresAt && Date.now() > saved.expiresAt - 60000) return '';
         return saved.accessToken;
       } catch (e) {
         return '';
@@ -1890,12 +2872,40 @@
       send();
     }
 
+    async function runHubCalendarCreate() {
+      const title = document.getElementById('hub-cal-title').value.trim();
+      const dtVal = document.getElementById('hub-cal-datetime').value;
+      if (!title || !dtVal) return showToast('請輸入行程名稱並選擇日期時間');
+
+      const token = getValidGcalToken(currentUser.email);
+      if (!token) {
+        showToast('請先授權連結 Google 日曆');
+        connectGoogleCalendar();
+        return;
+      }
+
+      const startIso = new Date(dtVal).toISOString();
+      const res = await handleGoogleCalendarTool({
+        action: 'create',
+        summary: title,
+        startTime: startIso
+      }, currentUser.email);
+
+      if (res.status === 'created') {
+        document.getElementById('hub-cal-title').value = '';
+        closeAllFeaturesModal();
+        showToast(`已成功新增至 Google 日曆：${res.summary}`);
+      } else {
+        showToast(res.message || '新增行程失敗');
+      }
+    }
+
     async function handleGoogleCalendarTool(args, accountKey) {
       const token = getValidGcalToken(accountKey);
       if (!token) {
         return {
           status: 'not_connected',
-          message: '尚未授權連結 Google 日曆，或授權已逾時。請點擊上方「連結應用程式」→「授權連結 Google 日曆」完成一鍵授權。'
+          message: '尚未授權連結 Google 日曆。請點擊「連結應用程式」→「授權連結 Google 日曆」完成一鍵授權。'
         };
       }
 
@@ -1906,16 +2916,14 @@
         const summary = String(args.summary || '').trim();
         const startTime = String(args.startTime || '').trim();
         if (!summary || !startTime) {
-          return { status: 'missing_fields', message: '建立行程需要提供活動名稱（summary）與開始時間（startTime）。' };
+          return { status: 'missing_fields', message: '建立行程需要活動名稱（summary）與開始時間（startTime）。' };
         }
         let endTime = String(args.endTime || '').trim();
         if (!endTime) {
           const parsedStart = new Date(startTime);
-          if (!isNaN(parsedStart.getTime())) {
-            endTime = new Date(parsedStart.getTime() + 60 * 60 * 1000).toISOString();
-          } else {
-            endTime = startTime;
-          }
+          endTime = !isNaN(parsedStart.getTime())
+            ? new Date(parsedStart.getTime() + 60 * 60 * 1000).toISOString()
+            : startTime;
         }
 
         const eventBody = {
@@ -1937,19 +2945,17 @@
 
         if (res.status === 401) {
           localStorage.removeItem('kashin_gcal_token_' + accountKey);
-          return { status: 'token_expired', message: 'Google 日曆授權已過期，請重新點擊「授權連結 Google 日曆」。' };
+          return { status: 'token_expired', message: 'Google 日曆授權已過期，請重新授權。' };
         }
         if (!res.ok) {
-          const errText = await res.text();
-          return { status: 'error', message: `建立日曆行程失敗（${res.status}）：${errText.slice(0, 200)}` };
+          return { status: 'error', message: `建立日曆行程失敗（${res.status}）` };
         }
         const created = await res.json();
         return {
           status: 'created',
           summary: created.summary,
           start: created.start?.dateTime || created.start?.date,
-          end: created.end?.dateTime || created.end?.date,
-          location: created.location || ''
+          end: created.end?.dateTime || created.end?.date
         };
       }
 
@@ -1965,11 +2971,10 @@
 
       if (res.status === 401) {
         localStorage.removeItem('kashin_gcal_token_' + accountKey);
-        return { status: 'token_expired', message: 'Google 日曆授權已過期，請重新點擊「授權連結 Google 日曆」。' };
+        return { status: 'token_expired', message: 'Google 日曆授權已過期，請重新授權。' };
       }
       if (!res.ok) {
-        const errText = await res.text();
-        return { status: 'error', message: `讀取 Google 日曆失敗（${res.status}）：${errText.slice(0, 200)}` };
+        return { status: 'error', message: `讀取 Google 日曆失敗（${res.status}）` };
       }
 
       const data = await res.json();
@@ -1989,9 +2994,11 @@
     }
 
     /* =========================================================================
-       【連結應用程式：直接綁定與讀取個人檔案連結】
+       【連結個人檔案網址與帳號同步管理】
        ========================================================================= */
     function getProfileLinks(accountKey) {
+      const vault = getAccountVault(accountKey);
+      if (vault.profiles && typeof vault.profiles === 'object') return vault.profiles;
       try {
         return JSON.parse(localStorage.getItem('kashin_profiles_' + accountKey) || '{}');
       } catch (e) {
@@ -2001,6 +3008,7 @@
 
     function saveProfileLinks(accountKey, data) {
       localStorage.setItem('kashin_profiles_' + accountKey, JSON.stringify(data));
+      saveAccountVault(accountKey, { profiles: data });
     }
 
     function normalizeProfileUrl(appId, rawInput) {
@@ -2009,18 +3017,10 @@
       if (/^https?:\/\//i.test(val)) return val;
 
       const handle = val.replace(/^@/, '').replace(/\/+$/, '');
-      if (appId === 'youtube') {
-        return `https://www.youtube.com/@${handle}`;
-      }
-      if (appId === 'spotify') {
-        return `https://open.spotify.com/user/${encodeURIComponent(handle)}`;
-      }
-      if (appId === 'instagram') {
-        return `https://www.instagram.com/${handle}/`;
-      }
-      if (appId === 'threads') {
-        return `https://www.threads.net/@${handle}`;
-      }
+      if (appId === 'youtube') return `https://www.youtube.com/@${handle}`;
+      if (appId === 'spotify') return `https://open.spotify.com/user/${encodeURIComponent(handle)}`;
+      if (appId === 'instagram') return `https://www.instagram.com/${handle}/`;
+      if (appId === 'threads') return `https://www.threads.net/@${handle}`;
       return 'https://' + val;
     }
 
@@ -2045,13 +3045,29 @@
         if (gcalToken) {
           gcalPreview.classList.remove('hidden');
           gcalPreview.innerHTML = `
-            <span>已連結：${escapeHtml(currentUser.email)}（可查詢與新增行程）</span>
+            <span>已連結：${escapeHtml(currentUser.email)}</span>
             <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="disconnectGoogleCalendar()">解除</button>
           `;
         } else {
           gcalPreview.classList.add('hidden');
-          gcalPreview.innerHTML = '';
         }
+      }
+
+      const emails = getBoundEmails();
+      const emailBadge = document.getElementById('badge-emails');
+      const emailPreview = document.getElementById('preview-emails');
+      if (emailBadge && emailPreview) {
+        emailBadge.textContent = `${emails.length} 組信箱`;
+        emailBadge.classList.toggle('connected', emails.length > 0);
+        emailPreview.innerHTML = emails.map(e => `
+          <div class="bound-link-preview">
+            <span>[${escapeHtml(e.provider.toUpperCase())}] ${escapeHtml(e.email)}</span>
+            <div style="display:flex;gap:4px;">
+              <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="openEmailComposeWindow('${escapeHtml(e.provider)}','${escapeHtml(e.email)}','','','')">發信</button>
+              <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="removeBoundEmailAccount('${escapeHtml(e.email)}')">移除</button>
+            </div>
+          </div>
+        `).join('');
       }
 
       const profiles = getProfileLinks(currentUser.email);
@@ -2067,7 +3083,7 @@
         const badge = document.getElementById(item.badgeId);
         const preview = document.getElementById(item.previewId);
 
-        badge.textContent = url ? '已綁定個人檔案' : '未綁定檔案';
+        badge.textContent = url ? '已綁定並同步' : '未綁定檔案';
         badge.classList.toggle('connected', Boolean(url));
 
         if (url) {
@@ -2078,14 +3094,13 @@
           `;
         } else {
           preview.classList.add('hidden');
-          preview.innerHTML = '';
         }
       });
 
       const cloudBadge = document.getElementById('badge-cloud');
       if (cloudBadge) {
         const hasCloud = Boolean(getCloudSyncUrl());
-        cloudBadge.textContent = hasCloud ? '已啟用同步' : '選填';
+        cloudBadge.textContent = hasCloud ? '雲端同步中' : '本機已同步';
         cloudBadge.classList.toggle('connected', hasCloud);
       }
     }
@@ -2099,15 +3114,13 @@
       };
       const el = document.getElementById(inputMap[appId]);
       const normalized = normalizeProfileUrl(appId, el.value);
-      if (!normalized) {
-        return showToast('請貼上個人檔案連結或輸入 @帳號');
-      }
+      if (!normalized) return showToast('請貼上個人檔案連結或輸入 @帳號');
       const profiles = getProfileLinks(currentUser.email);
       profiles[appId] = normalized;
       saveProfileLinks(currentUser.email, profiles);
       el.value = '';
       refreshProfileBadges();
-      showToast('個人檔案連結已綁定');
+      showToast('個人檔案連結已綁定並同步至帳號');
     }
 
     function removeProfileLink(appId) {
@@ -2121,15 +3134,8 @@
     function triggerProfileRead(appId) {
       const profiles = getProfileLinks(currentUser.email);
       const url = profiles[appId];
-      const names = {
-        youtube: 'YouTube',
-        spotify: 'Spotify',
-        instagram: 'Instagram',
-        threads: 'Threads'
-      };
-      if (!url) {
-        return showToast(`請先貼上並綁定你的 ${names[appId]} 個人檔案連結`);
-      }
+      const names = { youtube: 'YouTube', spotify: 'Spotify', instagram: 'Instagram', threads: 'Threads' };
+      if (!url) return showToast(`請先貼上並綁定你的 ${names[appId]} 個人檔案連結`);
       closeAppsModal();
       input.value = `幫我直接讀取並分析我的 ${names[appId]} 個人檔案：${url}`;
       send();
@@ -2141,8 +3147,7 @@
       localStorage.setItem('kashin_global_cloud_url', val);
       document.getElementById('input-gas-url').value = '';
       refreshProfileBadges();
-      await syncCloudKeysFromServer();
-      showToast('雲端共享金鑰橋接已儲存並同步');
+      await syncFullAccountNow(false);
     }
 
     function openDrawer() {
@@ -2156,7 +3161,6 @@
     }
 
     function quickAddKey(inputId) {
-      if (!currentUser.isAdmin) return showToast('僅管理員可新增全體共享金鑰');
       const el = document.getElementById(inputId);
       const val = el.value.trim();
       if (!val) return showToast('請先貼上 API 金鑰');
@@ -2166,15 +3170,19 @@
       send();
     }
 
-    /* --- 對話記憶 --- */
+    /* --- 對話記憶（綁定帳戶並自動同步） --- */
     function getHistory(accountKey) {
+      const vault = getAccountVault(accountKey);
+      if (Array.isArray(vault.aiHistory)) return vault.aiHistory;
       try { return JSON.parse(localStorage.getItem('kashin_hist_' + accountKey) || '[]'); } catch (e) { return []; }
     }
     function saveHistory(accountKey, hist) {
-      localStorage.setItem('kashin_hist_' + accountKey, JSON.stringify(hist.slice(-6)));
+      const trimmed = hist.slice(-8);
+      localStorage.setItem('kashin_hist_' + accountKey, JSON.stringify(trimmed));
+      saveAccountVault(accountKey, { aiHistory: trimmed, chatMessages: messagesState.slice(-50) });
     }
 
-    /* --- 直接讀取個人檔案連結與網頁內容的核心函式 --- */
+    /* --- 直接讀取個人檔案連結與網頁內容 --- */
     async function fetchDirectUrlContent(rawUrl) {
       const url = String(rawUrl || '').replace(/[),.;!?]+$/, '').trim();
       if (!url) return { status: 'error', message: '無效的連結' };
@@ -2202,9 +3210,7 @@
         const timer = setTimeout(() => controller.abort(), 8500);
         const readerRes = await fetch('https://r.jina.ai/' + url, { signal: controller.signal });
         clearTimeout(timer);
-        if (readerRes.ok) {
-          pageText = await readerRes.text();
-        }
+        if (readerRes.ok) pageText = await readerRes.text();
       } catch (e) {}
 
       const cleanPage = pageText.slice(0, 5500);
@@ -2245,17 +3251,76 @@
     function getToolDeclarations() {
       return [
         {
-          name: "manageGoogleCalendar",
-          description: "查詢或新增使用者已授權連結的 Google 日曆（Google Calendar）行程。",
+          name: "playSpotifyMusic",
+          description: "於背景跳轉至 Spotify 搜尋並播放指定的歌曲或播放清單名稱。",
           parameters: {
             type: "OBJECT",
             properties: {
-              action: { type: "STRING", description: "動作：list（查詢未來行程）、today（查詢今日行程）或 create（建立新行程）" },
+              query: { type: "STRING", description: "想播放的歌曲名稱、歌手或播放清單名稱" }
+            },
+            required: ["query"]
+          }
+        },
+        {
+          name: "setSystemAlarm",
+          description: "直接於系統鬧鐘應用程式中設定新鬧鐘。",
+          parameters: {
+            type: "OBJECT",
+            properties: {
+              hour: { type: "INTEGER", description: "小時（0-23）" },
+              minute: { type: "INTEGER", description: "分鐘（0-59）" },
+              label: { type: "STRING", description: "鬧鐘標籤名稱" }
+            },
+            required: ["hour", "minute"]
+          }
+        },
+        {
+          name: "getGlobalWeather",
+          description: "查詢全球任何國際城市或台灣各縣市即時天氣與高低溫降雨機率。",
+          parameters: {
+            type: "OBJECT",
+            properties: {
+              location: { type: "STRING", description: "國際城市或台灣縣市名稱（例如：台南市、東京、巴黎、紐約）" }
+            },
+            required: ["location"]
+          }
+        },
+        {
+          name: "manageEmailAccount",
+          description: "檢視已綁定的郵箱帳號（Gmail、Outlook 等）並開啟直接發信視窗。",
+          parameters: {
+            type: "OBJECT",
+            properties: {
+              action: { type: "STRING", description: "list（列出已綁定信箱）或 compose（開啟發信視窗）" },
+              to: { type: "STRING", description: "收件者 Email（選填）" },
+              subject: { type: "STRING", description: "主旨（選填）" },
+              body: { type: "STRING", description: "信件內容（選填）" }
+            },
+            required: ["action"]
+          }
+        },
+        {
+          name: "classifyMapPlaces",
+          description: "讀取或新增 Google Maps 收藏地點資料，並依「洲 → 國家 → 縣市」三層分類。",
+          parameters: {
+            type: "OBJECT",
+            properties: {
+              action: { type: "STRING", description: "list（檢視分類結果）或 add（新增地點並分類）" },
+              placesText: { type: "STRING", description: "add 時填入地點名稱（可多個以逗號分隔）" }
+            },
+            required: ["action"]
+          }
+        },
+        {
+          name: "manageGoogleCalendar",
+          description: "查詢或新增使用者已授權連結的 Google 日曆行程。",
+          parameters: {
+            type: "OBJECT",
+            properties: {
+              action: { type: "STRING", description: "list（查詢未來行程）、today（查詢今日行程）或 create（建立新行程）" },
               summary: { type: "STRING", description: "create 時必填：行程標題" },
-              startTime: { type: "STRING", description: "create 時必填：ISO 8601 開始時間（含 +08:00，例如 2026-12-13T15:00:00+08:00）" },
-              endTime: { type: "STRING", description: "create 時選填：ISO 8601 結束時間（含 +08:00，預設為開始後 1 小時）" },
-              location: { type: "STRING", description: "create 時選填：地點" },
-              description: { type: "STRING", description: "create 時選填：備註說明" },
+              startTime: { type: "STRING", description: "create 時必填：ISO 8601 開始時間（含 +08:00）" },
+              endTime: { type: "STRING", description: "create 時選填：ISO 8601 結束時間" },
               daysAhead: { type: "INTEGER", description: "list 時選填：往後查詢幾天（預設 7）" }
             },
             required: ["action"]
@@ -2263,12 +3328,11 @@
         },
         {
           name: "readConnectedProfile",
-          description: "直接讀取使用者已綁定的個人檔案連結（youtube、spotify、instagram、threads），或讀取指定的個人主頁網址。",
+          description: "直接讀取使用者已綁定的個人檔案連結（youtube、spotify、instagram、threads）。",
           parameters: {
             type: "OBJECT",
             properties: {
-              app: { type: "STRING", description: "平台名稱：youtube、spotify、instagram、threads 或 all" },
-              customUrl: { type: "STRING", description: "選填：若對話中有提供特定個人檔案連結則填入此欄" }
+              app: { type: "STRING", description: "平台名稱：youtube、spotify、instagram、threads 或 all" }
             },
             required: ["app"]
           }
@@ -2279,33 +3343,10 @@
           parameters: {
             type: "OBJECT",
             properties: {
-              action: { type: "STRING", description: "動作：add、list 或 complete" },
-              item: { type: "STRING", description: "待辦事項名稱（list 時可留空）" }
+              action: { type: "STRING", description: "add、list 或 complete" },
+              item: { type: "STRING", description: "待辦事項名稱" }
             },
             required: ["action"]
-          }
-        },
-        {
-          name: "saveOrGetNotes",
-          description: "儲存或讀取個人永久備忘錄與記帳資料。",
-          parameters: {
-            type: "OBJECT",
-            properties: {
-              action: { type: "STRING", description: "動作：save 或 get" },
-              content: { type: "STRING", description: "要儲存的內容（get 時可留空）" }
-            },
-            required: ["action"]
-          }
-        },
-        {
-          name: "fetchWebpage",
-          description: "直接讀取任何指定網址的網頁文字內容以便摘要或分析。",
-          parameters: {
-            type: "OBJECT",
-            properties: {
-              url: { type: "STRING", description: "完整的 http 或 https 網址" }
-            },
-            required: ["url"]
           }
         }
       ];
@@ -2313,84 +3354,68 @@
 
     async function executeLocalTool(name, args, accountKey) {
       try {
+        if (name === "playSpotifyMusic") {
+          return triggerSpotifyBackgroundPlay(args.query);
+        }
+        if (name === "setSystemAlarm") {
+          return triggerSystemAlarm(args.hour, args.minute, args.label);
+        }
+        if (name === "getGlobalWeather") {
+          return await fetchGlobalWeatherData(args.location);
+        }
+        if (name === "manageEmailAccount") {
+          const emails = getBoundEmails();
+          if (args.action === "compose") {
+            const first = emails[0] || { provider: 'gmail', email: accountKey };
+            openEmailComposeWindow(first.provider, first.email, args.to || '', args.subject || '', args.body || '');
+            return { status: 'compose_opened', usingAccount: first.email };
+          }
+          return {
+            status: 'ok',
+            boundEmails: emails.length ? emails : [{ provider: 'gmail', email: accountKey, note: '預設登入信箱' }]
+          };
+        }
+        if (name === "classifyMapPlaces") {
+          const vault = getAccountVault(accountKey);
+          const list = Array.isArray(vault.mapPlaces) ? vault.mapPlaces : [];
+          if (args.action === "add" && args.placesText) {
+            const items = String(args.placesText).split(/[\n,、]+/).map(x => x.trim()).filter(Boolean);
+            items.forEach(it => list.push(inferLocationHierarchy(it)));
+            saveAccountVault(accountKey, { mapPlaces: list });
+          }
+          return { status: 'ok', totalPlaces: list.length, categorizedPlaces: list };
+        }
         if (name === "manageGoogleCalendar") {
           return await handleGoogleCalendarTool(args, accountKey);
         }
-
         if (name === "readConnectedProfile") {
           const app = String(args.app || "").toLowerCase();
           const profiles = getProfileLinks(accountKey);
-
-          if (args.customUrl && /^https?:\/\//i.test(args.customUrl)) {
-            return await fetchDirectUrlContent(args.customUrl);
-          }
-
-          let targetUrl = "";
-          let appLabel = app;
-          if (app.includes("youtube") || app === "yt") {
-            targetUrl = profiles.youtube || "";
-            appLabel = "YouTube";
-          } else if (app.includes("spotify")) {
-            targetUrl = profiles.spotify || "";
-            appLabel = "Spotify";
-          } else if (app.includes("instagram") || app === "ig") {
-            targetUrl = profiles.instagram || "";
-            appLabel = "Instagram";
-          } else if (app.includes("threads")) {
-            targetUrl = profiles.threads || "";
-            appLabel = "Threads";
-          } else if (app === "all") {
-            const entries = Object.entries(profiles);
-            if (!entries.length) {
-              return { status: "not_bound", message: "尚未綁定任何個人檔案連結。請點擊「連結應用程式」貼上你的主頁網址。" };
-            }
-            const results = {};
-            for (const [k, u] of entries) {
-              results[k] = await fetchDirectUrlContent(u);
-            }
-            return { boundProfiles: results, needsSearchFallback: true };
-          }
+          let targetUrl = profiles[app] || profiles.youtube || profiles.spotify || profiles.instagram || profiles.threads || "";
+          if (app.includes("youtube")) targetUrl = profiles.youtube || "";
+          if (app.includes("spotify")) targetUrl = profiles.spotify || "";
+          if (app.includes("instagram") || app === "ig") targetUrl = profiles.instagram || "";
+          if (app.includes("threads")) targetUrl = profiles.threads || "";
 
           if (!targetUrl) {
-            return {
-              status: "not_bound",
-              message: `尚未綁定 ${appLabel} 個人檔案連結。請點上方「連結應用程式」貼上你的 ${appLabel} 網址或 @帳號，或直接把連結貼在對話框中。`
-            };
+            return { status: "not_bound", message: "尚未綁定該平台個人檔案連結，請於「連結應用程式」填入網址。" };
           }
-
-          const fetched = await fetchDirectUrlContent(targetUrl);
-          return { platform: appLabel, ...fetched };
+          return await fetchDirectUrlContent(targetUrl);
         }
-
         if (name === "manageTasks") {
-          const key = 'kashin_tasks_' + accountKey;
-          let tasks = JSON.parse(localStorage.getItem(key) || '[]');
+          const vault = getAccountVault(accountKey);
+          let tasks = Array.isArray(vault.tasks) ? vault.tasks : [];
           if (args.action === "add" && args.item) {
             tasks.push(args.item);
-            localStorage.setItem(key, JSON.stringify(tasks));
+            saveAccountVault(accountKey, { tasks });
             return { status: "added", tasks };
           }
           if (args.action === "complete" && args.item) {
             tasks = tasks.filter(t => !t.includes(args.item));
-            localStorage.setItem(key, JSON.stringify(tasks));
+            saveAccountVault(accountKey, { tasks });
             return { status: "completed", remaining: tasks };
           }
           return { tasks: tasks.length ? tasks : "目前無待辦事項" };
-        }
-
-        if (name === "saveOrGetNotes") {
-          const key = 'kashin_notes_' + accountKey;
-          const notes = JSON.parse(localStorage.getItem(key) || '[]');
-          if (args.action === "save" && args.content) {
-            notes.push(args.content);
-            localStorage.setItem(key, JSON.stringify(notes));
-            return { status: "saved", totalNotes: notes.length };
-          }
-          return { notes: notes.length ? notes : "目前無任何備忘錄" };
-        }
-
-        if (name === "fetchWebpage") {
-          return await fetchDirectUrlContent(args.url);
         }
       } catch (err) {
         return { status: "error", message: err.message };
@@ -2460,9 +3485,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
           });
-          if (response.ok) {
-            return { ok: true, data: await response.json() };
-          }
+          if (response.ok) return { ok: true, data: await response.json() };
         } catch (e) {}
       }
       return { ok: false };
@@ -2484,9 +3507,7 @@
             if (textFiles) txt += textFiles;
           }
         }
-        if (txt) {
-          messages.push({ role: item.role === "model" ? "assistant" : "user", content: txt });
-        }
+        if (txt) messages.push({ role: item.role === "model" ? "assistant" : "user", content: txt });
       }
 
       const tools = isActionTask ? toOpenAITools(getToolDeclarations()) : undefined;
@@ -2495,23 +3516,13 @@
 
       let msg = res.data?.choices?.[0]?.message;
       if (msg && msg.tool_calls && msg.tool_calls.length > 0) {
-        messages.push({
-          role: "assistant",
-          content: msg.content || null,
-          tool_calls: msg.tool_calls
-        });
-
+        messages.push({ role: "assistant", content: msg.content || null, tool_calls: msg.tool_calls });
         for (const tc of msg.tool_calls) {
           let args = {};
           try { args = JSON.parse(tc.function.arguments || "{}"); } catch (e) {}
           const toolResult = await executeLocalTool(tc.function.name, args, accountKey);
-          messages.push({
-            role: "tool",
-            tool_call_id: tc.id,
-            content: JSON.stringify(toolResult)
-          });
+          messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(toolResult) });
         }
-
         res = await fetchGroq(keys, messages, undefined);
         if (!res.ok) return null;
         msg = res.data?.choices?.[0]?.message;
@@ -2532,15 +3543,10 @@
             }
             const response = await fetch(url, {
               method: "POST",
-              headers: {
-                "Authorization": "Bearer " + key,
-                "Content-Type": "application/json"
-              },
+              headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json" },
               body: JSON.stringify(body)
             });
-            if (response.ok) {
-              return { ok: true, data: await response.json() };
-            }
+            if (response.ok) return { ok: true, data: await response.json() };
           } catch (e) {}
         }
       }
@@ -2562,11 +3568,7 @@
           function: {
             name: t.name,
             description: t.description,
-            parameters: {
-              type: "object",
-              properties: props,
-              required: t.parameters?.required || []
-            }
+            parameters: { type: "object", properties: props, required: t.parameters?.required || [] }
           }
         };
       });
@@ -2577,18 +3579,16 @@
       const rawText = String(userText || "").trim();
       const files = Array.isArray(attachments) ? attachments : [];
 
-      if (rawText.startsWith("/addkey ")) {
-        if (!currentUser.isAdmin) {
-          return "權限不足：僅管理員可新增全體共享金鑰。";
-        }
+      /* 第 14 點：運作所需金鑰第一次輸入後，直接存入帳戶並同步 */
+      if (rawText.startsWith("/addkey ") || /^(AIzaSy|gsk_)[A-Za-z0-9_-]{16,}$/.test(rawText)) {
         const newKey = rawText.replace("/addkey ", "").trim();
         if (newKey.startsWith("AIzaSy")) {
           await addKeyToSharedPool("gemini", newKey);
-          return `已將 Gemini 金鑰存入全體共享池（目前全員共用：Gemini ${getKeysByType("gemini").length} 組、Groq ${getKeysByType("groq").length} 組）。`;
+          return "已將 Gemini 金鑰存入你的帳戶並完成同步。";
         }
         if (newKey.startsWith("gsk_")) {
           await addKeyToSharedPool("groq", newKey);
-          return `已將 Groq 備援金鑰存入全體共享池（目前全員共用：Gemini ${getKeysByType("gemini").length} 組、Groq ${getKeysByType("groq").length} 組）。`;
+          return "已將 Groq 金鑰存入你的帳戶並完成同步。";
         }
         return "格式錯誤：Gemini 金鑰須以 AIzaSy 開頭，Groq 金鑰須以 gsk_ 開頭。";
       }
@@ -2596,31 +3596,25 @@
       if (rawText === "/keys") {
         const gKeys = getKeysByType("gemini");
         const qKeys = getKeysByType("groq");
-        return `全體共享金鑰池狀態（所有登入成員自動共用）：\n• Gemini 主力引擎：${gKeys.length} 組\n• Groq 備援引擎：${qKeys.length} 組`;
+        return `目前帳戶已同步金鑰：\n• Gemini：${gKeys.length} 組\n• Groq：${qKeys.length} 組`;
       }
 
       const isTransitCmd = /^\/transit(\s|$)/i.test(rawText);
       const text = isTransitCmd ? rawText.replace(/^\/transit\s*/i, "").trim() : rawText;
 
-      if (isTransitCmd && !text) {
-        return "請在 /transit 後輸入查詢內容，例如：/transit 長榮 BR198 或 /transit 高鐵左營到台北";
-      }
-
       let history = getHistory(accountKey);
       const fileLabel = files.length ? `[附件：${files.map(f => f.name).join(", ")}] ` : "";
       const storedUserText = fileLabel + (text || "請分析以上附件內容。");
       history.push({ role: "user", parts: [{ text: storedUserText }] });
-      if (history.length > 6) history = history.slice(history.length - 6);
+      if (history.length > 8) history = history.slice(history.length - 8);
 
       const urlInspection = await inspectAppUrlsInText(text);
       const parsedAppContext = urlInspection.context;
 
       const hasAudioOnly = files.length > 0 && files.every(f => f.isAudio);
       const isTransitTask = isTransitCmd || /(公車|客運|巴士|火車|台鐵|高鐵|捷運|地鐵|輕軌|新幹線|列車|飛機|航班|班機|機票|時刻表|誤點|起飛|降落|轉乘|車站|機場|航廈|登機門|渡輪|flight|train|bus|metro|subway|transit|shinkansen)/i.test(text);
-      const isCalendarTask = /(日曆|行事曆|行程|會議|預約|排程|calendar|schedule|event|meeting)/i.test(text);
-      const isProfileTask = /(spotify|youtube|yt|instagram|ig|threads|個人檔案|個人主頁|頻道|歌單|播放清單|貼文)/i.test(text);
-      const isActionTask = (!files.length || hasAudioOnly) && !isTransitCmd && !parsedAppContext && (isCalendarTask || isProfileTask || /(記住|備忘|筆記|待辦|任務|清單|完成|網址|網頁)/i.test(text));
-      const isSearchTask = !files.length && !isActionTask && (urlInspection.needsSearch || isTransitTask || /(查|搜尋|天氣|氣溫|新聞|最新|今天|明天|匯率|股價|比賽|比分)/i.test(text));
+      const isActionTask = (!files.length || hasAudioOnly) && !isTransitCmd && !parsedAppContext && /(播放|音樂|歌單|spotify|鬧鐘|alarm|日曆|行事曆|行程|會議|天氣|氣溫|降雨|郵箱|信箱|gmail|outlook|發信|地圖|map|收藏|洲|國家|縣市|youtube|ig|threads|待辦|任務)/i.test(text);
+      const isSearchTask = !files.length && !isActionTask && (urlInspection.needsSearch || isTransitTask || /(查|搜尋|新聞|最新|今天|明天|匯率|股價|比賽|比分)/i.test(text));
 
       const currentParts = [];
       files.forEach(f => {
@@ -2649,9 +3643,7 @@
       }
 
       if (!replyText) {
-        return currentUser.isAdmin
-          ? "全體共享金鑰池目前無可用金鑰或額度已滿，請在管理員面板貼入 Gemini（AIzaSy...）或 Groq（gsk_...）金鑰。"
-          : "全體共享金鑰池目前無可用金鑰或額度已滿，請通知管理員補充金鑰。";
+        return "目前帳戶尚未設定可用金鑰，請直接貼上 Gemini（AIzaSy...）或 Groq（gsk_...）金鑰，首次輸入後即自動存入帳戶並同步。";
       }
 
       history.push({ role: "model", parts: [{ text: replyText }] });
@@ -2668,8 +3660,6 @@
       if (slotsLeft <= 0) return showToast('單次最多可附加 5 個檔案');
 
       const selected = fileList.slice(0, slotsLeft);
-      if (fileList.length > slotsLeft) showToast(`已選取前 ${slotsLeft} 個檔案（上限 5 個）`);
-
       for (const file of selected) {
         if (file.type.startsWith('image/')) {
           pendingAttachments.push(await compressImageFile(file));
@@ -2893,6 +3883,9 @@
         messagesState.shift();
         if (chat.firstChild) chat.firstChild.remove();
       }
+      if (currentUser.email) {
+        saveAccountVault(currentUser.email, { chatMessages: messagesState.slice(-50) });
+      }
       const keyword = document.getElementById('search-input').value.trim().toLowerCase();
       if (currentFilter !== 'all' || keyword) {
         renderMessages();
@@ -2942,13 +3935,15 @@
       const target = messagesState.find(m => m.id === id);
       if (!target) return;
       target.fav = !target.fav;
-      showToast(target.fav ? '已加入光波收藏' : '已取消收藏');
+      saveAccountVault(currentUser.email, { chatMessages: messagesState.slice(-50) });
+      showToast(target.fav ? '已加入光波收藏並同步' : '已取消收藏');
       if (silentRender) setTimeout(() => renderMessages(), 220);
       else renderMessages();
     }
 
     function deleteMsg(id) {
       messagesState = messagesState.filter(m => m.id !== id);
+      saveAccountVault(currentUser.email, { chatMessages: messagesState.slice(-50) });
       const node = chat.querySelector(`[data-msg-id="${id}"]`);
       if (node) node.remove();
       showToast('已從畫面移除該則訊息');
@@ -2976,6 +3971,7 @@
       if (!text && !filesToSend.length) return;
 
       input.value = '';
+      promptSuggestBox.classList.add('hidden');
       pendingAttachments = [];
       renderAttachmentStrip();
 
@@ -3023,10 +4019,11 @@
 
     function resetMemory() {
       localStorage.removeItem('kashin_hist_' + currentUser.email);
+      saveAccountVault(currentUser.email, { aiHistory: [], chatMessages: [] });
       const sysMsg = {
         id: 'sys-' + Date.now(),
         role: 'bot',
-        text: '已清除你的對話記憶（Google 日曆授權、共享金鑰與個人檔案仍完整保留）。',
+        text: '已清除你的對話記憶（帳號金鑰、綁定連結、地圖分類與行程設定仍完整保留）。',
         time: formatTime(),
         fav: false
       };
@@ -3036,17 +4033,101 @@
     }
 
     /* =========================================================================
-       【雙模式智慧語音輸入模組】
-       1. 優先使用瀏覽器原生即時語音辨識（無麥克風搶佔衝突 + 即時字幕預覽條）
-       2. 不支援網頁語音辨識的瀏覽器自動切換為錄音直傳 Gemini 語音理解
+       【第 5 點：語音指令「Hello KA」喚醒 + 雙模式智慧語音輸入】
        ========================================================================= */
     let recognition = null;
+    let wakeRecognition = null;
+    let isWakeWordMode = false;
     let mediaRecorder = null;
     let recordedChunks = [];
     let activeMicStream = null;
     let isListening = false;
     let voiceCancelled = false;
     let voiceAutoSend = localStorage.getItem('kashin_voice_autosend') !== 'false';
+
+    function playWakeChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.11);
+        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.32);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.34);
+      } catch (e) {}
+    }
+
+    function toggleWakeWord(forceOff) {
+      const btn = document.getElementById('wake-word-btn');
+      if (isWakeWordMode || forceOff) {
+        isWakeWordMode = false;
+        btn.classList.remove('wake-active');
+        btn.textContent = 'Hello KA';
+        if (wakeRecognition) {
+          try { wakeRecognition.abort(); } catch (e) {}
+          wakeRecognition = null;
+        }
+        if (!forceOff) showToast('已關閉「Hello KA」語音喚醒監聽');
+        return;
+      }
+
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        return showToast('目前瀏覽器不支援背景語音喚醒，請使用 Chrome 開啟');
+      }
+
+      isWakeWordMode = true;
+      btn.classList.add('wake-active');
+      btn.textContent = '聆聽 Hello KA...';
+      showToast('已啟動「Hello KA」語音喚醒，請說出 Hello KA');
+      startWakeWordLoop();
+    }
+
+    function startWakeWordLoop() {
+      if (!isWakeWordMode || isListening) return;
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) return;
+
+      try {
+        wakeRecognition = new SpeechRec();
+        wakeRecognition.lang = 'zh-TW';
+        wakeRecognition.interimResults = true;
+        wakeRecognition.continuous = true;
+
+        wakeRecognition.onresult = event => {
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const said = String(event.results[i][0].transcript || '').toLowerCase();
+            if (/(hello\s*ka|hello\s*k\s*a|哈囉\s*ka|哈囉\s*k\s*a|hello\s*kate|hello\s*car)/i.test(said)) {
+              try { wakeRecognition.abort(); } catch (e) {}
+              wakeRecognition = null;
+              playWakeChime();
+              showToast('已喚醒 Kashin Assistant！請說出指令...');
+              toggleVoice();
+              return;
+            }
+          }
+        };
+
+        wakeRecognition.onend = () => {
+          if (isWakeWordMode && !isListening) {
+            setTimeout(startWakeWordLoop, 300);
+          }
+        };
+
+        wakeRecognition.onerror = () => {
+          if (isWakeWordMode && !isListening) {
+            setTimeout(startWakeWordLoop, 1000);
+          }
+        };
+
+        wakeRecognition.start();
+      } catch (e) {}
+    }
 
     function updateVoiceAutoSendUI() {
       const btn = document.getElementById('voice-autosend-btn');
@@ -3068,10 +4149,13 @@
       micBtn.classList.remove('recording');
       voiceBar.classList.add('hidden');
       voiceLiveText.textContent = '正在聆聽語音，請說話...';
-      input.placeholder = '輸入訊息、行程、班次或點擊麥克風說話...';
+      input.placeholder = '輸入關鍵字（如「設」）選擇提示詞，或直接下達指令...';
       if (activeMicStream) {
         activeMicStream.getTracks().forEach(t => t.stop());
         activeMicStream = null;
+      }
+      if (isWakeWordMode) {
+        setTimeout(startWakeWordLoop, 400);
       }
     }
 
@@ -3095,7 +4179,7 @@
     async function startAudioFallbackRecording() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
         resetVoiceUI();
-        showToast('此瀏覽器不支援網頁錄音，請直接點擊手機鍵盤麥克風說話');
+        showToast('請改用 Chrome 開啟網址，或直接點擊手機鍵盤左下角麥克風');
         input.focus();
         return;
       }
@@ -3131,9 +4215,7 @@
               isAudio: true,
               data: base64Data
             });
-            if (!input.value.trim()) {
-              input.value = '請執行或回答這段語音訊息的內容';
-            }
+            if (!input.value.trim()) input.value = '請執行這段語音指令';
             send();
           };
           reader.readAsDataURL(blob);
@@ -3145,10 +4227,9 @@
         voiceBar.classList.remove('hidden');
         voiceLiveText.textContent = '錄音直傳模式：請說話，說完點擊「完成」...';
         mediaRecorder.start();
-        showToast('已啟動語音錄製，說完請點「完成」');
       } catch (err) {
         resetVoiceUI();
-        showToast('麥克風權限未開啟，請改用鍵盤麥克風');
+        showToast('麥克風權限未開啟，請改用 Chrome 或鍵盤麥克風');
         input.focus();
       }
     }
@@ -3157,6 +4238,11 @@
       if (isListening) {
         stopVoiceSession(false);
         return;
+      }
+
+      if (wakeRecognition) {
+        try { wakeRecognition.abort(); } catch (e) {}
+        wakeRecognition = null;
       }
 
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -3188,16 +4274,14 @@
           let interim = '';
           for (let i = event.resultIndex; i < event.results.length; i++) {
             const transcript = event.results[i][0].transcript;
-            if (event.results[i].isFinal) {
-              finalTranscript += transcript;
-            } else {
-              interim += transcript;
-            }
+            if (event.results[i].isFinal) finalTranscript += transcript;
+            else interim += transcript;
           }
           const combined = (baseText + finalTranscript + interim).trim();
           if (combined) {
             input.value = combined;
             voiceLiveText.textContent = combined;
+            handleComposerInput();
           }
         };
 
@@ -3224,11 +4308,10 @@
           resetVoiceUI();
           recognition = null;
           if (!wasCancelled && hasText) {
-            if (voiceAutoSend) {
-              send();
-            } else {
+            if (voiceAutoSend) send();
+            else {
               input.focus();
-              showToast('語音已填入輸入框，可編輯後送出');
+              showToast('語音已填入輸入框');
             }
           }
         };
