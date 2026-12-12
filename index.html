@@ -761,6 +761,61 @@
       flex-shrink: 0;
     }
 
+    /* 語音輸入即時狀態條 */
+    #voice-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 20px;
+      border-color: rgba(244, 114, 182, 0.45);
+      background: linear-gradient(135deg, rgba(219, 39, 119, 0.16) 0%, rgba(147, 51, 234, 0.16) 100%);
+      flex-shrink: 0;
+    }
+
+    .voice-wave-group {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .voice-wave-bar {
+      width: 3px;
+      height: 6px;
+      border-radius: 9999px;
+      background: linear-gradient(180deg, #f472b6, #c084fc);
+      animation: voiceWavePulse 0.9s ease-in-out infinite;
+    }
+    .voice-wave-bar:nth-child(2) { animation-delay: 0.15s; }
+    .voice-wave-bar:nth-child(3) { animation-delay: 0.3s; }
+    .voice-wave-bar:nth-child(4) { animation-delay: 0.45s; }
+    .voice-wave-bar:nth-child(5) { animation-delay: 0.6s; }
+
+    @keyframes voiceWavePulse {
+      0%, 100% { height: 5px; opacity: 0.55; }
+      50% { height: 16px; opacity: 1; }
+    }
+
+    .voice-live-text {
+      flex: 1;
+      min-width: 0;
+      font-size: 12px;
+      color: #fbcfe8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .voice-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
     .composer-bar {
       border-radius: 9999px;
       padding: 6px 8px;
@@ -794,7 +849,7 @@
       background: linear-gradient(135deg, #e11d48, #db2777);
       border-color: #fda4af;
       color: #ffffff;
-      box-shadow: 0 0 14px rgba(225, 29, 72, 0.65);
+      box-shadow: 0 0 16px rgba(225, 29, 72, 0.72);
     }
 
     .composer-input {
@@ -1074,7 +1129,7 @@
 
       <button class="pill-btn active spring-btn" style="justify-content:center;padding:9px 14px;" onclick="openAppsModal()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-        連結個人檔案（YT / Spotify / IG / Threads）
+        連結應用程式（日曆 / 個人檔案）
       </button>
 
       <!-- 全體共享金鑰池狀態 -->
@@ -1104,7 +1159,7 @@
         </div>
       </div>
 
-      <div class="section-label">快捷代理與全球交通指令</div>
+      <div class="section-label">快捷代理與日曆指令</div>
       <div id="desktop-quick-list" class="quick-list"></div>
     </aside>
 
@@ -1126,7 +1181,7 @@
         </div>
 
         <div class="mobile-action-row mobile-only">
-          <button class="pill-btn active spring-btn" onclick="openAppsModal()">個人檔案連結</button>
+          <button class="pill-btn active spring-btn" onclick="openAppsModal()">連結日曆 / 檔案</button>
           <button class="pill-btn spring-btn" onclick="openDrawer()">工具匣</button>
           <button class="pill-btn spring-btn" onclick="resetMemory()">清除記憶</button>
         </div>
@@ -1151,6 +1206,23 @@
 
       <section id="chat"></section>
 
+      <!-- 語音輸入即時聲波與預覽列 -->
+      <div id="voice-bar" class="obsidian-panel hidden">
+        <div class="voice-wave-group">
+          <span class="voice-wave-bar"></span>
+          <span class="voice-wave-bar"></span>
+          <span class="voice-wave-bar"></span>
+          <span class="voice-wave-bar"></span>
+          <span class="voice-wave-bar"></span>
+        </div>
+        <div id="voice-live-text" class="voice-live-text">正在聆聽語音，請說話...</div>
+        <div class="voice-controls">
+          <button id="voice-autosend-btn" class="pill-btn spring-btn" style="padding:4px 9px;font-size:11px;" onclick="toggleVoiceAutoSend()">自動送出：開</button>
+          <button class="pill-btn active spring-btn" style="padding:4px 10px;font-size:11px;" onclick="stopVoiceSession(false)">完成</button>
+          <button class="pill-btn danger spring-btn" style="padding:4px 9px;font-size:11px;" onclick="stopVoiceSession(true)">取消</button>
+        </div>
+      </div>
+
       <div id="attachment-strip" class="obsidian-panel hidden"></div>
 
       <footer class="composer-bar obsidian-panel">
@@ -1163,7 +1235,7 @@
           </svg>
         </button>
 
-        <button id="micBtn" class="circle-icon-btn spring-btn" onclick="toggleVoice()" title="語音輸入" aria-label="語音輸入">
+        <button id="micBtn" class="circle-icon-btn spring-btn" onclick="toggleVoice()" title="點擊開始或停止語音輸入" aria-label="語音輸入">
           <svg id="micIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="9" y="2" width="6" height="11" rx="3"></rect>
             <path d="M5 10a7 7 0 0 0 14 0"></path>
@@ -1172,7 +1244,7 @@
           </svg>
         </button>
 
-        <input id="input" class="composer-input" type="text" placeholder="輸入訊息、班次或貼上個人檔案連結..." onkeydown="if(event.key==='Enter') send()">
+        <input id="input" class="composer-input" type="text" placeholder="輸入訊息、行程、班次或點擊麥克風說話..." onkeydown="if(event.key==='Enter') send()">
 
         <button id="sendBtn" class="send-icon-btn gradient-accent spring-btn" onclick="send()" title="送出訊息" aria-label="送出訊息">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
@@ -1185,25 +1257,39 @@
     </main>
   </div>
 
-  <!-- 連結應用程式（直接讀取個人檔案連結）管理中心彈窗 -->
+  <!-- 連結應用程式（Google 日曆 + 個人檔案連結直讀）管理中心彈窗 -->
   <div id="apps-modal" class="modal-overlay" onclick="if(event.target===this) closeAppsModal()">
     <div class="apps-modal-card">
       <div class="drawer-header">
         <div>
-          <strong style="font-size:16px;">連結應用程式（個人檔案連結直讀）</strong>
-          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">免填 API Key，直接貼上個人主頁連結或 @帳號 即可讀取</div>
+          <strong style="font-size:16px;">連結應用程式（日曆與個人檔案）</strong>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">授權 Google 日曆即時讀寫，或綁定各平台主頁連結直讀</div>
         </div>
         <button class="pill-btn spring-btn" onclick="closeAppsModal()">關閉</button>
       </div>
 
       <div class="apps-scroll">
+        <!-- Google 日曆（OAuth 2.0 授權連結） -->
+        <div class="app-connect-card" style="border-color:rgba(244,114,182,0.34);background:linear-gradient(135deg,rgba(219,39,119,0.08),rgba(147,51,234,0.08));">
+          <div class="app-card-top">
+            <strong style="font-size:14px;">Google 日曆（Google Calendar）</strong>
+            <span id="badge-gcal" class="app-badge">未連結</span>
+          </div>
+          <div class="app-desc">授權連結你的 Google 行事曆後，助理可直接查詢今天或本週行程，並透過文字或語音幫你建立新活動。</div>
+          <div id="preview-gcal" class="bound-link-preview hidden"></div>
+          <div class="app-input-row">
+            <button id="btn-connect-gcal" class="pill-btn active spring-btn" onclick="connectGoogleCalendar()">授權連結 Google 日曆</button>
+            <button class="pill-btn spring-btn" onclick="triggerCalendarRead()">讀取近期行程</button>
+          </div>
+        </div>
+
         <!-- YouTube -->
         <div class="app-connect-card">
           <div class="app-card-top">
             <strong style="font-size:14px;">YouTube / YouTube Music</strong>
             <span id="badge-youtube" class="app-badge">未綁定檔案</span>
           </div>
-          <div class="app-desc">貼上你的 YouTube 個人頻道網址（如 <code>https://www.youtube.com/@帳號</code>）或公開播放清單連結，即可直接讀取頻道與影片資訊。</div>
+          <div class="app-desc">貼上你的 YouTube 個人頻道網址（如 <code>https://www.youtube.com/@帳號</code>）或公開播放清單連結，直接讀取頻道與影片資訊。</div>
           <div id="preview-youtube" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
             <input id="input-yt-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 YouTube 頻道網址或 @帳號...">
@@ -1218,7 +1304,7 @@
             <strong style="font-size:14px;">Spotify</strong>
             <span id="badge-spotify" class="app-badge">未綁定檔案</span>
           </div>
-          <div class="app-desc">貼上你的 Spotify 個人檔案連結（<code>https://open.spotify.com/user/...</code>）或公開歌單網址，助理將直接解析公開歌單與曲目。</div>
+          <div class="app-desc">貼上你的 Spotify 個人檔案連結（<code>https://open.spotify.com/user/...</code>）或公開歌單網址，直接解析公開歌單與曲目。</div>
           <div id="preview-spotify" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
             <input id="input-spotify-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Spotify 個人檔案或歌單網址...">
@@ -1233,7 +1319,7 @@
             <strong style="font-size:14px;">Instagram（IG）</strong>
             <span id="badge-ig" class="app-badge">未綁定檔案</span>
           </div>
-          <div class="app-desc">貼上你的 Instagram 個人檔案網址（<code>https://www.instagram.com/帳號/</code>）或直接輸入 <code>@帳號</code>，助理將自動讀取個人主頁與公開貼文資訊。</div>
+          <div class="app-desc">貼上你的 Instagram 個人檔案網址（<code>https://www.instagram.com/帳號/</code>）或直接輸入 <code>@帳號</code>，自動讀取個人主頁與公開貼文資訊。</div>
           <div id="preview-ig" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
             <input id="input-ig-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 IG 個人主頁網址或 @帳號...">
@@ -1333,19 +1419,20 @@
 
     const GEMINI_MODEL = "gemini-3.5-flash-lite";
     const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
-    const SYSTEM_PROMPT = "你是 Kashin Assistant，極度精簡的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 直接給出核心答案，禁止任何開場白、客套話、表情符號或結尾反問。2. 一般問題控制在 3 句話以內；條列最多 3 點。3. 遇到讀取已綁定的個人檔案連結（YouTube、Spotify、Instagram、Threads）、讀取網頁、待辦或備忘需求時，直接呼叫工具讀取並摘要核心內容。4. 查詢全球公車、火車、高鐵、地鐵或飛機航班時，主動搜尋最新動態並條列班次、起訖站、時間與誤點狀態。";
+    const SYSTEM_PROMPT = "你是 Kashin Assistant，極度精簡的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 直接給出核心答案，禁止任何開場白、客套話、表情符號或結尾反問。2. 一般問題控制在 3 句話以內；條列最多 3 點（查詢多筆日曆行程或交通班次時可完整列出）。3. 遇到 Google 日曆查詢或新增行程需求時，立即呼叫 manageGoogleCalendar 工具並依據目前台灣時間推算正確 ISO 8601 時間（含 +08:00）。4. 遇到讀取已綁定的個人檔案連結（YouTube、Spotify、Instagram、Threads）、讀取網頁、待辦或備忘需求時，直接呼叫工具讀取並摘要核心內容。5. 查詢全球公車、火車、高鐵、地鐵或飛機航班時，主動搜尋最新動態並條列班次、起訖站、時間與誤點狀態。";
 
     let currentFilter = 'all';
     let messagesState = [];
     let pendingAttachments = [];
     let currentUser = { email: '', name: '', picture: '', isAdmin: false };
     let cloudSyncedKeys = { gemini: [], groq: [] };
+    let gcalTokenClient = null;
 
     const QUICK_COMMANDS = [
+      { title: '授權連結 Google 日曆', desc: '一鍵連結行事曆並讀取未來 7 天行程', connectGcal: true },
+      { title: '查詢 Google 日曆近期行程', desc: '列出未來 7 天的行事曆活動與時間', prompt: '幫我查詢接下來 7 天的 Google 日曆行程' },
+      { title: '新增 Google 日曆行程', desc: '輸入或語音說出時間與事件快速建立', prompt: '幫我在 Google 日曆新增行程：', fillOnly: true },
       { title: '綁定與讀取個人檔案連結', desc: '設定 YouTube、Spotify、IG 與 Threads 主頁網址', openApps: true },
-      { title: '讀取我的 IG 個人檔案', desc: '直接讀取已綁定的 Instagram 主頁與公開貼文', prompt: '幫我讀取我的 Instagram 個人檔案連結' },
-      { title: '讀取我的 Spotify 檔案', desc: '直接解析已綁定的 Spotify 個人主頁與公開歌單', prompt: '幫我讀取我的 Spotify 個人檔案連結' },
-      { title: '讀取我的 YouTube 頻道', desc: '直接讀取已綁定的 YouTube 頻道與影片動態', prompt: '幫我讀取我的 YouTube 個人檔案連結' },
       { title: '查詢全球航班／車次動態', desc: '輸入航班編號或高鐵台鐵班次查詢即時狀態', prompt: '/transit ', fillOnly: true },
       { title: '查看個人待辦與備忘錄', desc: '檢視尚未完成的任務與已存筆記', prompt: '查看我的待辦清單與備忘錄' },
       { title: '檢查共享金鑰池狀態', desc: '顯示目前全員共用的 Gemini 與 Groq 組數', prompt: '/keys' }
@@ -1359,6 +1446,8 @@
     const micBtn = document.getElementById('micBtn');
     const attachBtn = document.getElementById('attachBtn');
     const attachmentStrip = document.getElementById('attachment-strip');
+    const voiceBar = document.getElementById('voice-bar');
+    const voiceLiveText = document.getElementById('voice-live-text');
 
     function showToast(message) {
       const container = document.getElementById('toast-container');
@@ -1613,6 +1702,7 @@
 
     window.onload = function() {
       renderQuickCommands();
+      updateVoiceAutoSendUI();
       try {
         const saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
         if (saved && saved.email) {
@@ -1665,12 +1755,13 @@
       const gKeys = getKeysByType('gemini');
       const qKeys = getKeysByType('groq');
       const hasKey = gKeys.length > 0 || qKeys.length > 0;
+      const gcalReady = Boolean(getValidGcalToken(email));
 
       messagesState = [{
         id: 'welcome-' + Date.now(),
         role: 'bot',
         text: hasKey
-          ? `已連線（${email}）${isAdmin ? '，管理員權限已驗證' : ''}。全體共享金鑰池已就緒，可點擊「連結個人檔案」綁定 YouTube、Spotify、IG 或 Threads 主頁連結直接讀取。`
+          ? `已連線（${email}）${isAdmin ? '，管理員權限已驗證' : ''}。${gcalReady ? 'Google 日曆已連結，' : '可點擊「連結應用程式」授權 Google 日曆與綁定個人檔案，'}也可直接點擊下方麥克風進行語音輸入。`
           : `歡迎 ${name}（${email}）${isAdmin ? '，已啟用管理員權限！請在左側或工具匣填入共享金鑰即可讓全員使用。' : '！目前共享金鑰池尚未填入金鑰，請通知管理員新增。'}`,
         time: formatTime(),
         fav: false
@@ -1704,6 +1795,10 @@
           btn.innerHTML = `<span class="quick-item-title">${cmd.title}</span><span class="quick-item-desc">${cmd.desc}</span>`;
           btn.onclick = () => {
             closeDrawer();
+            if (cmd.connectGcal) {
+              connectGoogleCalendar();
+              return;
+            }
             if (cmd.openApps) {
               openAppsModal();
               return;
@@ -1711,7 +1806,7 @@
             input.value = cmd.prompt;
             if (cmd.fillOnly) {
               input.focus();
-              showToast('請繼續輸入航班編號或起訖站名');
+              showToast('請繼續輸入內容或點擊麥克風說話');
             } else {
               send();
             }
@@ -1721,6 +1816,176 @@
         desktopList.appendChild(makeBtn());
         mobileList.appendChild(makeBtn());
       });
+    }
+
+    /* =========================================================================
+       【Google 日曆 OAuth 2.0 授權與讀寫模組】
+       ========================================================================= */
+    function getValidGcalToken(accountKey) {
+      try {
+        const saved = JSON.parse(localStorage.getItem('kashin_gcal_token_' + accountKey) || 'null');
+        if (!saved || !saved.accessToken) return '';
+        if (saved.expiresAt && Date.now() > saved.expiresAt - 60000) {
+          return '';
+        }
+        return saved.accessToken;
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function saveGcalToken(accountKey, accessToken, expiresInSec) {
+      const expiresAt = Date.now() + (Number(expiresInSec) || 3500) * 1000;
+      localStorage.setItem('kashin_gcal_token_' + accountKey, JSON.stringify({
+        accessToken,
+        expiresAt,
+        email: accountKey
+      }));
+    }
+
+    function disconnectGoogleCalendar() {
+      const token = getValidGcalToken(currentUser.email);
+      localStorage.removeItem('kashin_gcal_token_' + currentUser.email);
+      if (token && window.google && google.accounts && google.accounts.oauth2) {
+        try { google.accounts.oauth2.revoke(token, () => {}); } catch (e) {}
+      }
+      refreshProfileBadges();
+      showToast('已解除 Google 日曆連結');
+    }
+
+    function connectGoogleCalendar() {
+      if (!window.google || !google.accounts || !google.accounts.oauth2) {
+        return showToast('Google 授權模組載入中，請稍後再試');
+      }
+      try {
+        gcalTokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: DEFAULT_GOOGLE_CLIENT_ID,
+          scope: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly',
+          hint: currentUser.email,
+          callback: (tokenResponse) => {
+            if (tokenResponse && tokenResponse.access_token) {
+              saveGcalToken(currentUser.email, tokenResponse.access_token, tokenResponse.expires_in);
+              refreshProfileBadges();
+              showToast('Google 日曆已成功授權連結！');
+            } else if (tokenResponse && tokenResponse.error) {
+              showToast('Google 日曆授權未完成：' + tokenResponse.error);
+            }
+          }
+        });
+        gcalTokenClient.requestAccessToken({ prompt: 'consent' });
+      } catch (err) {
+        showToast('無法啟動 Google 日曆授權視窗：' + err.message);
+      }
+    }
+
+    function triggerCalendarRead() {
+      const token = getValidGcalToken(currentUser.email);
+      if (!token) {
+        showToast('請先點擊「授權連結 Google 日曆」');
+        connectGoogleCalendar();
+        return;
+      }
+      closeAppsModal();
+      input.value = '幫我查詢接下來 7 天的 Google 日曆行程';
+      send();
+    }
+
+    async function handleGoogleCalendarTool(args, accountKey) {
+      const token = getValidGcalToken(accountKey);
+      if (!token) {
+        return {
+          status: 'not_connected',
+          message: '尚未授權連結 Google 日曆，或授權已逾時。請點擊上方「連結應用程式」→「授權連結 Google 日曆」完成一鍵授權。'
+        };
+      }
+
+      const action = String(args.action || 'list').toLowerCase();
+      const baseUrl = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+
+      if (action === 'create') {
+        const summary = String(args.summary || '').trim();
+        const startTime = String(args.startTime || '').trim();
+        if (!summary || !startTime) {
+          return { status: 'missing_fields', message: '建立行程需要提供活動名稱（summary）與開始時間（startTime）。' };
+        }
+        let endTime = String(args.endTime || '').trim();
+        if (!endTime) {
+          const parsedStart = new Date(startTime);
+          if (!isNaN(parsedStart.getTime())) {
+            endTime = new Date(parsedStart.getTime() + 60 * 60 * 1000).toISOString();
+          } else {
+            endTime = startTime;
+          }
+        }
+
+        const eventBody = {
+          summary,
+          location: args.location || '',
+          description: args.description || '由 Kashin Assistant 建立',
+          start: { dateTime: startTime, timeZone: 'Asia/Taipei' },
+          end: { dateTime: endTime, timeZone: 'Asia/Taipei' }
+        };
+
+        const res = await fetch(baseUrl, {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + token,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(eventBody)
+        });
+
+        if (res.status === 401) {
+          localStorage.removeItem('kashin_gcal_token_' + accountKey);
+          return { status: 'token_expired', message: 'Google 日曆授權已過期，請重新點擊「授權連結 Google 日曆」。' };
+        }
+        if (!res.ok) {
+          const errText = await res.text();
+          return { status: 'error', message: `建立日曆行程失敗（${res.status}）：${errText.slice(0, 200)}` };
+        }
+        const created = await res.json();
+        return {
+          status: 'created',
+          summary: created.summary,
+          start: created.start?.dateTime || created.start?.date,
+          end: created.end?.dateTime || created.end?.date,
+          location: created.location || ''
+        };
+      }
+
+      const now = new Date();
+      const daysAhead = action === 'today' ? 1 : Math.min(Math.max(Number(args.daysAhead) || 7, 1), 30);
+      const timeMin = now.toISOString();
+      const timeMax = new Date(now.getTime() + daysAhead * 24 * 60 * 60 * 1000).toISOString();
+
+      const queryUrl = `${baseUrl}?timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&singleEvents=true&orderBy=startTime&maxResults=20`;
+      const res = await fetch(queryUrl, {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+
+      if (res.status === 401) {
+        localStorage.removeItem('kashin_gcal_token_' + accountKey);
+        return { status: 'token_expired', message: 'Google 日曆授權已過期，請重新點擊「授權連結 Google 日曆」。' };
+      }
+      if (!res.ok) {
+        const errText = await res.text();
+        return { status: 'error', message: `讀取 Google 日曆失敗（${res.status}）：${errText.slice(0, 200)}` };
+      }
+
+      const data = await res.json();
+      const items = (data.items || []).map(ev => ({
+        summary: ev.summary || '(無標題行程)',
+        start: ev.start?.dateTime || ev.start?.date || '',
+        end: ev.end?.dateTime || ev.end?.date || '',
+        location: ev.location || ''
+      }));
+
+      return {
+        status: 'ok',
+        daysAhead,
+        count: items.length,
+        events: items.length ? items : '這段期間內沒有已排定的 Google 日曆行程。'
+      };
     }
 
     /* =========================================================================
@@ -1769,6 +2034,26 @@
     }
 
     function refreshProfileBadges() {
+      const gcalToken = getValidGcalToken(currentUser.email);
+      const gcalBadge = document.getElementById('badge-gcal');
+      const gcalPreview = document.getElementById('preview-gcal');
+      const gcalBtn = document.getElementById('btn-connect-gcal');
+      if (gcalBadge && gcalPreview && gcalBtn) {
+        gcalBadge.textContent = gcalToken ? '已授權連結' : '未連結';
+        gcalBadge.classList.toggle('connected', Boolean(gcalToken));
+        gcalBtn.textContent = gcalToken ? '重新授權' : '授權連結 Google 日曆';
+        if (gcalToken) {
+          gcalPreview.classList.remove('hidden');
+          gcalPreview.innerHTML = `
+            <span>已連結：${escapeHtml(currentUser.email)}（可查詢與新增行程）</span>
+            <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="disconnectGoogleCalendar()">解除</button>
+          `;
+        } else {
+          gcalPreview.classList.add('hidden');
+          gcalPreview.innerHTML = '';
+        }
+      }
+
       const profiles = getProfileLinks(currentUser.email);
       const map = [
         { key: 'youtube', badgeId: 'badge-youtube', previewId: 'preview-youtube' },
@@ -1960,6 +2245,23 @@
     function getToolDeclarations() {
       return [
         {
+          name: "manageGoogleCalendar",
+          description: "查詢或新增使用者已授權連結的 Google 日曆（Google Calendar）行程。",
+          parameters: {
+            type: "OBJECT",
+            properties: {
+              action: { type: "STRING", description: "動作：list（查詢未來行程）、today（查詢今日行程）或 create（建立新行程）" },
+              summary: { type: "STRING", description: "create 時必填：行程標題" },
+              startTime: { type: "STRING", description: "create 時必填：ISO 8601 開始時間（含 +08:00，例如 2026-12-13T15:00:00+08:00）" },
+              endTime: { type: "STRING", description: "create 時選填：ISO 8601 結束時間（含 +08:00，預設為開始後 1 小時）" },
+              location: { type: "STRING", description: "create 時選填：地點" },
+              description: { type: "STRING", description: "create 時選填：備註說明" },
+              daysAhead: { type: "INTEGER", description: "list 時選填：往後查詢幾天（預設 7）" }
+            },
+            required: ["action"]
+          }
+        },
+        {
           name: "readConnectedProfile",
           description: "直接讀取使用者已綁定的個人檔案連結（youtube、spotify、instagram、threads），或讀取指定的個人主頁網址。",
           parameters: {
@@ -2011,6 +2313,10 @@
 
     async function executeLocalTool(name, args, accountKey) {
       try {
+        if (name === "manageGoogleCalendar") {
+          return await handleGoogleCalendarTool(args, accountKey);
+        }
+
         if (name === "readConnectedProfile") {
           const app = String(args.app || "").toLowerCase();
           const profiles = getProfileLinks(accountKey);
@@ -2036,7 +2342,7 @@
           } else if (app === "all") {
             const entries = Object.entries(profiles);
             if (!entries.length) {
-              return { status: "not_bound", message: "尚未綁定任何個人檔案連結。請點擊「連結個人檔案」貼上你的主頁網址。" };
+              return { status: "not_bound", message: "尚未綁定任何個人檔案連結。請點擊「連結應用程式」貼上你的主頁網址。" };
             }
             const results = {};
             for (const [k, u] of entries) {
@@ -2048,7 +2354,7 @@
           if (!targetUrl) {
             return {
               status: "not_bound",
-              message: `尚未綁定 ${appLabel} 個人檔案連結。請點上方「連結個人檔案」貼上你的 ${appLabel} 網址或 @帳號，或直接把連結貼在對話框中。`
+              message: `尚未綁定 ${appLabel} 個人檔案連結。請點上方「連結應用程式」貼上你的 ${appLabel} 網址或 @帳號，或直接把連結貼在對話框中。`
             };
           }
 
@@ -2173,7 +2479,7 @@
         if (i === history.length - 1) {
           if (parsedAppContext) txt += parsedAppContext;
           if (files && files.length) {
-            const textFiles = files.filter(f => !f.isImage && !f.isPdf && f.data)
+            const textFiles = files.filter(f => !f.isImage && !f.isPdf && !f.isAudio && f.data)
               .map(f => `\n【檔案：${f.name}】\n${String(f.data).slice(0, 6000)}`).join("\n");
             if (textFiles) txt += textFiles;
           }
@@ -2309,14 +2615,16 @@
       const urlInspection = await inspectAppUrlsInText(text);
       const parsedAppContext = urlInspection.context;
 
+      const hasAudioOnly = files.length > 0 && files.every(f => f.isAudio);
       const isTransitTask = isTransitCmd || /(公車|客運|巴士|火車|台鐵|高鐵|捷運|地鐵|輕軌|新幹線|列車|飛機|航班|班機|機票|時刻表|誤點|起飛|降落|轉乘|車站|機場|航廈|登機門|渡輪|flight|train|bus|metro|subway|transit|shinkansen)/i.test(text);
-      const isProfileTask = !files.length && /(spotify|youtube|yt|instagram|ig|threads|個人檔案|個人主頁|頻道|歌單|播放清單|貼文)/i.test(text);
-      const isActionTask = !files.length && !isTransitCmd && !parsedAppContext && (isProfileTask || /(記住|備忘|筆記|待辦|任務|清單|完成|網址|網頁)/i.test(text));
+      const isCalendarTask = /(日曆|行事曆|行程|會議|預約|排程|calendar|schedule|event|meeting)/i.test(text);
+      const isProfileTask = /(spotify|youtube|yt|instagram|ig|threads|個人檔案|個人主頁|頻道|歌單|播放清單|貼文)/i.test(text);
+      const isActionTask = (!files.length || hasAudioOnly) && !isTransitCmd && !parsedAppContext && (isCalendarTask || isProfileTask || /(記住|備忘|筆記|待辦|任務|清單|完成|網址|網頁)/i.test(text));
       const isSearchTask = !files.length && !isActionTask && (urlInspection.needsSearch || isTransitTask || /(查|搜尋|天氣|氣溫|新聞|最新|今天|明天|匯率|股價|比賽|比分)/i.test(text));
 
       const currentParts = [];
       files.forEach(f => {
-        if ((f.isImage || f.isPdf) && f.data) {
+        if ((f.isImage || f.isPdf || f.isAudio) && f.data) {
           currentParts.push({ inlineData: { mimeType: f.mimeType, data: f.data } });
         } else if (f.data) {
           currentParts.push({ text: `【檔案：${f.name}】\n${String(f.data).slice(0, 8000)}` });
@@ -2324,9 +2632,12 @@
       });
 
       const nowTaipei = new Date().toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
+      const isoTaipei = new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('Z', '+08:00');
       let promptText = isTransitTask
         ? `${text}\n（目前台灣時間 ${nowTaipei}，請透過 Google 搜尋查詢全球最新交通時刻表、即時航班／車次狀態、誤點與月台或航廈資訊）`
-        : (text || "請直接說明這些圖片或檔案的核心重點。");
+        : isActionTask
+          ? `${text}\n（目前台灣時間 ${nowTaipei}，ISO 參考時間 ${isoTaipei}）`
+          : (text || "請直接說明這些圖片、語音或檔案的核心重點。");
       if (parsedAppContext) promptText += parsedAppContext;
       currentParts.push({ text: promptText });
 
@@ -2503,6 +2814,9 @@
         const itemsHtml = msg.attachments.map(att => {
           if (att.isImage && att.previewUrl) {
             return `<img class="msg-thumb-img" src="${att.previewUrl}" alt="${escapeHtml(att.name)}">`;
+          }
+          if (att.isAudio) {
+            return `<span class="msg-file-chip">🎙️ ${escapeHtml(att.name)}</span>`;
           }
           return `<span class="msg-file-chip">📄 ${escapeHtml(att.name)}</span>`;
         }).join('');
@@ -2712,7 +3026,7 @@
       const sysMsg = {
         id: 'sys-' + Date.now(),
         role: 'bot',
-        text: '已清除你的對話記憶（全體共享金鑰、已綁定個人檔案與待辦仍完整保留）。',
+        text: '已清除你的對話記憶（Google 日曆授權、共享金鑰與個人檔案仍完整保留）。',
         time: formatTime(),
         fav: false
       };
@@ -2721,42 +3035,134 @@
       showToast('對話記憶已重置');
     }
 
+    /* =========================================================================
+       【雙模式智慧語音輸入模組】
+       1. 優先使用瀏覽器原生即時語音辨識（無麥克風搶佔衝突 + 即時字幕預覽條）
+       2. 不支援網頁語音辨識的瀏覽器自動切換為錄音直傳 Gemini 語音理解
+       ========================================================================= */
     let recognition = null;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let activeMicStream = null;
     let isListening = false;
+    let voiceCancelled = false;
+    let voiceAutoSend = localStorage.getItem('kashin_voice_autosend') !== 'false';
+
+    function updateVoiceAutoSendUI() {
+      const btn = document.getElementById('voice-autosend-btn');
+      if (btn) {
+        btn.textContent = voiceAutoSend ? '自動送出：開' : '自動送出：關';
+        btn.classList.toggle('active', voiceAutoSend);
+      }
+    }
+
+    function toggleVoiceAutoSend() {
+      voiceAutoSend = !voiceAutoSend;
+      localStorage.setItem('kashin_voice_autosend', String(voiceAutoSend));
+      updateVoiceAutoSendUI();
+      showToast(voiceAutoSend ? '語音辨識完成將自動送出' : '語音辨識完成將保留在輸入框供編輯');
+    }
 
     function resetVoiceUI() {
       isListening = false;
       micBtn.classList.remove('recording');
-      input.placeholder = '輸入訊息、班次或貼上個人檔案連結...';
+      voiceBar.classList.add('hidden');
+      voiceLiveText.textContent = '正在聆聽語音，請說話...';
+      input.placeholder = '輸入訊息、行程、班次或點擊麥克風說話...';
+      if (activeMicStream) {
+        activeMicStream.getTracks().forEach(t => t.stop());
+        activeMicStream = null;
+      }
     }
 
-    function fallbackToKeyboardVoice(msg) {
-      resetVoiceUI();
-      showToast(msg || '請直接點擊手機鍵盤上的麥克風圖示說話');
-      input.focus();
+    function stopVoiceSession(cancel) {
+      voiceCancelled = Boolean(cancel);
+      if (recognition) {
+        try {
+          if (voiceCancelled) recognition.abort();
+          else recognition.stop();
+        } catch (e) {}
+      }
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        try { mediaRecorder.stop(); } catch (e) {}
+      }
+      if (voiceCancelled) {
+        resetVoiceUI();
+        showToast('已取消語音輸入');
+      }
+    }
+
+    async function startAudioFallbackRecording() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+        resetVoiceUI();
+        showToast('此瀏覽器不支援網頁錄音，請直接點擊手機鍵盤麥克風說話');
+        input.focus();
+        return;
+      }
+
+      try {
+        activeMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        recordedChunks = [];
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
+        mediaRecorder = new MediaRecorder(activeMicStream, { mimeType });
+
+        mediaRecorder.ondataavailable = e => {
+          if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = async () => {
+          const wasCancelled = voiceCancelled;
+          const chunks = recordedChunks.slice();
+          resetVoiceUI();
+          mediaRecorder = null;
+          if (wasCancelled || !chunks.length) return;
+
+          const blob = new Blob(chunks, { type: mimeType });
+          const reader = new FileReader();
+          reader.onload = async () => {
+            const base64Data = String(reader.result || '').split(',')[1] || '';
+            if (!base64Data) return;
+            pendingAttachments.push({
+              id: 'voice-' + Date.now(),
+              name: '語音指令.' + (mimeType.includes('webm') ? 'webm' : 'm4a'),
+              mimeType,
+              isImage: false,
+              isPdf: false,
+              isAudio: true,
+              data: base64Data
+            });
+            if (!input.value.trim()) {
+              input.value = '請執行或回答這段語音訊息的內容';
+            }
+            send();
+          };
+          reader.readAsDataURL(blob);
+        };
+
+        voiceCancelled = false;
+        isListening = true;
+        micBtn.classList.add('recording');
+        voiceBar.classList.remove('hidden');
+        voiceLiveText.textContent = '錄音直傳模式：請說話，說完點擊「完成」...';
+        mediaRecorder.start();
+        showToast('已啟動語音錄製，說完請點「完成」');
+      } catch (err) {
+        resetVoiceUI();
+        showToast('麥克風權限未開啟，請改用鍵盤麥克風');
+        input.focus();
+      }
     }
 
     async function toggleVoice() {
-      if (isListening && recognition) {
-        try { recognition.stop(); } catch (e) {}
-        resetVoiceUI();
+      if (isListening) {
+        stopVoiceSession(false);
         return;
       }
 
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRec) {
-        fallbackToKeyboardVoice('此環境不支援網頁語音，已開啟鍵盤輸入');
+        await startAudioFallbackRecording();
         return;
-      }
-
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          stream.getTracks().forEach(track => track.stop());
-        } catch (permErr) {
-          fallbackToKeyboardVoice('麥克風權限未開啟，請改用鍵盤語音輸入');
-          return;
-        }
       }
 
       try {
@@ -2766,59 +3172,71 @@
         recognition.continuous = false;
         recognition.maxAlternatives = 1;
 
+        voiceCancelled = false;
         const baseText = input.value ? input.value.trim() + ' ' : '';
-        let hasFinalSent = false;
+        let finalTranscript = '';
 
         recognition.onstart = () => {
           isListening = true;
           micBtn.classList.add('recording');
-          input.placeholder = '正在聆聽語音，請說話...';
-          showToast('語音辨識已啟動，請說話');
+          voiceBar.classList.remove('hidden');
+          voiceLiveText.textContent = '正在聆聽語音，請說話...';
+          input.placeholder = '正在聆聽語音...';
         };
 
         recognition.onresult = event => {
           let interim = '';
-          let finalStr = '';
           for (let i = event.resultIndex; i < event.results.length; i++) {
             const transcript = event.results[i][0].transcript;
-            if (event.results[i].isFinal) finalStr += transcript;
-            else interim += transcript;
-          }
-
-          if (finalStr) {
-            input.value = (baseText + finalStr).trim();
-            if (!hasFinalSent) {
-              hasFinalSent = true;
-              try { recognition.stop(); } catch (e) {}
-              resetVoiceUI();
-              send();
+            if (event.results[i].isFinal) {
+              finalTranscript += transcript;
+            } else {
+              interim += transcript;
             }
-          } else if (interim) {
-            input.value = baseText + interim;
+          }
+          const combined = (baseText + finalTranscript + interim).trim();
+          if (combined) {
+            input.value = combined;
+            voiceLiveText.textContent = combined;
           }
         };
 
-        recognition.onerror = event => {
+        recognition.onerror = async (event) => {
           if (event.error === 'aborted') return;
           if (event.error === 'no-speech') {
             resetVoiceUI();
             showToast('未偵測到語音，請靠近麥克風再試一次');
-          } else if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-            fallbackToKeyboardVoice('網頁語音受限，請使用鍵盤麥克風');
-          } else {
-            resetVoiceUI();
-            showToast('語音辨識異常：' + event.error);
+            return;
           }
+          if (event.error === 'not-allowed' || event.error === 'service-not-allowed' || event.error === 'network') {
+            resetVoiceUI();
+            recognition = null;
+            await startAudioFallbackRecording();
+            return;
+          }
+          resetVoiceUI();
+          showToast('語音辨識異常：' + event.error);
         };
 
         recognition.onend = () => {
+          const wasCancelled = voiceCancelled;
+          const hasText = Boolean(input.value.trim());
           resetVoiceUI();
           recognition = null;
+          if (!wasCancelled && hasText) {
+            if (voiceAutoSend) {
+              send();
+            } else {
+              input.focus();
+              showToast('語音已填入輸入框，可編輯後送出');
+            }
+          }
         };
 
         recognition.start();
       } catch (err) {
-        fallbackToKeyboardVoice('語音啟動失敗，請改用鍵盤語音');
+        resetVoiceUI();
+        await startAudioFallbackRecording();
       }
     }
   </script>
