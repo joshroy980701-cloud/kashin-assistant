@@ -941,8 +941,8 @@
 
     .apps-modal-card {
       width: 100%;
-      max-width: 480px;
-      max-height: 84dvh;
+      max-width: 490px;
+      max-height: 85dvh;
       border-radius: 28px;
       background: rgba(18, 15, 28, 0.98);
       border: 1px solid var(--border-highlight);
@@ -974,7 +974,7 @@
       border: 1px solid var(--border-hairline);
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 8px;
     }
 
     .app-card-top {
@@ -1007,6 +1007,20 @@
       font-size: 12px;
       color: var(--text-secondary);
       line-height: 1.5;
+    }
+
+    .bound-link-preview {
+      font-size: 11px;
+      color: #e9d5ff;
+      background: rgba(147, 51, 234, 0.14);
+      border: 1px solid rgba(192, 132, 252, 0.28);
+      padding: 5px 10px;
+      border-radius: 12px;
+      word-break: break-all;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
 
     .app-input-row {
@@ -1060,10 +1074,10 @@
 
       <button class="pill-btn active spring-btn" style="justify-content:center;padding:9px 14px;" onclick="openAppsModal()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-        連結應用程式（Spotify / YT / IG / LINE）
+        連結個人檔案（YT / Spotify / IG / Threads）
       </button>
 
-      <!-- 全體共享金鑰池狀態（所有人可見） -->
+      <!-- 全體共享金鑰池狀態 -->
       <div class="shared-pool-box">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <strong style="font-size:12px;color:#e9d5ff;">全體共享 AI 金鑰池</strong>
@@ -1087,7 +1101,6 @@
         <div id="desktop-shared-keys-list" class="key-chip-list"></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;padding:6px 8px;" onclick="copyPermanentCodeSnippet()">複製永久程式碼</button>
-          <button class="pill-btn spring-btn" style="justify-content:center;font-size:11px;padding:6px 8px;" onclick="openAppsModal()">雲端同步設定</button>
         </div>
       </div>
 
@@ -1113,7 +1126,7 @@
         </div>
 
         <div class="mobile-action-row mobile-only">
-          <button class="pill-btn active spring-btn" onclick="openAppsModal()">連結應用</button>
+          <button class="pill-btn active spring-btn" onclick="openAppsModal()">個人檔案連結</button>
           <button class="pill-btn spring-btn" onclick="openDrawer()">工具匣</button>
           <button class="pill-btn spring-btn" onclick="resetMemory()">清除記憶</button>
         </div>
@@ -1159,7 +1172,7 @@
           </svg>
         </button>
 
-        <input id="input" class="composer-input" type="text" placeholder="輸入訊息、班次或貼上連結..." onkeydown="if(event.key==='Enter') send()">
+        <input id="input" class="composer-input" type="text" placeholder="輸入訊息、班次或貼上個人檔案連結..." onkeydown="if(event.key==='Enter') send()">
 
         <button id="sendBtn" class="send-icon-btn gradient-accent spring-btn" onclick="send()" title="送出訊息" aria-label="送出訊息">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
@@ -1172,65 +1185,88 @@
     </main>
   </div>
 
-  <!-- 連結應用程式管理中心彈窗 -->
+  <!-- 連結應用程式（直接讀取個人檔案連結）管理中心彈窗 -->
   <div id="apps-modal" class="modal-overlay" onclick="if(event.target===this) closeAppsModal()">
     <div class="apps-modal-card">
       <div class="drawer-header">
         <div>
-          <strong style="font-size:16px;">連結應用程式與雲端共享橋接</strong>
-          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">設定服務憑證與全體共享金鑰雲端同步</div>
+          <strong style="font-size:16px;">連結應用程式（個人檔案連結直讀）</strong>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">免填 API Key，直接貼上個人主頁連結或 @帳號 即可讀取</div>
         </div>
         <button class="pill-btn spring-btn" onclick="closeAppsModal()">關閉</button>
       </div>
 
       <div class="apps-scroll">
-        <div class="app-connect-card">
-          <div class="app-card-top">
-            <strong style="font-size:14px;">全體共享金鑰雲端橋接（Google Apps Script）</strong>
-            <span id="badge-line" class="app-badge">選填即時同步</span>
-          </div>
-          <div class="app-desc">貼上 Google Apps Script Web App 網址後，管理員在網頁輸入的任何金鑰都會即時寫入雲端，所有其他使用者開啟網頁自動同步取得。</div>
-          <div class="app-input-row">
-            <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="https://script.google.com/macros/s/.../exec">
-            <button class="pill-btn active spring-btn" onclick="saveAppCred('gas')">儲存並同步</button>
-          </div>
-        </div>
-
+        <!-- YouTube -->
         <div class="app-connect-card">
           <div class="app-card-top">
             <strong style="font-size:14px;">YouTube / YouTube Music</strong>
-            <span id="badge-youtube" class="app-badge">網址直讀模式</span>
+            <span id="badge-youtube" class="app-badge">未綁定檔案</span>
           </div>
-          <div class="app-desc">貼上影片或播放清單網址即可自動解析；填入 YouTube Data API v3 Key 可讀取頻道與公開播放清單詳情。</div>
+          <div class="app-desc">貼上你的 YouTube 個人頻道網址（如 <code>https://www.youtube.com/@帳號</code>）或公開播放清單連結，即可直接讀取頻道與影片資訊。</div>
+          <div id="preview-youtube" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
-            <input id="input-yt-key" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="選填：YouTube Data API Key...">
-            <button class="pill-btn active spring-btn" onclick="saveAppCred('youtube')">儲存</button>
+            <input id="input-yt-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 YouTube 頻道網址或 @帳號...">
+            <button class="pill-btn active spring-btn" onclick="saveProfileLink('youtube')">綁定</button>
+            <button class="pill-btn spring-btn" onclick="triggerProfileRead('youtube')">讀取檔案</button>
           </div>
         </div>
 
+        <!-- Spotify -->
         <div class="app-connect-card">
           <div class="app-card-top">
             <strong style="font-size:14px;">Spotify</strong>
-            <span id="badge-spotify" class="app-badge">網址直讀模式</span>
+            <span id="badge-spotify" class="app-badge">未綁定檔案</span>
           </div>
-          <div class="app-desc">貼上 Spotify 單曲、專輯或歌單連結即可解析曲目；綁定 Access Token 可直接讀取個人歌單與收藏曲目。</div>
+          <div class="app-desc">貼上你的 Spotify 個人檔案連結（<code>https://open.spotify.com/user/...</code>）或公開歌單網址，助理將直接解析公開歌單與曲目。</div>
+          <div id="preview-spotify" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
-            <input id="input-spotify-token" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 Spotify Access Token...">
-            <button class="pill-btn active spring-btn" onclick="saveAppCred('spotify')">儲存</button>
-            <button class="pill-btn spring-btn" onclick="triggerAppRead('幫我讀取我的 Spotify 歌單')">讀取歌單</button>
+            <input id="input-spotify-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Spotify 個人檔案或歌單網址...">
+            <button class="pill-btn active spring-btn" onclick="saveProfileLink('spotify')">綁定</button>
+            <button class="pill-btn spring-btn" onclick="triggerProfileRead('spotify')">讀取檔案</button>
           </div>
         </div>
 
+        <!-- Instagram -->
         <div class="app-connect-card">
           <div class="app-card-top">
             <strong style="font-size:14px;">Instagram（IG）</strong>
-            <span id="badge-ig" class="app-badge">網址直讀模式</span>
+            <span id="badge-ig" class="app-badge">未綁定檔案</span>
           </div>
-          <div class="app-desc">貼上公開貼文或 Reels 連結可由搜尋摘要解析；創作者／商業帳號填入 Graph API Token 可直接讀取近期貼文。</div>
+          <div class="app-desc">貼上你的 Instagram 個人檔案網址（<code>https://www.instagram.com/帳號/</code>）或直接輸入 <code>@帳號</code>，助理將自動讀取個人主頁與公開貼文資訊。</div>
+          <div id="preview-ig" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
-            <input id="input-ig-token" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 IG Graph API Access Token...">
-            <button class="pill-btn active spring-btn" onclick="saveAppCred('instagram')">儲存</button>
-            <button class="pill-btn spring-btn" onclick="triggerAppRead('幫我讀取我的 Instagram 近期貼文')">讀取貼文</button>
+            <input id="input-ig-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 IG 個人主頁網址或 @帳號...">
+            <button class="pill-btn active spring-btn" onclick="saveProfileLink('instagram')">綁定</button>
+            <button class="pill-btn spring-btn" onclick="triggerProfileRead('instagram')">讀取檔案</button>
+          </div>
+        </div>
+
+        <!-- Threads / 個人網站 -->
+        <div class="app-connect-card">
+          <div class="app-card-top">
+            <strong style="font-size:14px;">Threads / 個人主頁連結</strong>
+            <span id="badge-threads" class="app-badge">未綁定檔案</span>
+          </div>
+          <div class="app-desc">貼上 Threads 個人檔案（<code>https://www.threads.net/@帳號</code>）或任何個人網站／Linktree 連結，直接讀取簡介與最新公開內容。</div>
+          <div id="preview-threads" class="bound-link-preview hidden"></div>
+          <div class="app-input-row">
+            <input id="input-threads-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Threads 或個人網站連結...">
+            <button class="pill-btn active spring-btn" onclick="saveProfileLink('threads')">綁定</button>
+            <button class="pill-btn spring-btn" onclick="triggerProfileRead('threads')">讀取檔案</button>
+          </div>
+        </div>
+
+        <!-- 全體共享金鑰雲端橋接（僅管理員顯示） -->
+        <div id="modal-cloud-sync-card" class="app-connect-card hidden">
+          <div class="app-card-top">
+            <strong style="font-size:14px;">管理員：全體共享金鑰雲端同步（GAS）</strong>
+            <span id="badge-cloud" class="app-badge">選填</span>
+          </div>
+          <div class="app-desc">填入 Google Apps Script Web App 網址後，管理員新增的金鑰會即時同步給所有裝置。</div>
+          <div class="app-input-row">
+            <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="https://script.google.com/macros/s/.../exec">
+            <button class="pill-btn active spring-btn" onclick="saveCloudSyncUrl()">儲存</button>
           </div>
         </div>
       </div>
@@ -1246,7 +1282,6 @@
       <button class="pill-btn spring-btn" onclick="closeDrawer()">關閉</button>
     </div>
 
-    <!-- 全體共享金鑰狀態 -->
     <div class="shared-pool-box">
       <div style="display:flex;align-items:center;justify-content:space-between;">
         <strong style="font-size:12px;color:#e9d5ff;">全體共享 AI 金鑰池</strong>
@@ -1255,7 +1290,6 @@
       <div style="font-size:11px;color:var(--text-secondary);">所有成員登入後自動共用此金鑰池，無需各自填寫。</div>
     </div>
 
-    <!-- 手機版管理員共享金鑰管理區塊 -->
     <div id="mobile-admin-box" class="admin-panel-box hidden">
       <div style="display:flex;align-items:center;justify-content:space-between;">
         <strong style="font-size:12px;color:#fbcfe8;">管理員新增共享金鑰（全員可用）</strong>
@@ -1268,7 +1302,6 @@
       <div id="mobile-shared-keys-list" class="key-chip-list"></div>
       <div style="display:flex;gap:6px;">
         <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;padding:7px;" onclick="copyPermanentCodeSnippet()">複製永久程式碼（寫入軟體）</button>
-        <button class="pill-btn spring-btn" style="justify-content:center;font-size:11px;padding:7px;" onclick="closeDrawer();openAppsModal();">雲端同步</button>
       </div>
     </div>
 
@@ -1296,12 +1329,11 @@
       // "gsk_在這裡貼上你的Groq備援金鑰"
     ];
 
-    /* 選填：填入 Google Apps Script Web App 網址，管理員在網頁輸入金鑰時會即時同步給所有裝置 */
     const SHARED_CLOUD_SYNC_URL = "";
 
     const GEMINI_MODEL = "gemini-3.5-flash-lite";
     const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
-    const SYSTEM_PROMPT = "你是 Kashin Assistant，極度精簡的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 直接給出核心答案，禁止任何開場白、客套話、表情符號或結尾反問。2. 一般問題控制在 3 句話以內；條列最多 3 點。3. 遇到行程、郵件、待辦、備忘、讀取網頁或讀取已連結應用程式（YouTube、Spotify、Instagram、LINE）需求時直接呼叫工具執行。4. 查詢全球公車、火車、高鐵、地鐵或飛機航班時，主動搜尋最新動態並條列班次、起訖站、時間與誤點狀態。";
+    const SYSTEM_PROMPT = "你是 Kashin Assistant，極度精簡的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 直接給出核心答案，禁止任何開場白、客套話、表情符號或結尾反問。2. 一般問題控制在 3 句話以內；條列最多 3 點。3. 遇到讀取已綁定的個人檔案連結（YouTube、Spotify、Instagram、Threads）、讀取網頁、待辦或備忘需求時，直接呼叫工具讀取並摘要核心內容。4. 查詢全球公車、火車、高鐵、地鐵或飛機航班時，主動搜尋最新動態並條列班次、起訖站、時間與誤點狀態。";
 
     let currentFilter = 'all';
     let messagesState = [];
@@ -1310,12 +1342,12 @@
     let cloudSyncedKeys = { gemini: [], groq: [] };
 
     const QUICK_COMMANDS = [
-      { title: '連結應用程式中心', desc: '設定雲端金鑰同步、Spotify、YT 與 IG', openApps: true },
-      { title: '查詢全球航班動態', desc: '輸入航班編號查詢起降與登機門', prompt: '/transit 航班 ', fillOnly: true },
-      { title: '查詢火車／高鐵時刻', desc: '台鐵、高鐵、日本新幹線等班次', prompt: '/transit 火車高鐵 ', fillOnly: true },
-      { title: '查詢公車／地鐵路線', desc: '查詢公車動態、捷運與轉乘資訊', prompt: '/transit 公車捷運 ', fillOnly: true },
-      { title: '查看個人待辦清單', desc: '檢視尚未完成的任務項目', prompt: '查看我的待辦清單' },
-      { title: '讀取永久備忘錄', desc: '調閱已儲存的重要筆記與資料', prompt: '讀取我的所有備忘錄' },
+      { title: '綁定與讀取個人檔案連結', desc: '設定 YouTube、Spotify、IG 與 Threads 主頁網址', openApps: true },
+      { title: '讀取我的 IG 個人檔案', desc: '直接讀取已綁定的 Instagram 主頁與公開貼文', prompt: '幫我讀取我的 Instagram 個人檔案連結' },
+      { title: '讀取我的 Spotify 檔案', desc: '直接解析已綁定的 Spotify 個人主頁與公開歌單', prompt: '幫我讀取我的 Spotify 個人檔案連結' },
+      { title: '讀取我的 YouTube 頻道', desc: '直接讀取已綁定的 YouTube 頻道與影片動態', prompt: '幫我讀取我的 YouTube 個人檔案連結' },
+      { title: '查詢全球航班／車次動態', desc: '輸入航班編號或高鐵台鐵班次查詢即時狀態', prompt: '/transit ', fillOnly: true },
+      { title: '查看個人待辦與備忘錄', desc: '檢視尚未完成的任務與已存筆記', prompt: '查看我的待辦清單與備忘錄' },
       { title: '檢查共享金鑰池狀態', desc: '顯示目前全員共用的 Gemini 與 Groq 組數', prompt: '/keys' }
     ];
 
@@ -1348,7 +1380,7 @@
       }[m]));
     }
 
-    /* --- 全體共享金鑰池管理（內建永久 + 雲端同步 + 本機共享） --- */
+    /* --- 全體共享金鑰池管理 --- */
     function getLocalGlobalKeys() {
       try {
         const data = JSON.parse(localStorage.getItem('kashin_global_shared_keys') || '{"gemini":[],"groq":[]}');
@@ -1395,6 +1427,7 @@
       const isAdmin = currentUser.isAdmin;
       document.getElementById('desktop-admin-box').classList.toggle('hidden', !isAdmin);
       document.getElementById('mobile-admin-box').classList.toggle('hidden', !isAdmin);
+      document.getElementById('modal-cloud-sync-card').classList.toggle('hidden', !isAdmin);
       if (!isAdmin) return;
 
       const presetSet = new Set([...SHARED_GEMINI_KEYS, ...SHARED_GROQ_KEYS].map(k => String(k).trim()));
@@ -1484,7 +1517,7 @@
       ta.remove();
     }
 
-    /* --- 雲端共享金鑰同步（Google Apps Script Web App） --- */
+    /* --- 雲端共享金鑰同步 --- */
     function getCloudSyncUrl() {
       const localGas = (localStorage.getItem('kashin_global_cloud_url') || '').trim();
       return SHARED_CLOUD_SYNC_URL.trim() || localGas;
@@ -1514,12 +1547,7 @@
         await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action,
-            type,
-            key,
-            adminEmail: currentUser.email
-          })
+          body: JSON.stringify({ action, type, key, adminEmail: currentUser.email })
         });
         await syncCloudKeysFromServer();
       } catch (e) {}
@@ -1642,7 +1670,7 @@
         id: 'welcome-' + Date.now(),
         role: 'bot',
         text: hasKey
-          ? `已連線（${email}）${isAdmin ? '，管理員權限已驗證' : ''}。全體共享金鑰池已就緒（Gemini ${gKeys.length} 組、Groq ${qKeys.length} 組），直接輸入問題即可開始使用。`
+          ? `已連線（${email}）${isAdmin ? '，管理員權限已驗證' : ''}。全體共享金鑰池已就緒，可點擊「連結個人檔案」綁定 YouTube、Spotify、IG 或 Threads 主頁連結直接讀取。`
           : `歡迎 ${name}（${email}）${isAdmin ? '，已啟用管理員權限！請在左側或工具匣填入共享金鑰即可讓全員使用。' : '！目前共享金鑰池尚未填入金鑰，請通知管理員新增。'}`,
         time: formatTime(),
         fav: false
@@ -1695,79 +1723,141 @@
       });
     }
 
-    /* --- 連結應用程式管理中心 --- */
-    function getAppCfg(accountKey) {
-      try { return JSON.parse(localStorage.getItem('kashin_appcfg_' + accountKey) || '{}'); } catch (e) { return {}; }
+    /* =========================================================================
+       【連結應用程式：直接綁定與讀取個人檔案連結】
+       ========================================================================= */
+    function getProfileLinks(accountKey) {
+      try {
+        return JSON.parse(localStorage.getItem('kashin_profiles_' + accountKey) || '{}');
+      } catch (e) {
+        return {};
+      }
     }
-    function saveAppCfg(accountKey, cfg) {
-      localStorage.setItem('kashin_appcfg_' + accountKey, JSON.stringify(cfg));
+
+    function saveProfileLinks(accountKey, data) {
+      localStorage.setItem('kashin_profiles_' + accountKey, JSON.stringify(data));
+    }
+
+    function normalizeProfileUrl(appId, rawInput) {
+      const val = String(rawInput || '').trim();
+      if (!val) return '';
+      if (/^https?:\/\//i.test(val)) return val;
+
+      const handle = val.replace(/^@/, '').replace(/\/+$/, '');
+      if (appId === 'youtube') {
+        return `https://www.youtube.com/@${handle}`;
+      }
+      if (appId === 'spotify') {
+        return `https://open.spotify.com/user/${encodeURIComponent(handle)}`;
+      }
+      if (appId === 'instagram') {
+        return `https://www.instagram.com/${handle}/`;
+      }
+      if (appId === 'threads') {
+        return `https://www.threads.net/@${handle}`;
+      }
+      return 'https://' + val;
     }
 
     function openAppsModal() {
       document.getElementById('apps-modal').classList.add('open');
-      refreshAppsBadges();
+      refreshProfileBadges();
     }
 
     function closeAppsModal() {
       document.getElementById('apps-modal').classList.remove('open');
     }
 
-    function refreshAppsBadges() {
-      const cfg = getAppCfg(currentUser.email);
-      const ytBadge = document.getElementById('badge-youtube');
-      ytBadge.textContent = cfg.ytKey ? 'API Key 已綁定' : '網址直讀模式';
-      ytBadge.classList.toggle('connected', Boolean(cfg.ytKey));
+    function refreshProfileBadges() {
+      const profiles = getProfileLinks(currentUser.email);
+      const map = [
+        { key: 'youtube', badgeId: 'badge-youtube', previewId: 'preview-youtube' },
+        { key: 'spotify', badgeId: 'badge-spotify', previewId: 'preview-spotify' },
+        { key: 'instagram', badgeId: 'badge-ig', previewId: 'preview-ig' },
+        { key: 'threads', badgeId: 'badge-threads', previewId: 'preview-threads' }
+      ];
 
-      const spBadge = document.getElementById('badge-spotify');
-      spBadge.textContent = cfg.spotifyToken ? 'Token 已綁定' : '網址直讀模式';
-      spBadge.classList.toggle('connected', Boolean(cfg.spotifyToken));
+      map.forEach(item => {
+        const url = profiles[item.key] || '';
+        const badge = document.getElementById(item.badgeId);
+        const preview = document.getElementById(item.previewId);
 
-      const igBadge = document.getElementById('badge-ig');
-      igBadge.textContent = cfg.igToken ? 'Token 已綁定' : '網址直讀模式';
-      igBadge.classList.toggle('connected', Boolean(cfg.igToken));
+        badge.textContent = url ? '已綁定個人檔案' : '未綁定檔案';
+        badge.classList.toggle('connected', Boolean(url));
 
-      const lineBadge = document.getElementById('badge-line');
-      const hasCloud = Boolean(getCloudSyncUrl());
-      lineBadge.textContent = hasCloud ? '雲端共享已啟用' : '選填即時同步';
-      lineBadge.classList.toggle('connected', hasCloud);
-    }
+        if (url) {
+          preview.classList.remove('hidden');
+          preview.innerHTML = `
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(url)}</span>
+            <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="removeProfileLink('${item.key}')">解除</button>
+          `;
+        } else {
+          preview.classList.add('hidden');
+          preview.innerHTML = '';
+        }
+      });
 
-    async function saveAppCred(appId) {
-      const cfg = getAppCfg(currentUser.email);
-      if (appId === 'youtube') {
-        const val = document.getElementById('input-yt-key').value.trim();
-        if (!val) return showToast('請輸入 YouTube API Key');
-        cfg.ytKey = val;
-        document.getElementById('input-yt-key').value = '';
-      } else if (appId === 'spotify') {
-        const val = document.getElementById('input-spotify-token').value.trim();
-        if (!val) return showToast('請輸入 Spotify Token');
-        cfg.spotifyToken = val;
-        document.getElementById('input-spotify-token').value = '';
-      } else if (appId === 'instagram') {
-        const val = document.getElementById('input-ig-token').value.trim();
-        if (!val) return showToast('請輸入 Instagram Token');
-        cfg.igToken = val;
-        document.getElementById('input-ig-token').value = '';
-      } else if (appId === 'gas') {
-        const val = document.getElementById('input-gas-url').value.trim();
-        if (!val) return showToast('請輸入 Google Apps Script 部署網址');
-        localStorage.setItem('kashin_global_cloud_url', val);
-        document.getElementById('input-gas-url').value = '';
-        refreshAppsBadges();
-        await syncCloudKeysFromServer();
-        showToast('雲端共享金鑰橋接已儲存並同步');
-        return;
+      const cloudBadge = document.getElementById('badge-cloud');
+      if (cloudBadge) {
+        const hasCloud = Boolean(getCloudSyncUrl());
+        cloudBadge.textContent = hasCloud ? '已啟用同步' : '選填';
+        cloudBadge.classList.toggle('connected', hasCloud);
       }
-      saveAppCfg(currentUser.email, cfg);
-      refreshAppsBadges();
-      showToast('連結設定已儲存');
     }
 
-    function triggerAppRead(promptText) {
+    function saveProfileLink(appId) {
+      const inputMap = {
+        youtube: 'input-yt-profile',
+        spotify: 'input-spotify-profile',
+        instagram: 'input-ig-profile',
+        threads: 'input-threads-profile'
+      };
+      const el = document.getElementById(inputMap[appId]);
+      const normalized = normalizeProfileUrl(appId, el.value);
+      if (!normalized) {
+        return showToast('請貼上個人檔案連結或輸入 @帳號');
+      }
+      const profiles = getProfileLinks(currentUser.email);
+      profiles[appId] = normalized;
+      saveProfileLinks(currentUser.email, profiles);
+      el.value = '';
+      refreshProfileBadges();
+      showToast('個人檔案連結已綁定');
+    }
+
+    function removeProfileLink(appId) {
+      const profiles = getProfileLinks(currentUser.email);
+      delete profiles[appId];
+      saveProfileLinks(currentUser.email, profiles);
+      refreshProfileBadges();
+      showToast('已解除個人檔案連結');
+    }
+
+    function triggerProfileRead(appId) {
+      const profiles = getProfileLinks(currentUser.email);
+      const url = profiles[appId];
+      const names = {
+        youtube: 'YouTube',
+        spotify: 'Spotify',
+        instagram: 'Instagram',
+        threads: 'Threads'
+      };
+      if (!url) {
+        return showToast(`請先貼上並綁定你的 ${names[appId]} 個人檔案連結`);
+      }
       closeAppsModal();
-      input.value = promptText;
+      input.value = `幫我直接讀取並分析我的 ${names[appId]} 個人檔案：${url}`;
       send();
+    }
+
+    async function saveCloudSyncUrl() {
+      const val = document.getElementById('input-gas-url').value.trim();
+      if (!val) return showToast('請輸入 Google Apps Script 部署網址');
+      localStorage.setItem('kashin_global_cloud_url', val);
+      document.getElementById('input-gas-url').value = '';
+      refreshProfileBadges();
+      await syncCloudKeysFromServer();
+      showToast('雲端共享金鑰橋接已儲存並同步');
     }
 
     function openDrawer() {
@@ -1791,7 +1881,7 @@
       send();
     }
 
-    /* --- 對話記憶（依個人 Google Email 隔離，互不干擾） --- */
+    /* --- 對話記憶 --- */
     function getHistory(accountKey) {
       try { return JSON.parse(localStorage.getItem('kashin_hist_' + accountKey) || '[]'); } catch (e) { return []; }
     }
@@ -1799,56 +1889,84 @@
       localStorage.setItem('kashin_hist_' + accountKey, JSON.stringify(hist.slice(-6)));
     }
 
-    async function inspectAppUrlsInText(text, accountKey) {
-      const urls = text.match(/https?:\/\/[^\s]+/gi) || [];
-      if (!urls.length) return "";
-      const cfg = getAppCfg(accountKey);
-      const summaries = [];
+    /* --- 直接讀取個人檔案連結與網頁內容的核心函式 --- */
+    async function fetchDirectUrlContent(rawUrl) {
+      const url = String(rawUrl || '').replace(/[),.;!?]+$/, '').trim();
+      if (!url) return { status: 'error', message: '無效的連結' };
 
-      for (const rawUrl of urls.slice(0, 3)) {
-        const url = rawUrl.replace(/[),.;!?]+$/, "");
-        try {
-          if (/open\.spotify\.com/i.test(url)) {
-            const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`);
-            if (res.ok) {
-              const oj = await res.json();
-              summaries.push(`【Spotify 連結解析 (${url})】\n標題：${oj.title || ""}，類型：${oj.type || "Spotify 媒體"}`);
-            }
-          } else if (/(youtube\.com|youtu\.be)/i.test(url)) {
-            const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`);
-            let info = "";
-            if (res.ok) {
-              const oj = await res.json();
-              info += `影片標題：${oj.title || ""}，頻道作者：${oj.author_name || ""}`;
-            }
-            const vidMatch = url.match(/(?:v=|youtu\.be\/|shorts\/)([a-zA-Z0-9_-]{11})/);
-            if (vidMatch && cfg.ytKey) {
-              const vRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${vidMatch[1]}&key=${encodeURIComponent(cfg.ytKey)}`);
-              if (vRes.ok) {
-                const vData = await vRes.json();
-                if (vData.items && vData.items.length) {
-                  const item = vData.items[0];
-                  info += `，觀看數：${item.statistics.viewCount}，說明摘要：${String(item.snippet.description || "").slice(0, 400)}`;
-                }
-              }
-            }
-            if (info) summaries.push(`【YouTube 連結解析 (${url})】\n${info}`);
+      let oembedInfo = '';
+      try {
+        if (/open\.spotify\.com/i.test(url)) {
+          const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`);
+          if (res.ok) {
+            const oj = await res.json();
+            oembedInfo = `Spotify 標題：${oj.title || ''}，類型：${oj.type || 'Spotify 檔案/歌單'}`;
           }
-        } catch (e) {}
+        } else if (/(youtube\.com|youtu\.be)/i.test(url)) {
+          const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`);
+          if (res.ok) {
+            const oj = await res.json();
+            oembedInfo = `YouTube 標題：${oj.title || ''}，頻道作者：${oj.author_name || ''}`;
+          }
+        }
+      } catch (e) {}
+
+      let pageText = '';
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8500);
+        const readerRes = await fetch('https://r.jina.ai/' + url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (readerRes.ok) {
+          pageText = await readerRes.text();
+        }
+      } catch (e) {}
+
+      const cleanPage = pageText.slice(0, 5500);
+      const isLoginWall = /(instagram\.com|threads\.net)/i.test(url) &&
+        (!cleanPage || cleanPage.length < 350 || /Log in|登入|Sign up/i.test(cleanPage.slice(0, 300)));
+
+      return {
+        status: 'ok',
+        url,
+        oembed: oembedInfo || undefined,
+        content: cleanPage || '（該網頁未回傳純文字內容，請搭配聯網檢索該個人檔案網址）',
+        needsSearchFallback: isLoginWall || !cleanPage
+      };
+    }
+
+    async function inspectAppUrlsInText(text) {
+      const urls = text.match(/https?:\/\/[^\s]+/gi) || [];
+      if (!urls.length) return { context: '', needsSearch: false };
+
+      const summaries = [];
+      let needsSearch = false;
+
+      for (const rawUrl of urls.slice(0, 2)) {
+        const result = await fetchDirectUrlContent(rawUrl);
+        if (result.needsSearchFallback) needsSearch = true;
+        const parts = [`【直讀連結：${result.url}】`];
+        if (result.oembed) parts.push(result.oembed);
+        if (result.content) parts.push(result.content);
+        summaries.push(parts.join('\n'));
       }
-      return summaries.length ? "\n\n" + summaries.join("\n\n") : "";
+
+      return {
+        context: summaries.length ? '\n\n' + summaries.join('\n\n') : '',
+        needsSearch
+      };
     }
 
     function getToolDeclarations() {
       return [
         {
-          name: "readConnectedApp",
-          description: "讀取已連結應用程式（youtube、spotify、instagram、line）的帳號資料、播放清單、貼文或同步訊息。",
+          name: "readConnectedProfile",
+          description: "直接讀取使用者已綁定的個人檔案連結（youtube、spotify、instagram、threads），或讀取指定的個人主頁網址。",
           parameters: {
             type: "OBJECT",
             properties: {
-              app: { type: "STRING", description: "應用程式名稱：youtube、spotify、instagram 或 line" },
-              query: { type: "STRING", description: "讀取項目或關鍵字，例如 playlists、liked、posts 或關鍵字" }
+              app: { type: "STRING", description: "平台名稱：youtube、spotify、instagram、threads 或 all" },
+              customUrl: { type: "STRING", description: "選填：若對話中有提供特定個人檔案連結則填入此欄" }
             },
             required: ["app"]
           }
@@ -1879,7 +1997,7 @@
         },
         {
           name: "fetchWebpage",
-          description: "讀取指定網址的網頁文字內容以便摘要或分析。",
+          description: "直接讀取任何指定網址的網頁文字內容以便摘要或分析。",
           parameters: {
             type: "OBJECT",
             properties: {
@@ -1892,56 +2010,50 @@
     }
 
     async function executeLocalTool(name, args, accountKey) {
-      const cfg = getAppCfg(accountKey);
       try {
-        if (name === "readConnectedApp") {
+        if (name === "readConnectedProfile") {
           const app = String(args.app || "").toLowerCase();
-          const query = String(args.query || "").toLowerCase();
+          const profiles = getProfileLinks(accountKey);
 
-          if (app.includes("spotify")) {
-            if (!cfg.spotifyToken) {
-              return { status: "not_connected", message: "尚未綁定 Spotify Token。請點「連結應用」貼上 Access Token，或直接貼上 Spotify 歌曲／歌單網址。" };
-            }
-            const endpoint = query.includes("like") || query.includes("收藏")
-              ? "https://api.spotify.com/v1/me/tracks?limit=10"
-              : "https://api.spotify.com/v1/me/playlists?limit=10";
-            const res = await fetch(endpoint, { headers: { Authorization: "Bearer " + cfg.spotifyToken } });
-            if (!res.ok) return { status: "error", message: "Spotify Token 已過期或權限不足，請重新更新 Token。" };
-            const data = await res.json();
-            const items = (data.items || []).map(it => it.track ? `${it.track.name} - ${it.track.artists[0].name}` : `${it.name} (${it.tracks ? it.tracks.total : 0} 首)`);
-            return { app: "Spotify", items };
+          if (args.customUrl && /^https?:\/\//i.test(args.customUrl)) {
+            return await fetchDirectUrlContent(args.customUrl);
           }
 
-          if (app.includes("instagram") || app === "ig") {
-            if (!cfg.igToken) {
-              return { status: "not_connected", message: "尚未綁定 Instagram Token。創作者／商業帳號可於「連結應用」綁定 Graph API Token，個人帳號可直接貼上 IG 公開貼文連結。" };
-            }
-            const res = await fetch(`https://graph.instagram.com/me/media?fields=id,caption,media_type,timestamp,permalink&limit=8&access_token=${encodeURIComponent(cfg.igToken)}`);
-            if (!res.ok) return { status: "error", message: "Instagram Token 無效或已過期（長效權杖每 60 天需更新）。" };
-            const data = await res.json();
-            const posts = (data.data || []).map(p => ({
-              type: p.media_type,
-              time: String(p.timestamp || "").slice(0, 10),
-              caption: String(p.caption || "無文字說明").slice(0, 120),
-              link: p.permalink
-            }));
-            return { app: "Instagram", posts };
-          }
-
+          let targetUrl = "";
+          let appLabel = app;
           if (app.includes("youtube") || app === "yt") {
-            if (!cfg.ytKey) {
-              return { status: "not_connected", message: "尚未綁定 YouTube API Key。請至「連結應用」填入 YouTube Data API v3 Key，或直接貼上影片／播放清單網址讀取。" };
+            targetUrl = profiles.youtube || "";
+            appLabel = "YouTube";
+          } else if (app.includes("spotify")) {
+            targetUrl = profiles.spotify || "";
+            appLabel = "Spotify";
+          } else if (app.includes("instagram") || app === "ig") {
+            targetUrl = profiles.instagram || "";
+            appLabel = "Instagram";
+          } else if (app.includes("threads")) {
+            targetUrl = profiles.threads || "";
+            appLabel = "Threads";
+          } else if (app === "all") {
+            const entries = Object.entries(profiles);
+            if (!entries.length) {
+              return { status: "not_bound", message: "尚未綁定任何個人檔案連結。請點擊「連結個人檔案」貼上你的主頁網址。" };
             }
-            const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=playlist&maxResults=8&q=${encodeURIComponent(query || "music")}&key=${encodeURIComponent(cfg.ytKey)}`);
-            if (!res.ok) return { status: "error", message: "YouTube API Key 查詢失敗。" };
-            const data = await res.json();
-            const list = (data.items || []).map(i => `${i.snippet.title} (${i.snippet.channelTitle})`);
-            return { app: "YouTube", playlists: list };
+            const results = {};
+            for (const [k, u] of entries) {
+              results[k] = await fetchDirectUrlContent(u);
+            }
+            return { boundProfiles: results, needsSearchFallback: true };
           }
 
-          if (app.includes("line")) {
-            return { status: "hint", message: "請點擊輸入框左側「+」上傳 LINE 匯出的 .txt 聊天紀錄進行分析。" };
+          if (!targetUrl) {
+            return {
+              status: "not_bound",
+              message: `尚未綁定 ${appLabel} 個人檔案連結。請點上方「連結個人檔案」貼上你的 ${appLabel} 網址或 @帳號，或直接把連結貼在對話框中。`
+            };
           }
+
+          const fetched = await fetchDirectUrlContent(targetUrl);
+          return { platform: appLabel, ...fetched };
         }
 
         if (name === "manageTasks") {
@@ -1972,11 +2084,7 @@
         }
 
         if (name === "fetchWebpage") {
-          const readerUrl = "https://r.jina.ai/" + args.url;
-          const res = await fetch(readerUrl);
-          if (!res.ok) return { status: "error", message: "無法讀取該網頁內容。" };
-          const text = await res.text();
-          return { content: text.slice(0, 6000) };
+          return await fetchDirectUrlContent(args.url);
         }
       } catch (err) {
         return { status: "error", message: err.message };
@@ -2018,10 +2126,18 @@
           role: "user",
           parts: [{ functionResponse: { name: fnCall.name, response: toolResult } }]
         });
-        res = await fetchGemini(keys, {
+        const followupPayload = {
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
           contents: localHistory
-        });
+        };
+        if (toolResult && toolResult.needsSearchFallback) {
+          followupPayload.tools = [{ google_search: {} }];
+        }
+        res = await fetchGemini(keys, followupPayload);
+        if (!res.ok && followupPayload.tools) {
+          delete followupPayload.tools;
+          res = await fetchGemini(keys, followupPayload);
+        }
         if (!res.ok) return null;
         candidate = res.data?.candidates?.[0]?.content;
       }
@@ -2162,11 +2278,11 @@
         const newKey = rawText.replace("/addkey ", "").trim();
         if (newKey.startsWith("AIzaSy")) {
           await addKeyToSharedPool("gemini", newKey);
-          return `已將 Gemini 金鑰存入全體共享池（目前全員共用：Gemini ${getKeysByType("gemini").length} 組、Groq ${getKeysByType("groq").length} 組）。\n提示：點擊管理員面板的「複製永久程式碼」並貼回 index.html，即可永久寫入軟體。`;
+          return `已將 Gemini 金鑰存入全體共享池（目前全員共用：Gemini ${getKeysByType("gemini").length} 組、Groq ${getKeysByType("groq").length} 組）。`;
         }
         if (newKey.startsWith("gsk_")) {
           await addKeyToSharedPool("groq", newKey);
-          return `已將 Groq 備援金鑰存入全體共享池（目前全員共用：Gemini ${getKeysByType("gemini").length} 組、Groq ${getKeysByType("groq").length} 組）。\n提示：點擊管理員面板的「複製永久程式碼」並貼回 index.html，即可永久寫入軟體。`;
+          return `已將 Groq 備援金鑰存入全體共享池（目前全員共用：Gemini ${getKeysByType("gemini").length} 組、Groq ${getKeysByType("groq").length} 組）。`;
         }
         return "格式錯誤：Gemini 金鑰須以 AIzaSy 開頭，Groq 金鑰須以 gsk_ 開頭。";
       }
@@ -2190,12 +2306,13 @@
       history.push({ role: "user", parts: [{ text: storedUserText }] });
       if (history.length > 6) history = history.slice(history.length - 6);
 
-      const parsedAppContext = await inspectAppUrlsInText(text, accountKey);
+      const urlInspection = await inspectAppUrlsInText(text);
+      const parsedAppContext = urlInspection.context;
 
       const isTransitTask = isTransitCmd || /(公車|客運|巴士|火車|台鐵|高鐵|捷運|地鐵|輕軌|新幹線|列車|飛機|航班|班機|機票|時刻表|誤點|起飛|降落|轉乘|車站|機場|航廈|登機門|渡輪|flight|train|bus|metro|subway|transit|shinkansen)/i.test(text);
-      const isAppTask = !files.length && /(spotify|youtube|yt|instagram|ig|line|歌單|播放清單|訂閱頻道|貼文|同步訊息|連結應用)/i.test(text);
-      const isActionTask = !files.length && !isTransitCmd && (isAppTask || /(記住|備忘|筆記|待辦|任務|清單|完成|網址|網頁|http)/i.test(text));
-      const isSearchTask = !files.length && !isActionTask && (isTransitTask || /(查|搜尋|天氣|氣溫|新聞|最新|今天|明天|匯率|股價|比賽|比分)/i.test(text));
+      const isProfileTask = !files.length && /(spotify|youtube|yt|instagram|ig|threads|個人檔案|個人主頁|頻道|歌單|播放清單|貼文)/i.test(text);
+      const isActionTask = !files.length && !isTransitCmd && !parsedAppContext && (isProfileTask || /(記住|備忘|筆記|待辦|任務|清單|完成|網址|網頁)/i.test(text));
+      const isSearchTask = !files.length && !isActionTask && (urlInspection.needsSearch || isTransitTask || /(查|搜尋|天氣|氣溫|新聞|最新|今天|明天|匯率|股價|比賽|比分)/i.test(text));
 
       const currentParts = [];
       files.forEach(f => {
@@ -2595,7 +2712,7 @@
       const sysMsg = {
         id: 'sys-' + Date.now(),
         role: 'bot',
-        text: '已清除你的對話記憶（全體共享金鑰、個人備忘與待辦仍完整保留）。',
+        text: '已清除你的對話記憶（全體共享金鑰、已綁定個人檔案與待辦仍完整保留）。',
         time: formatTime(),
         fav: false
       };
@@ -2610,7 +2727,7 @@
     function resetVoiceUI() {
       isListening = false;
       micBtn.classList.remove('recording');
-      input.placeholder = '輸入訊息、班次或貼上連結...';
+      input.placeholder = '輸入訊息、班次或貼上個人檔案連結...';
     }
 
     function fallbackToKeyboardVoice(msg) {
