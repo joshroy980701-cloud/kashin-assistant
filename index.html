@@ -166,6 +166,7 @@
       flex-shrink: 0;
     }
 
+    /* Google 登入畫面 */
     #auth-screen {
       width: 100%;
       height: 100dvh;
@@ -239,6 +240,7 @@
       line-height: 1.5;
     }
 
+    /* 主工作區 */
     #app-screen {
       width: 100%;
       height: 100dvh;
@@ -868,6 +870,7 @@
     .drawer-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
     .key-box { display: flex; gap: 6px; align-items: center; }
 
+    /* 共享金鑰池與管理員面板 */
     .shared-pool-box {
       border-radius: 18px;
       padding: 11px 12px;
@@ -917,6 +920,7 @@
       white-space: nowrap;
     }
 
+    /* 連結應用程式管理中心彈窗 */
     .modal-overlay {
       position: fixed;
       inset: 0;
@@ -1036,7 +1040,7 @@
       <div id="auth-msg" style="margin-top:8px;font-size:12px;color:#fb7185;min-height:16px;"></div>
       <div class="auth-hint">
         全體共享金鑰池已啟用：一般成員登入立即可用，<br>
-        管理員信箱登入自動解鎖金鑰管理控制台。
+        管理員信箱登入自動解鎖金鑰管理與永久封裝控制台。
       </div>
     </div>
   </div>
@@ -1056,19 +1060,21 @@
 
       <button class="pill-btn active spring-btn" style="justify-content:center;padding:9px 14px;" onclick="openAppsModal()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-        連結應用程式與雲端金鑰代理
+        連結應用程式（Spotify / YT / IG / LINE）
       </button>
 
+      <!-- 全體共享金鑰池狀態（所有人可見） -->
       <div class="shared-pool-box">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <strong style="font-size:12px;color:#e9d5ff;">全體共享 AI 金鑰池</strong>
           <span id="desktop-shared-keys-status" style="font-size:10px;color:#f9a8d4;font-weight:600;">載入中...</span>
         </div>
         <div style="font-size:11px;color:var(--text-secondary);line-height:1.4;">
-          所有登入成員自動共用此金鑰池，金鑰受後端隔離保護不外洩。
+          所有登入成員自動共用此金鑰池並支援多組自動輪替。
         </div>
       </div>
 
+      <!-- 管理員專屬：新增共享金鑰 + 永久寫入程式碼匯出 -->
       <div id="desktop-admin-box" class="admin-panel-box hidden">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <strong style="font-size:12px;color:#fbcfe8;">管理員共享金鑰控制台</strong>
@@ -1079,7 +1085,10 @@
           <button class="pill-btn active spring-btn" style="padding:6px 10px;font-size:11px;" onclick="quickAddKey('desktop-key-input')">加入</button>
         </div>
         <div id="desktop-shared-keys-list" class="key-chip-list"></div>
-        <button class="pill-btn spring-btn" style="width:100%;justify-content:center;font-size:11px;padding:6px 8px;" onclick="openAppsModal()">設定雲端代理網址（GAS）</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;padding:6px 8px;" onclick="copyPermanentCodeSnippet()">複製永久程式碼</button>
+          <button class="pill-btn spring-btn" style="justify-content:center;font-size:11px;padding:6px 8px;" onclick="openAppsModal()">雲端同步設定</button>
+        </div>
       </div>
 
       <div class="section-label">快捷代理與全球交通指令</div>
@@ -1168,8 +1177,8 @@
     <div class="apps-modal-card">
       <div class="drawer-header">
         <div>
-          <strong style="font-size:16px;">連結應用程式與雲端金鑰代理</strong>
-          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">綁定 Google Apps Script 網址後，全員共享金鑰且不暴露於原始碼</div>
+          <strong style="font-size:16px;">連結應用程式與雲端共享橋接</strong>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">設定服務憑證與全體共享金鑰雲端同步</div>
         </div>
         <button class="pill-btn spring-btn" onclick="closeAppsModal()">關閉</button>
       </div>
@@ -1177,10 +1186,10 @@
       <div class="apps-scroll">
         <div class="app-connect-card">
           <div class="app-card-top">
-            <strong style="font-size:14px;">全體共享金鑰雲端代理（Google Apps Script）</strong>
-            <span id="badge-line" class="app-badge">尚未綁定</span>
+            <strong style="font-size:14px;">全體共享金鑰雲端橋接（Google Apps Script）</strong>
+            <span id="badge-line" class="app-badge">選填即時同步</span>
           </div>
-          <div class="app-desc">貼上部署後的 Google Apps Script Web App 網址（結尾為 <code>/exec</code>），所有成員透過此代理共享你的 Groq 與 Gemini 金鑰。</div>
+          <div class="app-desc">貼上 Google Apps Script Web App 網址後，管理員在網頁輸入的任何金鑰都會即時寫入雲端，所有其他使用者開啟網頁自動同步取得。</div>
           <div class="app-input-row">
             <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="https://script.google.com/macros/s/.../exec">
             <button class="pill-btn active spring-btn" onclick="saveAppCred('gas')">儲存並同步</button>
@@ -1237,6 +1246,7 @@
       <button class="pill-btn spring-btn" onclick="closeDrawer()">關閉</button>
     </div>
 
+    <!-- 全體共享金鑰狀態 -->
     <div class="shared-pool-box">
       <div style="display:flex;align-items:center;justify-content:space-between;">
         <strong style="font-size:12px;color:#e9d5ff;">全體共享 AI 金鑰池</strong>
@@ -1245,6 +1255,7 @@
       <div style="font-size:11px;color:var(--text-secondary);">所有成員登入後自動共用此金鑰池，無需各自填寫。</div>
     </div>
 
+    <!-- 手機版管理員共享金鑰管理區塊 -->
     <div id="mobile-admin-box" class="admin-panel-box hidden">
       <div style="display:flex;align-items:center;justify-content:space-between;">
         <strong style="font-size:12px;color:#fbcfe8;">管理員新增共享金鑰（全員可用）</strong>
@@ -1255,7 +1266,10 @@
         <button class="pill-btn active spring-btn" onclick="quickAddKey('mobile-key-input')">新增</button>
       </div>
       <div id="mobile-shared-keys-list" class="key-chip-list"></div>
-      <button class="pill-btn spring-btn" style="width:100%;justify-content:center;font-size:11px;padding:7px;" onclick="closeDrawer();openAppsModal();">設定雲端代理網址（GAS）</button>
+      <div style="display:flex;gap:6px;">
+        <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;padding:7px;" onclick="copyPermanentCodeSnippet()">複製永久程式碼（寫入軟體）</button>
+        <button class="pill-btn spring-btn" style="justify-content:center;font-size:11px;padding:7px;" onclick="closeDrawer();openAppsModal();">雲端同步</button>
+      </div>
     </div>
 
     <div id="mobile-quick-list" class="drawer-grid"></div>
@@ -1271,12 +1285,19 @@
       "jpandmine@gmail.com"
     ];
 
-    /* 推薦：填入部署後的 Google Apps Script Web App 網址，金鑰將永久存於雲端後端且全員自動共用 */
-    const SHARED_CLOUD_SYNC_URL = "";
+    /* =========================================================================
+       【永久內建共享金鑰區】把金鑰貼在下方引號內並提交，所有人登入皆可永久直接使用
+       ========================================================================= */
+    const SHARED_GEMINI_KEYS = [
+      // "AIzaSy在這裡貼上你的Gemini金鑰"
+    ];
 
-    /* 備用（僅限私有環境，公開 GitHub 請勿填寫明文金鑰，注意 const 為小寫） */
-    const SHARED_GEMINI_KEYS = [];
-    const SHARED_GROQ_KEYS = [];
+    const SHARED_GROQ_KEYS = [
+      // "gsk_在這裡貼上你的Groq備援金鑰"
+    ];
+
+    /* 選填：填入 Google Apps Script Web App 網址，管理員在網頁輸入金鑰時會即時同步給所有裝置 */
+    const SHARED_CLOUD_SYNC_URL = "";
 
     const GEMINI_MODEL = "gemini-3.5-flash-lite";
     const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
@@ -1286,10 +1307,10 @@
     let messagesState = [];
     let pendingAttachments = [];
     let currentUser = { email: '', name: '', picture: '', isAdmin: false };
-    let serverPoolState = { geminiCount: 0, groqCount: 0, maskedKeys: [] };
+    let cloudSyncedKeys = { gemini: [], groq: [] };
 
     const QUICK_COMMANDS = [
-      { title: '連結應用程式與雲端代理', desc: '設定 GAS 雲端代理網址、Spotify、YT 與 IG', openApps: true },
+      { title: '連結應用程式中心', desc: '設定雲端金鑰同步、Spotify、YT 與 IG', openApps: true },
       { title: '查詢全球航班動態', desc: '輸入航班編號查詢起降與登機門', prompt: '/transit 航班 ', fillOnly: true },
       { title: '查詢火車／高鐵時刻', desc: '台鐵、高鐵、日本新幹線等班次', prompt: '/transit 火車高鐵 ', fillOnly: true },
       { title: '查詢公車／地鐵路線', desc: '查詢公車動態、捷運與轉乘資訊', prompt: '/transit 公車捷運 ', fillOnly: true },
@@ -1327,21 +1348,33 @@
       }[m]));
     }
 
-    function getCloudSyncUrl() {
-      const localGas = (localStorage.getItem('kashin_global_cloud_url') || '').trim();
-      return SHARED_CLOUD_SYNC_URL.trim() || localGas;
-    }
-
-    function getLocalFallbackKeys() {
+    /* --- 全體共享金鑰池管理（內建永久 + 雲端同步 + 本機共享） --- */
+    function getLocalGlobalKeys() {
       try {
         const data = JSON.parse(localStorage.getItem('kashin_global_shared_keys') || '{"gemini":[],"groq":[]}');
         return {
-          gemini: [...SHARED_GEMINI_KEYS, ...(Array.isArray(data.gemini) ? data.gemini : [])].filter(Boolean),
-          groq: [...SHARED_GROQ_KEYS, ...(Array.isArray(data.groq) ? data.groq : [])].filter(Boolean)
+          gemini: Array.isArray(data.gemini) ? data.gemini : [],
+          groq: Array.isArray(data.groq) ? data.groq : []
         };
       } catch (e) {
-        return { gemini: [...SHARED_GEMINI_KEYS], groq: [...SHARED_GROQ_KEYS] };
+        return { gemini: [], groq: [] };
       }
+    }
+
+    function saveLocalGlobalKeys(obj) {
+      localStorage.setItem('kashin_global_shared_keys', JSON.stringify(obj));
+    }
+
+    function getKeysByType(type) {
+      const preset = type === 'gemini' ? SHARED_GEMINI_KEYS : SHARED_GROQ_KEYS;
+      const cloud = Array.isArray(cloudSyncedKeys[type]) ? cloudSyncedKeys[type] : [];
+      const local = getLocalGlobalKeys()[type] || [];
+      const merged = new Set(
+        [...preset, ...cloud, ...local]
+          .map(k => String(k || '').trim())
+          .filter(k => k && !k.includes('在這裡貼上'))
+      );
+      return Array.from(merged);
     }
 
     function maskKey(key) {
@@ -1349,38 +1382,11 @@
       return key.slice(0, 8) + '...' + key.slice(-4);
     }
 
-    async function syncCloudKeysFromServer() {
-      const url = getCloudSyncUrl();
-      if (!url) {
-        const local = getLocalFallbackKeys();
-        serverPoolState = {
-          geminiCount: local.gemini.length,
-          groqCount: local.groq.length,
-          maskedKeys: [
-            ...local.gemini.map(k => ({ type: 'gemini', label: 'Gemini', masked: maskKey(k), isLocal: true })),
-            ...local.groq.map(k => ({ type: 'groq', label: 'Groq', masked: maskKey(k), isLocal: true }))
-          ]
-        };
-        renderSharedKeysUI();
-        return;
-      }
-      try {
-        const res = await fetch(url);
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data && data.ok) {
-          serverPoolState = {
-            geminiCount: data.geminiCount || 0,
-            groqCount: data.groqCount || 0,
-            maskedKeys: Array.isArray(data.maskedKeys) ? data.maskedKeys : []
-          };
-          renderSharedKeysUI();
-        }
-      } catch (e) {}
-    }
-
     function renderSharedKeysUI() {
-      const statusText = `Gemini ${serverPoolState.geminiCount} 組・Groq ${serverPoolState.groqCount} 組`;
+      const gKeys = getKeysByType('gemini');
+      const qKeys = getKeysByType('groq');
+      const statusText = `Gemini ${gKeys.length} 組・Groq ${qKeys.length} 組`;
+
       const dStatus = document.getElementById('desktop-shared-keys-status');
       const mStatus = document.getElementById('mobile-shared-keys-status');
       if (dStatus) dStatus.textContent = statusText;
@@ -1391,20 +1397,31 @@
       document.getElementById('mobile-admin-box').classList.toggle('hidden', !isAdmin);
       if (!isAdmin) return;
 
-      const hasCloud = Boolean(getCloudSyncUrl());
-      const items = serverPoolState.maskedKeys || [];
+      const presetSet = new Set([...SHARED_GEMINI_KEYS, ...SHARED_GROQ_KEYS].map(k => String(k).trim()));
+      const cloudSet = new Set([...(cloudSyncedKeys.gemini || []), ...(cloudSyncedKeys.groq || [])].map(k => String(k).trim()));
+
+      const items = [
+        ...gKeys.map(k => ({ type: 'gemini', label: 'Gemini', key: k })),
+        ...qKeys.map(k => ({ type: 'groq', label: 'Groq', key: k }))
+      ];
+
       const html = items.length ? items.map(it => {
-        const tag = hasCloud ? '雲端永久保存' : '本機已存';
+        const isBuiltin = presetSet.has(it.key);
+        const isCloud = cloudSet.has(it.key);
+        const tag = isBuiltin ? '軟體內建' : (isCloud ? '雲端共享' : '本機已存');
+        const delBtn = isBuiltin
+          ? ''
+          : `<button class="pill-btn danger spring-btn" style="padding:2px 7px;font-size:10px;" onclick="removeSharedKey('${it.type}','${escapeHtml(it.key)}')">移除</button>`;
         return `
           <div class="key-chip-item">
-            <span style="font-family:monospace;color:#e9d5ff;">${escapeHtml(it.label)}: ${escapeHtml(it.masked)}</span>
+            <span style="font-family:monospace;color:#e9d5ff;">${it.label}: ${maskKey(it.key)}</span>
             <div style="display:flex;align-items:center;gap:4px;">
               <span class="key-tag-source">${tag}</span>
-              <button class="pill-btn danger spring-btn" style="padding:2px 7px;font-size:10px;" onclick="removeSharedKey('${escapeHtml(it.type)}','${escapeHtml(it.masked)}')">移除</button>
+              ${delBtn}
             </div>
           </div>
         `;
-      }).join('') : '<div style="font-size:11px;color:var(--text-secondary);">尚未檢測到金鑰，請先綁定 GAS 網址或貼入金鑰。</div>';
+      }).join('') : '<div style="font-size:11px;color:var(--text-secondary);">尚未填入共享金鑰，請在上方貼入。</div>';
 
       document.getElementById('desktop-shared-keys-list').innerHTML = html;
       document.getElementById('mobile-shared-keys-list').innerHTML = html;
@@ -1412,81 +1429,110 @@
 
     async function addKeyToSharedPool(type, newKey) {
       const cleanKey = String(newKey || '').trim();
-      const url = getCloudSyncUrl();
-      if (url) {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'add_key',
-            type,
-            key: cleanKey,
-            adminEmail: currentUser.email
-          })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.ok) {
-            serverPoolState = {
-              geminiCount: data.geminiCount || 0,
-              groqCount: data.groqCount || 0,
-              maskedKeys: data.maskedKeys || []
-            };
-            renderSharedKeysUI();
-            return true;
-          }
-        }
-      }
-      const localStore = JSON.parse(localStorage.getItem('kashin_global_shared_keys') || '{"gemini":[],"groq":[]}');
+      const localStore = getLocalGlobalKeys();
       if (!localStore[type].includes(cleanKey)) {
         localStore[type].unshift(cleanKey);
-        localStorage.setItem('kashin_global_shared_keys', JSON.stringify(localStore));
+        saveLocalGlobalKeys(localStore);
       }
-      await syncCloudKeysFromServer();
-      return false;
+      renderSharedKeysUI();
+      await pushCloudKeyUpdate('add', type, cleanKey);
     }
 
-    async function removeSharedKey(type, maskedTarget) {
+    async function removeSharedKey(type, targetKey) {
       if (!currentUser.isAdmin) return showToast('僅管理員可移除共享金鑰');
+      const localStore = getLocalGlobalKeys();
+      localStore[type] = localStore[type].filter(k => k !== targetKey);
+      saveLocalGlobalKeys(localStore);
+      if (Array.isArray(cloudSyncedKeys[type])) {
+        cloudSyncedKeys[type] = cloudSyncedKeys[type].filter(k => k !== targetKey);
+      }
+      renderSharedKeysUI();
+      await pushCloudKeyUpdate('remove', type, targetKey);
+      showToast('已從共享金鑰池移除');
+    }
+
+    function copyPermanentCodeSnippet() {
+      const gKeys = getKeysByType('gemini');
+      const qKeys = getKeysByType('groq');
+      const gLines = gKeys.length ? gKeys.map(k => `      "${k}"`).join(',\n') : '      // "AIzaSy..."';
+      const qLines = qKeys.length ? qKeys.map(k => `      "${k}"`).join(',\n') : '      // "gsk_..."';
+
+      const snippet = `    const SHARED_GEMINI_KEYS = [\n${gLines}\n    ];\n\n    const SHARED_GROQ_KEYS = [\n${qLines}\n    ];`;
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(snippet).then(() => {
+          showToast('已複製永久金鑰程式碼！貼回 index.html 即可全員永久生效');
+        }).catch(() => fallbackCopyText(snippet));
+      } else {
+        fallbackCopyText(snippet);
+      }
+    }
+
+    function fallbackCopyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('已複製永久金鑰程式碼！請貼回 index.html');
+      } catch (e) {
+        showToast('複製失敗，請手動複製');
+      }
+      ta.remove();
+    }
+
+    /* --- 雲端共享金鑰同步（Google Apps Script Web App） --- */
+    function getCloudSyncUrl() {
+      const localGas = (localStorage.getItem('kashin_global_cloud_url') || '').trim();
+      return SHARED_CLOUD_SYNC_URL.trim() || localGas;
+    }
+
+    async function syncCloudKeysFromServer() {
       const url = getCloudSyncUrl();
-      if (url) {
-        const res = await fetch(url, {
+      if (!url) return;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && (Array.isArray(data.gemini) || Array.isArray(data.groq))) {
+          cloudSyncedKeys = {
+            gemini: Array.isArray(data.gemini) ? data.gemini : [],
+            groq: Array.isArray(data.groq) ? data.groq : []
+          };
+          renderSharedKeysUI();
+        }
+      } catch (e) {}
+    }
+
+    async function pushCloudKeyUpdate(action, type, key) {
+      const url = getCloudSyncUrl();
+      if (!url) return;
+      try {
+        await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
-            action: 'remove_key',
+            action,
             type,
-            masked: maskedTarget,
+            key,
             adminEmail: currentUser.email
           })
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.ok) {
-            serverPoolState = {
-              geminiCount: data.geminiCount || 0,
-              groqCount: data.groqCount || 0,
-              maskedKeys: data.maskedKeys || []
-            };
-            renderSharedKeysUI();
-            showToast('已從雲端共享池移除');
-            return;
-          }
-        }
-      }
-      const localStore = JSON.parse(localStorage.getItem('kashin_global_shared_keys') || '{"gemini":[],"groq":[]}');
-      localStore[type] = (localStore[type] || []).filter(k => maskKey(k) !== maskedTarget);
-      localStorage.setItem('kashin_global_shared_keys', JSON.stringify(localStore));
-      await syncCloudKeysFromServer();
-      showToast('已移除金鑰');
+        await syncCloudKeysFromServer();
+      } catch (e) {}
     }
 
+    /* --- 管理員信箱自動偵測 --- */
     function checkAndAssignAdmin(email) {
       const cleanEmail = String(email || '').trim().toLowerCase();
       if (!cleanEmail) return false;
       return PRESET_ADMIN_EMAILS.map(e => e.trim().toLowerCase()).includes(cleanEmail);
     }
 
+    /* --- Google Identity Services (GIS) 登入與 JWT 解碼 --- */
     function decodeJwtPayload(token) {
       const base64Url = token.split('.')[1];
       const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
@@ -1585,15 +1631,19 @@
         badge.classList.toggle('admin-badge', isAdmin);
       });
 
+      renderSharedKeysUI();
       await syncCloudKeysFromServer();
-      const totalKeys = serverPoolState.geminiCount + serverPoolState.groqCount;
+
+      const gKeys = getKeysByType('gemini');
+      const qKeys = getKeysByType('groq');
+      const hasKey = gKeys.length > 0 || qKeys.length > 0;
 
       messagesState = [{
         id: 'welcome-' + Date.now(),
         role: 'bot',
-        text: totalKeys > 0
-          ? `已連線（${email}）${isAdmin ? '，管理員權限已驗證' : ''}。全體共享金鑰池已就緒（Gemini ${serverPoolState.geminiCount} 組、Groq ${serverPoolState.groqCount} 組），直接輸入問題即可開始使用。`
-          : `歡迎 ${name}（${email}）${isAdmin ? '，請點擊「連結應用」貼入你的 Google Apps Script 代理網址（或直接在控制台填入金鑰）即可讓全員使用。' : '！目前共享金鑰池尚未設定完成，請通知管理員設定。'}`,
+        text: hasKey
+          ? `已連線（${email}）${isAdmin ? '，管理員權限已驗證' : ''}。全體共享金鑰池已就緒（Gemini ${gKeys.length} 組、Groq ${qKeys.length} 組），直接輸入問題即可開始使用。`
+          : `歡迎 ${name}（${email}）${isAdmin ? '，已啟用管理員權限！請在左側或工具匣填入共享金鑰即可讓全員使用。' : '！目前共享金鑰池尚未填入金鑰，請通知管理員新增。'}`,
         time: formatTime(),
         fav: false
       }];
@@ -1645,6 +1695,7 @@
       });
     }
 
+    /* --- 連結應用程式管理中心 --- */
     function getAppCfg(accountKey) {
       try { return JSON.parse(localStorage.getItem('kashin_appcfg_' + accountKey) || '{}'); } catch (e) { return {}; }
     }
@@ -1677,7 +1728,7 @@
 
       const lineBadge = document.getElementById('badge-line');
       const hasCloud = Boolean(getCloudSyncUrl());
-      lineBadge.textContent = hasCloud ? '雲端代理已連線' : '尚未綁定';
+      lineBadge.textContent = hasCloud ? '雲端共享已啟用' : '選填即時同步';
       lineBadge.classList.toggle('connected', hasCloud);
     }
 
@@ -1705,7 +1756,7 @@
         document.getElementById('input-gas-url').value = '';
         refreshAppsBadges();
         await syncCloudKeysFromServer();
-        showToast('雲端金鑰代理已連線並同步');
+        showToast('雲端共享金鑰橋接已儲存並同步');
         return;
       }
       saveAppCfg(currentUser.email, cfg);
@@ -1740,6 +1791,7 @@
       send();
     }
 
+    /* --- 對話記憶（依個人 Google Email 隔離，互不干擾） --- */
     function getHistory(accountKey) {
       try { return JSON.parse(localStorage.getItem('kashin_hist_' + accountKey) || '[]'); } catch (e) { return []; }
     }
@@ -1839,31 +1891,6 @@
       ];
     }
 
-    function toOpenAITools(geminiTools) {
-      return geminiTools.map(t => {
-        const props = {};
-        const rawProps = t.parameters?.properties || {};
-        for (const key in rawProps) {
-          props[key] = {
-            type: String(rawProps[key].type || "string").toLowerCase(),
-            description: rawProps[key].description || ""
-          };
-        }
-        return {
-          type: "function",
-          function: {
-            name: t.name,
-            description: t.description,
-            parameters: {
-              type: "object",
-              properties: props,
-              required: t.parameters?.required || []
-            }
-          }
-        };
-      });
-    }
-
     async function executeLocalTool(name, args, accountKey) {
       const cfg = getAppCfg(accountKey);
       try {
@@ -1957,7 +1984,72 @@
       return { status: "unknown_tool" };
     }
 
-    function buildGroqMessages(history, files, parsedAppContext) {
+    async function tryGeminiEngine(accountKey, requestContents, isActionTask, isSearchTask) {
+      const keys = getKeysByType("gemini");
+      if (!keys.length) return null;
+
+      const localHistory = JSON.parse(JSON.stringify(requestContents));
+      const payload = {
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: localHistory
+      };
+
+      if (isActionTask) {
+        payload.tools = [{ functionDeclarations: getToolDeclarations() }];
+      } else if (isSearchTask) {
+        payload.tools = [{ google_search: {} }];
+      }
+
+      let res = await fetchGemini(keys, payload);
+      if (!res.ok && isSearchTask) {
+        delete payload.tools;
+        res = await fetchGemini(keys, payload);
+      }
+      if (!res.ok) return null;
+
+      let candidate = res.data?.candidates?.[0]?.content;
+      let fnPart = candidate?.parts?.find(p => p.functionCall);
+
+      if (fnPart) {
+        const fnCall = fnPart.functionCall;
+        const toolResult = await executeLocalTool(fnCall.name, fnCall.args || {}, accountKey);
+        localHistory.push(candidate);
+        localHistory.push({
+          role: "user",
+          parts: [{ functionResponse: { name: fnCall.name, response: toolResult } }]
+        });
+        res = await fetchGemini(keys, {
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: localHistory
+        });
+        if (!res.ok) return null;
+        candidate = res.data?.candidates?.[0]?.content;
+      }
+
+      return candidate?.parts?.map(p => p.text).filter(Boolean).join("\n") || null;
+    }
+
+    async function fetchGemini(keys, payload) {
+      for (const key of keys) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(key)}`;
+          const response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (response.ok) {
+            return { ok: true, data: await response.json() };
+          }
+        } catch (e) {}
+      }
+      return { ok: false };
+    }
+
+    async function tryGroqEngine(accountKey, history, files, isActionTask, parsedAppContext) {
+      const keys = getKeysByType("groq");
+      if (!keys.length) return null;
+
       const messages = [{ role: "system", content: SYSTEM_PROMPT }];
       for (let i = 0; i < history.length; i++) {
         const item = history[i];
@@ -1974,158 +2066,88 @@
           messages.push({ role: item.role === "model" ? "assistant" : "user", content: txt });
         }
       }
-      return messages;
-    }
 
-    /* 透過 Google Apps Script 雲端代理執行（金鑰全程隱藏於伺服器） */
-    async function callCloudProxyEngine(cloudUrl, accountKey, requestContents, history, files, isActionTask, isSearchTask, parsedAppContext) {
-      const geminiPayload = {
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: JSON.parse(JSON.stringify(requestContents))
-      };
-      if (isActionTask) geminiPayload.tools = [{ functionDeclarations: getToolDeclarations() }];
-      else if (isSearchTask) geminiPayload.tools = [{ google_search: {} }];
-
-      const groqMessages = buildGroqMessages(history, files, parsedAppContext);
-      const groqTools = isActionTask ? toOpenAITools(getToolDeclarations()) : undefined;
-
-      const res = await fetch(cloudUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          action: 'chat',
-          geminiPayload,
-          groqMessages,
-          groqTools
-        })
-      });
+      const tools = isActionTask ? toOpenAITools(getToolDeclarations()) : undefined;
+      let res = await fetchGroq(keys, messages, tools);
       if (!res.ok) return null;
-      const data = await res.json();
-      if (!data || !data.ok) return null;
 
-      if (data.engine === 'gemini' && data.functionCall) {
-        const toolResult = await executeLocalTool(data.functionCall.name, data.functionCall.args || {}, accountKey);
-        const nextContents = geminiPayload.contents.concat([
-          data.assistantContent,
-          { role: 'user', parts: [{ functionResponse: { name: data.functionCall.name, response: toolResult } }] }
-        ]);
-        const followRes = await fetch(cloudUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'chat',
-            geminiPayload: { systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] }, contents: nextContents }
-          })
+      let msg = res.data?.choices?.[0]?.message;
+      if (msg && msg.tool_calls && msg.tool_calls.length > 0) {
+        messages.push({
+          role: "assistant",
+          content: msg.content || null,
+          tool_calls: msg.tool_calls
         });
-        const followData = await followRes.json();
-        return followData?.replyText || null;
-      }
 
-      if (data.engine === 'groq' && data.toolCalls) {
-        const nextMessages = groqMessages.concat([{
-          role: 'assistant',
-          content: data.assistantMsg?.content || null,
-          tool_calls: data.toolCalls
-        }]);
-        for (const tc of data.toolCalls) {
+        for (const tc of msg.tool_calls) {
           let args = {};
-          try { args = JSON.parse(tc.function.arguments || '{}'); } catch (e) {}
+          try { args = JSON.parse(tc.function.arguments || "{}"); } catch (e) {}
           const toolResult = await executeLocalTool(tc.function.name, args, accountKey);
-          nextMessages.push({
-            role: 'tool',
+          messages.push({
+            role: "tool",
             tool_call_id: tc.id,
             content: JSON.stringify(toolResult)
           });
         }
-        const followRes = await fetch(cloudUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'chat',
-            groqMessages: nextMessages
-          })
-        });
-        const followData = await followRes.json();
-        return followData?.replyText || null;
+
+        res = await fetchGroq(keys, messages, undefined);
+        if (!res.ok) return null;
+        msg = res.data?.choices?.[0]?.message;
       }
 
-      return data.replyText || null;
+      return msg?.content ? msg.content.trim() : null;
     }
 
-    /* 本機備援直連（若尚未設定 GAS 代理時使用） */
-    async function callDirectFallbackEngine(accountKey, requestContents, history, files, isActionTask, isSearchTask, parsedAppContext) {
-      const local = getLocalFallbackKeys();
-      if (local.gemini.length > 0) {
-        const localHistory = JSON.parse(JSON.stringify(requestContents));
-        const payload = { systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] }, contents: localHistory };
-        if (isActionTask) payload.tools = [{ functionDeclarations: getToolDeclarations() }];
-        else if (isSearchTask) payload.tools = [{ google_search: {} }];
-
-        for (const key of local.gemini) {
+    async function fetchGroq(keys, messages, tools) {
+      const url = "https://api.groq.com/openai/v1/chat/completions";
+      for (const model of GROQ_MODELS) {
+        for (const key of keys) {
           try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(key)}`;
-            const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+            const body = { model, messages, temperature: 0.5 };
+            if (tools && tools.length) {
+              body.tools = tools;
+              body.tool_choice = "auto";
+            }
+            const response = await fetch(url, {
+              method: "POST",
+              headers: {
+                "Authorization": "Bearer " + key,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify(body)
+            });
             if (response.ok) {
-              const data = await response.json();
-              const candidate = data?.candidates?.[0]?.content;
-              const fnPart = candidate?.parts?.find(p => p.functionCall);
-              if (fnPart) {
-                const toolResult = await executeLocalTool(fnPart.functionCall.name, fnPart.functionCall.args || {}, accountKey);
-                localHistory.push(candidate, { role: "user", parts: [{ functionResponse: { name: fnPart.functionCall.name, response: toolResult } }] });
-                const r2 = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] }, contents: localHistory }) });
-                if (r2.ok) {
-                  const d2 = await r2.json();
-                  return d2?.candidates?.[0]?.content?.parts?.map(p => p.text).filter(Boolean).join("\n") || null;
-                }
-              }
-              const txt = candidate?.parts?.map(p => p.text).filter(Boolean).join("\n");
-              if (txt) return txt;
+              return { ok: true, data: await response.json() };
             }
           } catch (e) {}
         }
       }
+      return { ok: false };
+    }
 
-      if (local.groq.length > 0) {
-        const messages = buildGroqMessages(history, files, parsedAppContext);
-        const tools = isActionTask ? toOpenAITools(getToolDeclarations()) : undefined;
-        for (const model of GROQ_MODELS) {
-          for (const key of local.groq) {
-            try {
-              const body = { model, messages, temperature: 0.5 };
-              if (tools) { body.tools = tools; body.tool_choice = "auto"; }
-              const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-                method: "POST",
-                headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json" },
-                body: JSON.stringify(body)
-              });
-              if (response.ok) {
-                const data = await response.json();
-                const msg = data?.choices?.[0]?.message;
-                if (msg?.tool_calls?.length) {
-                  messages.push({ role: "assistant", content: msg.content || null, tool_calls: msg.tool_calls });
-                  for (const tc of msg.tool_calls) {
-                    let args = {};
-                    try { args = JSON.parse(tc.function.arguments || "{}"); } catch (e) {}
-                    const toolResult = await executeLocalTool(tc.function.name, args, accountKey);
-                    messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(toolResult) });
-                  }
-                  const r2 = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-                    method: "POST",
-                    headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json" },
-                    body: JSON.stringify({ model, messages, temperature: 0.5 })
-                  });
-                  if (r2.ok) {
-                    const d2 = await r2.json();
-                    return d2?.choices?.[0]?.message?.content?.trim() || null;
-                  }
-                }
-                if (msg?.content) return msg.content.trim();
-              }
-            } catch (e) {}
-          }
+    function toOpenAITools(geminiTools) {
+      return geminiTools.map(t => {
+        const props = {};
+        const rawProps = t.parameters?.properties || {};
+        for (const key in rawProps) {
+          props[key] = {
+            type: String(rawProps[key].type || "string").toLowerCase(),
+            description: rawProps[key].description || ""
+          };
         }
-      }
-      return null;
+        return {
+          type: "function",
+          function: {
+            name: t.name,
+            description: t.description,
+            parameters: {
+              type: "object",
+              properties: props,
+              required: t.parameters?.required || []
+            }
+          }
+        };
+      });
     }
 
     async function processMessageLocal(userText, attachments) {
@@ -2139,23 +2161,20 @@
         }
         const newKey = rawText.replace("/addkey ", "").trim();
         if (newKey.startsWith("AIzaSy")) {
-          const synced = await addKeyToSharedPool("gemini", newKey);
-          return synced
-            ? `已將 Gemini 金鑰永久寫入 Google 雲端共享池，所有成員立即可用（目前 Gemini ${serverPoolState.geminiCount} 組、Groq ${serverPoolState.groqCount} 組）。`
-            : `已存入本機金鑰池（建議於「連結應用」綁定 GAS 網址以同步給所有裝置）。`;
+          await addKeyToSharedPool("gemini", newKey);
+          return `已將 Gemini 金鑰存入全體共享池（目前全員共用：Gemini ${getKeysByType("gemini").length} 組、Groq ${getKeysByType("groq").length} 組）。\n提示：點擊管理員面板的「複製永久程式碼」並貼回 index.html，即可永久寫入軟體。`;
         }
         if (newKey.startsWith("gsk_")) {
-          const synced = await addKeyToSharedPool("groq", newKey);
-          return synced
-            ? `已將 Groq 金鑰永久寫入 Google 雲端共享池，所有成員立即可用（目前 Gemini ${serverPoolState.geminiCount} 組、Groq ${serverPoolState.groqCount} 組）。`
-            : `已存入本機金鑰池（建議於「連結應用」綁定 GAS 網址以同步給所有裝置）。`;
+          await addKeyToSharedPool("groq", newKey);
+          return `已將 Groq 備援金鑰存入全體共享池（目前全員共用：Gemini ${getKeysByType("gemini").length} 組、Groq ${getKeysByType("groq").length} 組）。\n提示：點擊管理員面板的「複製永久程式碼」並貼回 index.html，即可永久寫入軟體。`;
         }
         return "格式錯誤：Gemini 金鑰須以 AIzaSy 開頭，Groq 金鑰須以 gsk_ 開頭。";
       }
 
       if (rawText === "/keys") {
-        await syncCloudKeysFromServer();
-        return `全體共享金鑰池狀態（所有登入成員自動共用）：\n• Gemini 主力引擎：${serverPoolState.geminiCount} 組\n• Groq 備援引擎：${serverPoolState.groqCount} 組`;
+        const gKeys = getKeysByType("gemini");
+        const qKeys = getKeysByType("groq");
+        return `全體共享金鑰池狀態（所有登入成員自動共用）：\n• Gemini 主力引擎：${gKeys.length} 組\n• Groq 備援引擎：${qKeys.length} 組`;
       }
 
       const isTransitCmd = /^\/transit(\s|$)/i.test(rawText);
@@ -2195,16 +2214,16 @@
       currentParts.push({ text: promptText });
 
       const requestContents = history.slice(0, -1).concat([{ role: "user", parts: currentParts }]);
-      const cloudUrl = getCloudSyncUrl();
 
-      let replyText = cloudUrl
-        ? await callCloudProxyEngine(cloudUrl, accountKey, requestContents, history, files, isActionTask, isSearchTask, parsedAppContext)
-        : await callDirectFallbackEngine(accountKey, requestContents, history, files, isActionTask, isSearchTask, parsedAppContext);
+      let replyText = await tryGeminiEngine(accountKey, requestContents, isActionTask, isSearchTask);
+      if (!replyText) {
+        replyText = await tryGroqEngine(accountKey, history, files, isActionTask, parsedAppContext);
+      }
 
       if (!replyText) {
         return currentUser.isAdmin
-          ? "全體共享金鑰池目前無可用額度或尚未綁定 GAS 雲端代理網址，請點「連結應用」確認設定。"
-          : "全體共享金鑰池目前無可用額度，請通知管理員補充金鑰。";
+          ? "全體共享金鑰池目前無可用金鑰或額度已滿，請在管理員面板貼入 Gemini（AIzaSy...）或 Groq（gsk_...）金鑰。"
+          : "全體共享金鑰池目前無可用金鑰或額度已滿，請通知管理員補充金鑰。";
       }
 
       history.push({ role: "model", parts: [{ text: replyText }] });
