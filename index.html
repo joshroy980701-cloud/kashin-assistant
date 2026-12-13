@@ -9,6 +9,7 @@
   <meta name="theme-color" content="#07060a">
   <title>Kashin Assistant</title>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/perf-boost.css">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -85,7 +86,7 @@
     <aside class="desktop-sidebar obsidian-panel">
       <div class="sidebar-brand">
         <div class="sidebar-brand-left">
-          <img id="desktop-avatar" class="user-avatar hidden" src="" alt="">
+          <img id="desktop-avatar" class="user-avatar hidden" src="" alt="" loading="lazy" decoding="async">
           <span id="desktop-pulse" class="status-pulse"></span>
           <strong style="font-size:15px;">Kashin AI</strong>
         </div>
@@ -144,7 +145,7 @@
       <header class="top-bar obsidian-panel">
         <div class="top-row">
           <div class="user-identity-group">
-            <img id="mobile-avatar" class="user-avatar hidden" src="" alt="">
+            <img id="mobile-avatar" class="user-avatar hidden" src="" alt="" loading="lazy" decoding="async">
             <span id="mobile-pulse" class="status-pulse"></span>
             <strong id="header-username" class="header-username">Kashin</strong>
             <span id="mobile-role" class="role-pill mobile-only"></span>
@@ -182,7 +183,7 @@
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
             </span>
-            <input id="search-input" class="search-pill" type="text" placeholder="即時篩選對話內容（長按訊息可編輯或刪除）..." oninput="renderMessages()">
+            <input id="search-input" class="search-pill" type="text" placeholder="即時篩選對話內容（長按訊息可編輯或刪除）..." oninput="debouncedRenderMessages()">
           </div>
         </div>
       </header>
@@ -230,7 +231,7 @@
           </svg>
         </button>
 
-        <input id="input" class="composer-input" type="text" placeholder="延續對話追問、輸入指令，或點「＋ 新話題」..." oninput="handleComposerInput()" onkeydown="if(event.key==='Enter') send()">
+        <input id="input" class="composer-input" type="text" placeholder="延續對話追問、輸入指令，或點「＋ 新話題」..." oninput="debouncedComposerInput()" onkeydown="if(event.key==='Enter') send()">
 
         <button id="sendBtn" class="send-icon-btn gradient-accent spring-btn" onclick="send()" title="送出訊息" aria-label="送出訊息">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
