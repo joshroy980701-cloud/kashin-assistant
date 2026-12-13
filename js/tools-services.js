@@ -482,6 +482,7 @@ async function fetchIcsRawText(url) {
 
   try {
     const validIcs = await raceFirstValid(tasks);
+    // 任一節點成功後立即中止其餘連線，節省無線電與 CPU 資源
     controllers.forEach(c => { try { c.abort(); } catch (e) {} });
     const result = { ok: true, icsText: validIcs };
     APP_RUNTIME_CACHE.set(cacheKey, result, 180000);
@@ -621,6 +622,7 @@ async function readBoundGoogleCalendars(accountKey, daysAhead = 7) {
     };
   }
 
+  // 所有已綁定日曆平行並發解析
   const results = await Promise.all(
     calLinks.map(item => parseSingleGoogleCalendarLink(item, daysAhead))
   );
@@ -1063,6 +1065,7 @@ function startWeatherNotificationLoop() {
   }
   if (!currentUser.email) return;
 
+  // 僅在實際啟用排程時建立定時器，避免閒置 CPU 喚醒
   const initialVault = getAccountVault(currentUser.email);
   if (!initialVault.weatherSchedule || !initialVault.weatherSchedule.enabled) return;
 
@@ -1819,6 +1822,7 @@ async function executeLocalTool(name, args, accountKey) {
         return { status: "not_bound", message: "尚未綁定該應用程式連結，請於「連結應用程式」新增網址。" };
       }
 
+      // 並發讀取多筆已綁定連結
       const results = await Promise.all(
         targetList.slice(0, 6).map(async (item) => {
           const fetched = await fetchDirectUrlContent(item.url);
