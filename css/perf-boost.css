@@ -52,7 +52,7 @@ select,
   -webkit-backdrop-filter: none !important;
 }
 
-/* 4. 彈窗與抽屜僅在開啟時佔用 GPU 合成層，動畫限定 transform / opacity */
+/* 4. 彈窗與底部工具匣區分開啟/關閉狀態，避免關閉後仍停留在畫面中 */
 .modal-overlay:not(.open) {
   display: none !important;
   backdrop-filter: none !important;
@@ -63,8 +63,52 @@ select,
   contain: layout style paint;
 }
 
+.bottom-drawer:not(.open) {
+  transform: translate3d(0, 105%, 0) !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.bottom-drawer.open {
+  will-change: transform;
+  transform: translate3d(0, 0, 0) !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  backface-visibility: hidden;
+}
+
+.drawer-backdrop:not(.open) {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.drawer-backdrop.open {
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+/* 固定工具匣標題列與關閉按鈕層級，防止捲動內容遮擋點擊 */
+.bottom-drawer .drawer-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(14, 12, 22, 0.94);
+  padding-top: 6px;
+  padding-bottom: 8px;
+}
+
+.bottom-drawer .drawer-header .pill-btn {
+  position: relative;
+  z-index: 25;
+  min-width: 56px;
+  min-height: 32px;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
 .apps-modal-card,
-.bottom-drawer,
 .context-menu-sheet {
   will-change: transform, opacity;
   transform: translate3d(0, 0, 0);
