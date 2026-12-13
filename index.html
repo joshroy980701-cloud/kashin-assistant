@@ -99,7 +99,7 @@
 
       <button class="pill-btn spring-btn" style="justify-content:center;padding:8px 14px;" onclick="openAppsModal()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-        連結應用程式與帳號同步
+        連結應用程式與自動讀取指令
       </button>
 
       <!-- 管理員專屬：使用者管理清單按鈕 -->
@@ -115,7 +115,7 @@
           <span id="desktop-shared-keys-status" style="font-size:10px;color:#f9a8d4;font-weight:600;">載入中...</span>
         </div>
         <div style="font-size:11px;color:var(--text-secondary);line-height:1.4;">
-          首次輸入的金鑰、連結地圖／網址與對話記錄已自動存入帳戶並同步。
+          首次輸入的金鑰、連結地圖／網址與自動化指令已自動存入帳戶並同步。
         </div>
       </div>
 
@@ -135,7 +135,7 @@
         </div>
       </div>
 
-      <div class="section-label">快捷指令標籤</div>
+      <div class="section-label">快捷與自動化指令標籤</div>
       <div id="desktop-quick-list" class="quick-list"></div>
     </aside>
 
@@ -151,6 +151,7 @@
           </div>
 
           <div class="top-actions">
+            <button class="pill-btn spring-btn" onclick="startNewTopic()" title="開啟全新對話話題">＋ 新話題</button>
             <button class="pill-btn desktop-only spring-btn" onclick="resetMemory()">清除記憶</button>
             <button class="pill-btn danger spring-btn" onclick="logout()">登出</button>
           </div>
@@ -172,7 +173,7 @@
           <div class="filter-group">
             <button class="pill-btn active spring-btn" data-filter="all" onclick="setFilter('all', this)">全部對話</button>
             <button class="pill-btn spring-btn" data-filter="bot" onclick="setFilter('bot', this)">助理回覆</button>
-            <button class="pill-btn spring-btn" data-filter="fav" onclick="setFilter('fav', this)">雙擊收藏</button>
+            <button class="pill-btn spring-btn" data-filter="fav" onclick="setFilter('fav', this)">長按/雙擊收藏</button>
           </div>
           <div class="search-pill-wrap">
             <span class="search-icon">
@@ -181,7 +182,7 @@
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
             </span>
-            <input id="search-input" class="search-pill" type="text" placeholder="即時篩選對話內容..." oninput="renderMessages()">
+            <input id="search-input" class="search-pill" type="text" placeholder="即時篩選對話內容（長按訊息可編輯或刪除）..." oninput="renderMessages()">
           </div>
         </div>
       </header>
@@ -229,7 +230,7 @@
           </svg>
         </button>
 
-        <input id="input" class="composer-input" type="text" placeholder="輸入想去的目的地、關鍵字或下達指令..." oninput="handleComposerInput()" onkeydown="if(event.key==='Enter') send()">
+        <input id="input" class="composer-input" type="text" placeholder="延續對話追問、輸入指令，或點「＋ 新話題」..." oninput="handleComposerInput()" onkeydown="if(event.key==='Enter') send()">
 
         <button id="sendBtn" class="send-icon-btn gradient-accent spring-btn" onclick="send()" title="送出訊息" aria-label="送出訊息">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
@@ -240,6 +241,16 @@
       </footer>
 
     </main>
+  </div>
+
+  <!-- 長按對話功能選單彈窗 -->
+  <div id="msg-context-menu" class="modal-overlay" onclick="if(event.target===this) closeMsgContextMenu()">
+    <div class="context-menu-sheet">
+      <div class="drawer-handle" style="margin-bottom:4px;"></div>
+      <div id="ctx-menu-preview" class="ctx-preview-text">對話功能選單</div>
+      <div id="ctx-menu-actions" class="ctx-action-list"></div>
+      <button class="pill-btn spring-btn" style="justify-content:center;padding:10px;margin-top:2px;" onclick="closeMsgContextMenu()">取消</button>
+    </div>
   </div>
 
   <!-- 全功能中心彈窗 -->
@@ -339,13 +350,34 @@
     <div class="apps-modal-card">
       <div class="drawer-header">
         <div>
-          <strong style="font-size:16px;">連結應用程式與帳號資料同步</strong>
-          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">所有綁定地圖、網址、郵箱與金鑰皆自動存入帳號並跨裝置同步</div>
+          <strong style="font-size:16px;">連結應用程式與自動化提示詞生成</strong>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">綁定任意應用程式或個人網址後，系統將自動讀取資料並產生專屬提示詞指令</div>
         </div>
         <button class="pill-btn spring-btn" onclick="closeAppsModal()">關閉</button>
       </div>
 
       <div class="apps-scroll">
+        <!-- 其他應用程式連結與自動讀取生成自動化指令 -->
+        <div class="app-connect-card" style="border-color:rgba(192,132,252,0.48);background:linear-gradient(135deg,rgba(147,51,234,0.14),rgba(219,39,119,0.12));">
+          <div class="app-card-top">
+            <strong style="font-size:14px;">✨ 其他應用程式連結（自動讀取並產生指令）</strong>
+            <span id="badge-custom-apps" class="app-badge">0 個連結</span>
+          </div>
+          <div class="app-desc">貼上 Notion、GitHub、Google Docs、部落格或任意應用程式連結，系統會自動進入讀取內容，並產生可一鍵執行的自動化提示詞指令。</div>
+          <div class="app-input-row">
+            <input id="input-custom-app-name" class="capsule-input" style="width:130px;padding:7px 11px;font-size:12px;" placeholder="App 名稱（如 Notion）">
+            <input id="input-custom-app-url" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上應用程式或網頁連結 https://...">
+            <button class="pill-btn active spring-btn" onclick="addAndScanCustomApp()">連結並自動讀取</button>
+          </div>
+          <div id="preview-custom-apps" style="display:flex;flex-direction:column;gap:6px;"></div>
+          <div id="preview-auto-prompts-wrap" class="hidden" style="margin-top:4px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.12);">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <strong style="font-size:12px;color:#fbcfe8;">⚡ 已自動生成的提示詞指令（已同步至快捷標籤）</strong>
+            </div>
+            <div id="preview-auto-prompts" style="display:flex;flex-direction:column;gap:5px;"></div>
+          </div>
+        </div>
+
         <!-- Google Maps 地圖連結與路線導航 -->
         <div class="app-connect-card" style="border-color:rgba(244,114,182,0.42);background:linear-gradient(135deg,rgba(219,39,119,0.1),rgba(147,51,234,0.1));">
           <div class="app-card-top">
@@ -401,15 +433,15 @@
         <!-- Spotify -->
         <div class="app-connect-card">
           <div class="app-card-top">
-            <strong style="font-size:14px;">Spotify（個人檔案與背景播放）</strong>
+            <strong style="font-size:14px;">Spotify（個人檔案與自動讀取指令）</strong>
             <span id="badge-spotify" class="app-badge">未綁定檔案</span>
           </div>
-          <div class="app-desc">綁定 Spotify 個人檔案或歌單網址，說出歌名即可於背景跳轉播放。</div>
+          <div class="app-desc">綁定 Spotify 個人檔案或歌單網址後，自動讀取曲目資訊並產生播放指令。</div>
           <div id="preview-spotify" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
             <input id="input-spotify-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Spotify 個人檔案或歌單網址...">
-            <button class="pill-btn active spring-btn" onclick="saveProfileLink('spotify')">綁定</button>
-            <button class="pill-btn spring-btn" onclick="triggerProfileRead('spotify')">讀取</button>
+            <button class="pill-btn active spring-btn" onclick="saveProfileLink('spotify')">綁定並讀取</button>
+            <button class="pill-btn spring-btn" onclick="triggerProfileRead('spotify')">分析</button>
           </div>
         </div>
 
@@ -422,8 +454,8 @@
           <div id="preview-youtube" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
             <input id="input-yt-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 YouTube 頻道網址或 @帳號...">
-            <button class="pill-btn active spring-btn" onclick="saveProfileLink('youtube')">綁定</button>
-            <button class="pill-btn spring-btn" onclick="triggerProfileRead('youtube')">讀取</button>
+            <button class="pill-btn active spring-btn" onclick="saveProfileLink('youtube')">綁定並讀取</button>
+            <button class="pill-btn spring-btn" onclick="triggerProfileRead('youtube')">分析</button>
           </div>
         </div>
 
@@ -436,8 +468,8 @@
           <div id="preview-ig" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
             <input id="input-ig-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 IG 個人主頁網址或 @帳號...">
-            <button class="pill-btn active spring-btn" onclick="saveProfileLink('instagram')">綁定</button>
-            <button class="pill-btn spring-btn" onclick="triggerProfileRead('instagram')">讀取</button>
+            <button class="pill-btn active spring-btn" onclick="saveProfileLink('instagram')">綁定並讀取</button>
+            <button class="pill-btn spring-btn" onclick="triggerProfileRead('instagram')">分析</button>
           </div>
         </div>
 
@@ -450,8 +482,8 @@
           <div id="preview-threads" class="bound-link-preview hidden"></div>
           <div class="app-input-row">
             <input id="input-threads-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Threads 或個人網站連結...">
-            <button class="pill-btn active spring-btn" onclick="saveProfileLink('threads')">綁定</button>
-            <button class="pill-btn spring-btn" onclick="triggerProfileRead('threads')">讀取</button>
+            <button class="pill-btn active spring-btn" onclick="saveProfileLink('threads')">綁定並讀取</button>
+            <button class="pill-btn spring-btn" onclick="triggerProfileRead('threads')">分析</button>
           </div>
         </div>
 
@@ -461,7 +493,7 @@
             <strong style="font-size:14px;">帳號雲端同步與備份</strong>
             <span id="badge-cloud" class="app-badge">本機已同步</span>
           </div>
-          <div class="app-desc">金鑰、地圖設定、連結網址、日曆設定與聊天記錄皆已綁定帳號自動儲存；填入 GAS 雲端網址可即時跨裝置同步。</div>
+          <div class="app-desc">金鑰、地圖設定、連結網址、自動化提示詞與聊天記錄皆已綁定帳號自動儲存；填入 GAS 雲端網址可即時跨裝置同步。</div>
           <div id="cloud-url-row" class="app-input-row">
             <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Google Apps Script 同步網址...">
             <button class="pill-btn active spring-btn" onclick="saveCloudSyncUrl()">連結雲端</button>
@@ -513,7 +545,7 @@
   <div id="bottom-drawer" class="bottom-drawer">
     <div class="drawer-handle" onclick="closeDrawer()"></div>
     <div class="drawer-header">
-      <strong style="font-size:15px;">快捷工具與金鑰控制台</strong>
+      <strong style="font-size:15px;">快捷工具與自動化指令</strong>
       <button class="pill-btn spring-btn" onclick="closeDrawer()">關閉</button>
     </div>
 
