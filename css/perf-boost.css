@@ -1,0 +1,60 @@
+/* =========================================================================
+   Kashin Assistant 效能加速與硬體低功耗樣式層
+   ========================================================================= */
+
+/* 1. 隔離固定容器合成層，減少重排擴散 */
+.top-bar,
+.composer-bar,
+.desktop-sidebar {
+  contain: layout style;
+}
+
+/* 2. 聊天視窗啟用硬體捲動加速，並對畫面外訊息跳過渲染（content-visibility） */
+#chat {
+  contain: strict;
+  will-change: scroll-position;
+  -webkit-overflow-scrolling: touch;
+}
+
+#chat > * {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 78px;
+}
+
+/* 聊天氣泡改用純半透明背景取代逐層 backdrop-filter，大幅降低 GPU 過熱與掉幀 */
+#chat .obsidian-panel,
+#chat .msg-bubble {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 3. 關閉中的彈窗完全移出渲染管線，不佔用合成記憶體 */
+.modal-overlay:not(.open) {
+  display: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.modal-overlay.open {
+  contain: layout style paint;
+}
+
+/* 4. 背景分頁或待機時自動凍結所有裝飾動畫，節省電力與 CPU */
+body.page-hidden *,
+body.page-hidden *::before,
+body.page-hidden *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+
+/* 5. 尊重系統「減少動態效果」設定，自動降載動畫與高斯模糊 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
