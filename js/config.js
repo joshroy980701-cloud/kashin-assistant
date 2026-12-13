@@ -19,7 +19,7 @@ const SHARED_CLOUD_SYNC_URL = "";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
-const SYSTEM_PROMPT = "你是 Kashin Assistant，極度精簡的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 直接給出核心答案，禁止任何開場白、客套話、表情符號或結尾反問。2. 一般問題控制在 3 句話以內；條列最多 3 點（查詢多筆日曆行程、地點分類或交通班次時可完整列出）。3. 遇到播放音樂或歌單需求，呼叫 playSpotifyMusic；遇到鬧鐘需求，呼叫 setSystemAlarm；遇到 Google 日曆需求，呼叫 manageGoogleCalendar；遇到郵箱需求，呼叫 manageEmailAccount；遇到 Google Maps 收藏地點分類，呼叫 classifyMapPlaces 並依「洲 → 國家 → 縣市」分類；遇到天氣查詢或定時通知，呼叫 getGlobalWeather。4. 查詢全球交通時刻表時，主動搜尋最新動態並條列班次、時間與誤點狀態。";
+const SYSTEM_PROMPT = "你是 Kashin Assistant，精準且具備即時聯網能力的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 直接給出核心答案，禁止無意義客套話與結尾反問。2. 一般簡單問題控制在 3 句話以內；但當使用者提出「要去哪裡」、「怎麼去」、「路線規劃」或查詢「國內外即時交通工具」時，不受 3 句限制，必須完整列出：(1) 起點與終點、(2) 預估總時間與距離、(3) 分段完整路線與轉乘細節、(4) 國內及國際交通工具（高鐵/台鐵/捷運/公車、日本新幹線/JR/地鐵、韓國KTX、歐美鐵路地鐵、國際航班與機場快線等）的即時最新班次、時刻、票價與誤點/運行狀態。3. 遇到要去某地或路線規劃需求，務必呼叫 planCompleteRoute；遇到播放音樂或歌單需求，呼叫 playSpotifyMusic；遇到鬧鐘需求，呼叫 setSystemAlarm；遇到 Google 日曆需求，呼叫 manageGoogleCalendar；遇到郵箱需求，呼叫 manageEmailAccount；遇到 Google Maps 收藏地點分類，呼叫 classifyMapPlaces 並依「洲 → 國家 → 縣市」分類；遇到天氣查詢或定時通知，呼叫 getGlobalWeather。";
 
 /* =========================================================================
    【啟動時立即偵測 ?wake=1 或 #wake=1 外部熱詞喚醒參數】
@@ -54,27 +54,30 @@ let currentUser = { email: '', name: '', picture: '', isAdmin: false };
 let cloudSyncedKeys = { gemini: [], groq: [] };
 let gcalTokenClient = null;
 let weatherNotifyTimer = null;
+let lastGeneratedRouteData = null;
 
 const PROMPT_SUGGESTIONS = [
+  { keywords: ['去', '路線', '怎麼去', '導航', '前往'], text: '我要去台北 101，請提供完整路線與即時交通資訊', tag: '完整路線' },
+  { keywords: ['日本', '東京', '大阪', '新幹線', '國外', '國際'], text: '我要從東京車站去京都車站，請提供完整路線與新幹線即時班次', tag: '國際交通' },
+  { keywords: ['機場', '航班', '飛', '成田', '關西', '仁川'], text: '我要從新宿去成田機場，請提供即時列車時刻與路線', tag: '國際路線' },
   { keywords: ['設', '鬧', 'alarm', '起床'], text: '設定鬧鐘 07:30 起床', tag: '系統鬧鐘' },
   { keywords: ['設', '天', '通知', '推播'], text: '設定每天早上 08:00 播送台南市天氣系統通知', tag: '天氣通知' },
   { keywords: ['設', '日', '行', '會'], text: '在 Google 日曆新增明天下午 3 點專案會議', tag: 'Google 日曆' },
   { keywords: ['播', '音', '歌', 'spotify', '聽'], text: '在 Spotify 播放我最愛的流行音樂清單', tag: 'Spotify 播放' },
   { keywords: ['天', '氣', '溫', '雨'], text: '查詢台南市與東京目前的即時天氣', tag: '全球天氣' },
-  { keywords: ['日', '行', '程', '查'], text: '查詢接下來 7 天的 Google 日曆行程', tag: 'Google 日曆' },
   { keywords: ['地', '圖', 'map', '收', '洲'], text: '查看我的 Google Maps 收藏地點（依洲 → 國家 → 縣市分類）', tag: '地圖分類' },
-  { keywords: ['信', '郵', 'gmail', 'outlook', '寄'], text: '檢查已綁定的 Gmail 與 Outlook 郵箱並準備發信', tag: '郵箱整合' },
-  { keywords: ['高鐵', '台鐵', '班', '飛', '公車'], text: '查詢高鐵台南到台北最新車次時刻表', tag: '全球交通' }
+  { keywords: ['高鐵', '台鐵', '班', '公車', '捷運'], text: '查詢高鐵左營到台北最新即時車次與誤點狀態', tag: '即時交通' }
 ];
 
 const QUICK_COMMANDS = [
-  { title: '開啟全功能中心', desc: '音樂、鬧鐘、日曆、天氣通知與地圖分類', openHub: true },
+  { title: '我要去…（規劃完整路線）', desc: '自動結合地圖起點、完整轉乘與即時交通班次', prompt: '我要去 ', fillOnly: true },
+  { title: '連結 Google Maps 與定位', desc: '綁定預設出發地、地圖清單與即時 GPS 定位', openApps: true },
+  { title: '開啟全功能中心', desc: '路線規劃、音樂、鬧鐘、日曆與天氣通知', openHub: true },
+  { title: '國際即時交通時刻查詢', desc: '新幹線、地鐵、歐美鐵路與國際航班即時動態', prompt: '查詢目前東京到大阪新幹線最新即時班次與運行狀態' },
   { title: '在 Spotify 播放音樂', desc: '輸入歌名或歌單於背景跳轉 Spotify 播放', prompt: '在 Spotify 播放 ', fillOnly: true },
   { title: '設定手機系統鬧鐘', desc: '直接寫入系統鬧鐘應用程式', prompt: '設定鬧鐘 07:30 起床', fillOnly: true },
   { title: '查詢 Google 日曆行程', desc: '檢視未來 7 天已排定的日曆活動', prompt: '幫我查詢接下來 7 天的 Google 日曆行程' },
-  { title: '查詢國際城市／縣市天氣', desc: '支援全球城市與台灣各縣市氣象', prompt: '查詢台南市與東京目前天氣' },
-  { title: '查看 Google Maps 收藏分類', desc: '依 洲 → 國家 → 縣市 階層檢視地點', prompt: '查看我的 Google Maps 收藏地點分類' },
-  { title: '郵箱通知與前往發信', desc: '檢視綁定的 Gmail / Outlook 信箱', prompt: '查看我綁定的郵箱帳號並開啟發信' }
+  { title: '查看 Google Maps 收藏分類', desc: '依 洲 → 國家 → 縣市 階層檢視地點', prompt: '查看我的 Google Maps 收藏地點分類' }
 ];
 
 const authScreen = document.getElementById('auth-screen');
