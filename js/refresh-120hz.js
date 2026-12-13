@@ -4,6 +4,7 @@
    - VSync 讀寫分離排程器（保護 8.33ms 單幀渲染預算）
    - 120Hz dt 物理阻尼串流捲動（不搶奪手動上滑手勢）
    - Web Animations API (WAAPI) 合成器層級 120Hz 彈性回饋
+   - 底部工具匣開關狀態保護
    ========================================================================= */
 (function initHighRefreshEngine() {
   'use strict';
@@ -165,7 +166,6 @@
         return;
       }
 
-      // 時間差無關指數阻尼，無論 60Hz / 120Hz / 144Hz 皆保持一致絲滑手感
       const factor = 1 - Math.exp(-22 * dt);
       chatEl.scrollTop += diff * factor;
       requestAnimationFrame(animateScrollToBottom);
@@ -191,7 +191,6 @@
       characterData: true
     });
 
-    // 送出新訊息時強制解除手動鎖定並平滑捲動到底部
     const sendButton = document.getElementById('sendBtn');
     const composerInput = document.getElementById('input');
     if (sendButton) {
@@ -237,21 +236,52 @@
     document.addEventListener('pointercancel', releaseSpring, { passive: true });
   }
 
+  /* -----------------------------------------------------------------------
+     6. 底部工具匣開關狀態保護（確保「關閉」按鈕與背景遮罩在觸控裝置即時回應）
+     ----------------------------------------------------------------------- */
+  function setupDrawerStateGuard() {
+    const drawer = document.getElementById('bottom-drawer');
+    const backdrop = document.getElementById('drawer-backdrop');
+    if (!drawer) return;
+
+    const origOpenDrawer = typeof window.openDrawer === 'function' ? window.openDrawer : null;
+    const origCloseDrawer = typeof window.closeDrawer === 'function' ? window.closeDrawer : null;
+
+    window.openDrawer = function (...args) {
+      if (origOpenDrawer) origOpenDrawer.apply(this, args);
+      drawer.classList.remove('hidden');
+      drawer.classList.add('open');
+      if (backdrop) {
+        backdrop.classList.remove('hidden');
+        backdrop.classList.add('open');
+      }
+    };
+
+    window.closeDrawer = function (...args) {
+      if (origCloseDrawer) origCloseDrawer.apply(this, args);
+      drawer.classList.remove('open');
+      if (backdrop) {
+        backdrop.classList.remove('open');
+      }
+    };
+  }
+
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       setTimeout(() => measureDisplayRefreshRate(20), 120);
     }
   });
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => {
-      measureDisplayRefreshRate(24);
-      setup120HzChatScroller();
-      setupCompositorSpringFeedback();
-    });
-  } else {
+  function boot120HzModules() {
     measureDisplayRefreshRate(24);
     setup120HzChatScroller();
     setupCompositorSpringFeedback();
+    setupDrawerStateGuard();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot120HzModules);
+  } else {
+    boot120HzModules();
   }
 })();
