@@ -1,4 +1,52 @@
 /* =========================================================================
+   【記憶體快取層：攔截重複 localStorage 讀取與 JSON 解析，降低 CPU 消耗】
+   ========================================================================= */
+const __vaultMemCache = new Map();
+const _origGetAccountVault = typeof window.getAccountVault === 'function' ? window.getAccountVault : null;
+const _origSaveAccountVault = typeof window.saveAccountVault === 'function' ? window.saveAccountVault : null;
+
+if (_origGetAccountVault) {
+  window.getAccountVault = function (accountKey) {
+    if (!accountKey) return {};
+    if (__vaultMemCache.has(accountKey)) {
+      return __vaultMemCache.get(accountKey);
+    }
+    const data = _origGetAccountVault(accountKey) || {};
+    __vaultMemCache.set(accountKey, data);
+    return data;
+  };
+}
+
+if (_origSaveAccountVault) {
+  window.saveAccountVault = function (accountKey, patch) {
+    if (!accountKey) return;
+    const current = window.getAccountVault(accountKey);
+    const updated = { ...current, ...(patch || {}) };
+    __vaultMemCache.set(accountKey, updated);
+    return _origSaveAccountVault(accountKey, patch);
+  };
+}
+
+function invalidateVaultCache(accountKey) {
+  if (accountKey) __vaultMemCache.delete(accountKey);
+  else __vaultMemCache.clear();
+}
+
+// 跨分頁同步時自動使記憶體快取失效，保持資料一致
+window.addEventListener('storage', (e) => {
+  if (e.key && e.key.startsWith('kashin_')) {
+    __vaultMemCache.clear();
+  }
+});
+
+// 登出或關閉頁面時清理記憶體快取與背景排程
+window.addEventListener('beforeunload', () => {
+  if (weatherNotifyTimer) clearInterval(weatherNotifyTimer);
+  __vaultMemCache.clear();
+  APP_RUNTIME_CACHE.clear();
+});
+
+/* =========================================================================
    【其他應用程式連結（同一程式支援多組連結網址）與自動化提示詞生成】
    ========================================================================= */
 function getCustomApps(accountKey) {
@@ -6,7 +54,6 @@ function getCustomApps(accountKey) {
   const vault = getAccountVault(accountKey);
   const rawList = Array.isArray(vault.customApps) ? vault.customApps : [];
 
-  // 向下相容遷移：將舊版單一 url 結構自動轉為同一程式多連結陣列結構
   let migrated = false;
   const normalized = rawList.map(app => {
     if (Array.isArray(app.links)) return app;
@@ -43,7 +90,7 @@ function saveAutoPrompts(accountKey, list) {
 }
 
 async function generatePromptsFromContent(appName, linkLabel, url, rawContent) {
-  const cleanText = String(rawContent || '').slice(0, 4500);
+  const cleanText = String(rawContent || '').slice(0, 4200);
   const targetTitle = linkLabel ? `${appName}（${linkLabel}）` : appName;
   const promptInstruction = `你是一個自動化工作流生成器。使用者剛剛連結了應用程式「${targetTitle}」（網址：${url}），以下是自動進入該連結讀取到的頁面內容：\n\n${cleanText}\n\n請根據讀取到的實際資料內容，為使用者產生 2 個最實用的「自動化提示詞指令」（讓使用者點擊後可直接向 AI 助理下達分析、整理、追蹤或執行任務）。\n請嚴格只回傳純 JSON 陣列格式，不要任何 Markdown 標記或額外文字，格式如下：\n[{"title":"簡短指令標題(12字內)","desc":"說明這個指令會讀取哪部分資料(22字內)","prompt":"完整可直接傳送給助理的提示詞（請包含該網址 ${url} 與具體任務）"}]`;
 
@@ -142,7 +189,7 @@ async function scanSingleAppLinkAndGeneratePrompts(appGroup, linkItem, accountKe
   }
 
   renderQuickCommands();
-  refreshProfileBadges();
+  scheduleRefreshProfileBadges();
   return { generatedPrompts: taggedPrompts };
 }
 
@@ -191,7 +238,7 @@ async function addAndScanCustomApp(presetAppName = '', presetUrl = '', presetLab
     if (labelInp) labelInp.value = '';
     urlInp.value = '';
   }
-  refreshProfileBadges();
+  scheduleRefreshProfileBadges();
   showToast(`已將連結加入「${appName}」（共 ${targetGroup.links.length} 組），自動讀取中...`);
 
   const result = await scanSingleAppLinkAndGeneratePrompts(targetGroup, newLink, currentUser.email);
@@ -233,10 +280,10 @@ async function reScanCustomAppGroup(appId) {
   const apps = getCustomApps(currentUser.email);
   const group = apps.find(a => a.id === appId);
   if (!group || !group.links.length) return;
-  showToast(`正在批次讀取「${group.name}」全部 ${group.links.length} 組連結...`);
-  for (const linkItem of group.links) {
-    await scanSingleAppLinkAndGeneratePrompts(group, linkItem, currentUser.email);
-  }
+  showToast(`正在並發讀取「${group.name}」全部 ${group.links.length} 組連結...`);
+  await Promise.all(
+    group.links.map(linkItem => scanSingleAppLinkAndGeneratePrompts(group, linkItem, currentUser.email))
+  );
   showToast(`已完成「${group.name}」全部連結讀取與指令更新`);
 }
 
@@ -251,7 +298,7 @@ function removeCustomAppLink(appId, linkId) {
   const prompts = getAutoPrompts(currentUser.email).filter(p => p.linkId !== linkId);
   saveAutoPrompts(currentUser.email, prompts);
   renderQuickCommands();
-  refreshProfileBadges();
+  scheduleRefreshProfileBadges();
   showToast('已移除該組連結與對應指令');
 }
 
@@ -261,7 +308,7 @@ function removeCustomAppGroup(appId) {
   const prompts = getAutoPrompts(currentUser.email).filter(p => p.appId !== appId);
   saveAutoPrompts(currentUser.email, prompts);
   renderQuickCommands();
-  refreshProfileBadges();
+  scheduleRefreshProfileBadges();
   showToast('已移除整個應用程式群組與指令');
 }
 
@@ -269,7 +316,7 @@ function removeAutoPrompt(promptId) {
   const prompts = getAutoPrompts(currentUser.email).filter(p => p.id !== promptId);
   saveAutoPrompts(currentUser.email, prompts);
   renderQuickCommands();
-  refreshProfileBadges();
+  scheduleRefreshProfileBadges();
   showToast('已移除該自動化提示詞');
 }
 
@@ -309,7 +356,6 @@ function getProfileLinks(accountKey) {
     }
   });
 
-  // 若舊版 mapsConfig 有 profileUrl 尚未轉入 profiles.gmaps，自動合併
   const mapsCfg = vault.mapsConfig;
   if (mapsCfg && typeof mapsCfg.profileUrl === 'string' && mapsCfg.profileUrl.trim()) {
     if (!normalized.gmaps.some(item => item.url === mapsCfg.profileUrl.trim())) {
@@ -339,12 +385,10 @@ function normalizeGoogleCalendarUrl(rawInput) {
   if (!val) return '';
   if (/^webcal:\/\//i.test(val)) val = val.replace(/^webcal:\/\//i, 'https://');
 
-  // 已經是 .ics 訂閱網址（含秘密網址 private-xxx/basic.ics 或 public/basic.ics）
   if (/\.ics(\?.*)?$/i.test(val) || /calendar\.google\.com\/calendar\/ical\//i.test(val)) {
     return val;
   }
 
-  // 解析 Google Calendar 嵌入或分享網址 (?src=... 或 ?cid=...)
   if (/calendar\.google\.com/i.test(val)) {
     try {
       const u = new URL(val);
@@ -365,7 +409,6 @@ function normalizeGoogleCalendarUrl(rawInput) {
     return val;
   }
 
-  // 若直接輸入日曆 ID（例如 xxx@gmail.com 或 xxx@group.calendar.google.com）
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
     return `https://calendar.google.com/calendar/ical/${encodeURIComponent(val)}/public/basic.ics`;
   }
@@ -389,35 +432,63 @@ function normalizeProfileUrl(appId, rawInput) {
 }
 
 /* =========================================================================
-   【Google 日曆：透過多組綁定連結（.ics / 公開日曆）讀取與解析行程】
+   【Google 日曆：競速並發讀取（Promise.any + AbortController）與 TTL 快取】
    ========================================================================= */
+function raceFirstValid(promises) {
+  if (typeof Promise.any === 'function') return Promise.any(promises);
+  return new Promise((resolve, reject) => {
+    let rejectedCount = 0;
+    const total = promises.length;
+    if (!total) return reject(new Error('empty'));
+    promises.forEach(p => {
+      Promise.resolve(p).then(resolve).catch(err => {
+        rejectedCount++;
+        if (rejectedCount >= total) reject(err);
+      });
+    });
+  });
+}
+
 async function fetchIcsRawText(url) {
-  const candidates = [
+  const cacheKey = `ics:${url}`;
+  const cached = APP_RUNTIME_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const endpoints = [
     url,
     `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
     `https://corsproxy.io/?${encodeURIComponent(url)}`,
     `https://r.jina.ai/${url}`
   ];
 
-  for (const endpoint of candidates) {
+  const controllers = endpoints.map(() => new AbortController());
+  const tasks = endpoints.map(async (endpoint, idx) => {
+    const timer = setTimeout(() => controllers[idx].abort(), 6500);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 7500);
-      const res = await fetch(endpoint, { signal: controller.signal });
-      clearTimeout(timer);
-      if (!res.ok) continue;
+      const res = await fetch(endpoint, { signal: controllers[idx].signal });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const txt = await res.text();
-      if (txt && txt.includes('BEGIN:VCALENDAR')) {
-        return { ok: true, icsText: txt };
-      }
-    } catch (e) {}
+      if (!txt || !txt.includes('BEGIN:VCALENDAR')) throw new Error('Invalid ICS');
+      return txt;
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  try {
+    const validIcs = await raceFirstValid(tasks);
+    // 任一節點成功後立即中止其餘連線，節省無線電與 CPU 資源
+    controllers.forEach(c => { try { c.abort(); } catch (e) {} });
+    const result = { ok: true, icsText: validIcs };
+    APP_RUNTIME_CACHE.set(cacheKey, result, 180000);
+    return result;
+  } catch (e) {
+    return { ok: false, icsText: '' };
   }
-  return { ok: false, icsText: '' };
 }
 
 function parseIcsDateValue(rawVal) {
   const clean = String(rawVal || '').trim();
-  // 全天事件 YYYYMMDD
   const dateOnly = clean.match(/^(\d{4})(\d{2})(\d{2})$/);
   if (dateOnly) {
     const dt = new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]), 0, 0, 0);
@@ -428,7 +499,6 @@ function parseIcsDateValue(rawVal) {
     };
   }
 
-  // 時間事件 YYYYMMDDTHHMMSSZ 或 YYYYMMDDTHHMMSS
   const dtMatch = clean.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/);
   if (dtMatch) {
     const [, y, m, d, hh, mm, ss, isUtc] = dtMatch;
@@ -460,7 +530,6 @@ function unescapeIcsText(str) {
 }
 
 function parseIcsEvents(icsText, calendarLabel, daysAhead = 7) {
-  // 展開 RFC 5545 折行
   const unfolded = String(icsText || '').replace(/\r?\n[ \t]/g, '');
   const lines = unfolded.split(/\r?\n/);
 
@@ -471,7 +540,8 @@ function parseIcsEvents(icsText, calendarLabel, daysAhead = 7) {
   const events = [];
   let cur = null;
 
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     if (line === 'BEGIN:VEVENT') {
       cur = {};
       continue;
@@ -527,7 +597,6 @@ async function parseSingleGoogleCalendarLink(linkItem, daysAhead = 7) {
     return { status: 'ok', label: linkItem.label, url: linkItem.url, events };
   }
 
-  // 若非標準 .ics（例如一般網頁行程表），退回直讀網頁內容
   const webRes = await fetchDirectUrlContent(linkItem.url);
   return {
     status: 'web_fallback',
@@ -548,17 +617,21 @@ async function readBoundGoogleCalendars(accountKey, daysAhead = 7) {
     };
   }
 
+  // 所有已綁定日曆平行並發解析
+  const results = await Promise.all(
+    calLinks.map(item => parseSingleGoogleCalendarLink(item, daysAhead))
+  );
+
   let allEvents = [];
   const fallbackNotes = [];
   const linkSummaries = [];
 
-  for (const item of calLinks) {
-    const res = await parseSingleGoogleCalendarLink(item, daysAhead);
-    linkSummaries.push({ label: item.label, url: item.url, status: res.status, eventCount: res.events.length });
+  for (const res of results) {
+    linkSummaries.push({ label: res.label, url: res.url, status: res.status, eventCount: res.events.length });
     if (res.events.length) {
       allEvents = allEvents.concat(res.events);
     } else if (res.rawContent) {
-      fallbackNotes.push(`【${item.label}】\n${res.rawContent.slice(0, 2000)}`);
+      fallbackNotes.push(`【${res.label}】\n${res.rawContent.slice(0, 2000)}`);
     }
   }
 
@@ -678,7 +751,7 @@ function saveGoogleMapsConfig() {
     document.getElementById('input-gmaps-profile').value = '';
   }
 
-  refreshProfileBadges();
+  scheduleRefreshProfileBadges();
   showToast('Google Maps 設定與連結已儲存並同步');
 }
 
@@ -686,7 +759,7 @@ function disconnectGoogleMapsOrigin() {
   saveAccountVault(currentUser.email, {
     mapsConfig: { linked: false, defaultOrigin: '', gpsEnabled: false, lastCoords: null }
   });
-  refreshProfileBadges();
+  scheduleRefreshProfileBadges();
   showToast('已清除預設出發地與 GPS 設定');
 }
 
@@ -702,7 +775,7 @@ function getCurrentGpsPosition(timeoutMs = 5500) {
         });
       },
       () => resolve(null),
-      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 60000 }
+      { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 120000 }
     );
   });
 }
@@ -718,7 +791,7 @@ async function requestMapsGpsLocation() {
     gpsEnabled: true,
     lastCoords: coords
   });
-  refreshProfileBadges();
+  scheduleRefreshProfileBadges();
   showToast(`已連結即時 GPS 定位（${coords.lat}, ${coords.lng}）`);
 }
 
@@ -734,6 +807,10 @@ function buildGoogleMapsDirectionUrl(origin, destination, travelmode) {
 
 async function fetchOsrmQuickEstimate(originCoords, destText) {
   if (!originCoords || !destText) return null;
+  const cacheKey = `osrm:${originCoords.lat},${originCoords.lng}->${destText}`;
+  const cached = APP_RUNTIME_CACHE.get(cacheKey);
+  if (cached) return cached;
+
   try {
     const geoRes = await fetch(
       `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(destText)}&format=json&limit=1`,
@@ -753,11 +830,13 @@ async function fetchOsrmQuickEstimate(originCoords, destText) {
 
     const km = (route.distance / 1000).toFixed(1);
     const mins = Math.round(route.duration / 60);
-    return {
+    const result = {
       destinationResolved: target.display_name,
       drivingDistanceKm: `${km} 公里`,
       drivingDurationMin: `約 ${mins} 分鐘`
     };
+    APP_RUNTIME_CACHE.set(cacheKey, result, 600000);
+    return result;
   } catch (e) {
     return null;
   }
@@ -905,10 +984,14 @@ function runHubAlarm() {
 }
 
 /* =========================================================================
-   【國際城市與台灣縣市天氣查詢 + 指定時間系統通知】
+   【國際城市與台灣縣市天氣查詢 + 低功耗排程系統通知】
    ========================================================================= */
 async function fetchGlobalWeatherData(locationName) {
   const loc = String(locationName || '台南市').trim();
+  const cacheKey = `weather:${loc.toLowerCase()}`;
+  const cached = APP_RUNTIME_CACHE.get(cacheKey);
+  if (cached) return cached;
+
   const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(loc)}&count=1&language=zh&format=json`;
   const geoRes = await fetch(geoUrl);
   if (!geoRes.ok) throw new Error('地理編碼查詢失敗');
@@ -924,7 +1007,7 @@ async function fetchGlobalWeatherData(locationName) {
   const cur = wData.current || {};
   const daily = wData.daily || {};
 
-  return {
+  const result = {
     status: 'ok',
     location: `${place.name}${place.admin1 ? '・' + place.admin1 : ''}（${place.country || ''}）`,
     temperature: `${cur.temperature_2m}°C`,
@@ -934,6 +1017,8 @@ async function fetchGlobalWeatherData(locationName) {
     todayHighLow: `${daily.temperature_2m_min?.[0] ?? ''}°C ~ ${daily.temperature_2m_max?.[0] ?? ''}°C`,
     rainProbability: `${daily.precipitation_probability_max?.[0] ?? 0}%`
   };
+  APP_RUNTIME_CACHE.set(cacheKey, result, 300000);
+  return result;
 }
 
 function runHubWeatherQuery() {
@@ -969,12 +1054,25 @@ async function saveWeatherNotifySchedule() {
 }
 
 function startWeatherNotificationLoop() {
-  if (weatherNotifyTimer) clearInterval(weatherNotifyTimer);
+  if (weatherNotifyTimer) {
+    clearInterval(weatherNotifyTimer);
+    weatherNotifyTimer = null;
+  }
+  if (!currentUser.email) return;
+
+  // 僅在實際啟用排程時建立定時器，避免閒置 CPU 喚醒
+  const initialVault = getAccountVault(currentUser.email);
+  if (!initialVault.weatherSchedule || !initialVault.weatherSchedule.enabled) return;
+
   weatherNotifyTimer = setInterval(async () => {
     if (!currentUser.email) return;
     const vault = getAccountVault(currentUser.email);
     const sched = vault.weatherSchedule;
-    if (!sched || !sched.enabled || !sched.time) return;
+    if (!sched || !sched.enabled || !sched.time) {
+      clearInterval(weatherNotifyTimer);
+      weatherNotifyTimer = null;
+      return;
+    }
 
     const now = new Date();
     const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -992,39 +1090,41 @@ function startWeatherNotificationLoop() {
         }
       } catch (e) {}
     }
-  }, 20000);
+  }, 60000);
 }
 
 /* =========================================================================
    【Google Maps 帳戶收藏地點分類（洲 → 國家 → 縣市）】
    ========================================================================= */
+const LOCATION_CLASSIFY_RULES = [
+  { keys: ['台南', '臺南'], continent: '亞洲', country: '台灣', city: '台南市' },
+  { keys: ['台北', '臺北'], continent: '亞洲', country: '台灣', city: '台北市' },
+  { keys: ['新北'], continent: '亞洲', country: '台灣', city: '新北市' },
+  { keys: ['桃園'], continent: '亞洲', country: '台灣', city: '桃園市' },
+  { keys: ['台中', '臺中'], continent: '亞洲', country: '台灣', city: '台中市' },
+  { keys: ['高雄'], continent: '亞洲', country: '台灣', city: '高雄市' },
+  { keys: ['花蓮'], continent: '亞洲', country: '台灣', city: '花蓮縣' },
+  { keys: ['宜蘭'], continent: '亞洲', country: '台灣', city: '宜蘭縣' },
+  { keys: ['嘉義'], continent: '亞洲', country: '台灣', city: '嘉義縣市' },
+  { keys: ['屏東', '墾丁'], continent: '亞洲', country: '台灣', city: '屏東縣' },
+  { keys: ['東京', '澀谷', '新宿', '淺草'], continent: '亞洲', country: '日本', city: '東京都' },
+  { keys: ['大阪', '梅田', '難波'], continent: '亞洲', country: '日本', city: '大阪府' },
+  { keys: ['京都', '嵐山'], continent: '亞洲', country: '日本', city: '京都府' },
+  { keys: ['首爾', '弘大', '明洞'], continent: '亞洲', country: '韓國', city: '首爾特別市' },
+  { keys: ['曼谷'], continent: '亞洲', country: '泰國', city: '曼谷' },
+  { keys: ['新加坡'], continent: '亞洲', country: '新加坡', city: '新加坡' },
+  { keys: ['巴黎', '羅浮宮', '鐵塔'], continent: '歐洲', country: '法國', city: '巴黎' },
+  { keys: ['倫敦'], continent: '歐洲', country: '英國', city: '倫敦' },
+  { keys: ['羅馬', '米蘭'], continent: '歐洲', country: '義大利', city: '羅馬/米蘭' },
+  { keys: ['紐約', '曼哈頓'], continent: '美洲', country: '美國', city: '紐約市' },
+  { keys: ['洛杉磯', '舊金山'], continent: '美洲', country: '美國', city: '加州' },
+  { keys: ['雪梨', '墨爾本'], continent: '大洋洲', country: '澳洲', city: '雪梨/墨爾本' }
+];
+
 function inferLocationHierarchy(placeRaw) {
   const s = String(placeRaw || '').trim();
-  const rules = [
-    { keys: ['台南', '臺南'], continent: '亞洲', country: '台灣', city: '台南市' },
-    { keys: ['台北', '臺北'], continent: '亞洲', country: '台灣', city: '台北市' },
-    { keys: ['新北'], continent: '亞洲', country: '台灣', city: '新北市' },
-    { keys: ['桃園'], continent: '亞洲', country: '台灣', city: '桃園市' },
-    { keys: ['台中', '臺中'], continent: '亞洲', country: '台灣', city: '台中市' },
-    { keys: ['高雄'], continent: '亞洲', country: '台灣', city: '高雄市' },
-    { keys: ['花蓮'], continent: '亞洲', country: '台灣', city: '花蓮縣' },
-    { keys: ['宜蘭'], continent: '亞洲', country: '台灣', city: '宜蘭縣' },
-    { keys: ['嘉義'], continent: '亞洲', country: '台灣', city: '嘉義縣市' },
-    { keys: ['屏東', '墾丁'], continent: '亞洲', country: '台灣', city: '屏東縣' },
-    { keys: ['東京', '澀谷', '新宿', '淺草'], continent: '亞洲', country: '日本', city: '東京都' },
-    { keys: ['大阪', '梅田', '難波'], continent: '亞洲', country: '日本', city: '大阪府' },
-    { keys: ['京都', '嵐山'], continent: '亞洲', country: '日本', city: '京都府' },
-    { keys: ['首爾', '弘大', '明洞'], continent: '亞洲', country: '韓國', city: '首爾特別市' },
-    { keys: ['曼谷'], continent: '亞洲', country: '泰國', city: '曼谷' },
-    { keys: ['新加坡'], continent: '亞洲', country: '新加坡', city: '新加坡' },
-    { keys: ['巴黎', '羅浮宮', '鐵塔'], continent: '歐洲', country: '法國', city: '巴黎' },
-    { keys: ['倫敦'], continent: '歐洲', country: '英國', city: '倫敦' },
-    { keys: ['羅馬', '米蘭'], continent: '歐洲', country: '義大利', city: '羅馬/米蘭' },
-    { keys: ['紐約', '曼哈頓'], continent: '美洲', country: '美國', city: '紐約市' },
-    { keys: ['洛杉磯', '舊金山'], continent: '美洲', country: '美國', city: '加州' },
-    { keys: ['雪梨', '墨爾本'], continent: '大洋洲', country: '澳洲', city: '雪梨/墨爾本' }
-  ];
-  for (const r of rules) {
+  for (let i = 0; i < LOCATION_CLASSIFY_RULES.length; i++) {
+    const r = LOCATION_CLASSIFY_RULES[i];
     if (r.keys.some(k => s.includes(k))) {
       return { continent: r.continent, country: r.country, city: r.city, name: s };
     }
@@ -1069,19 +1169,19 @@ function renderMapTree() {
     tree[p.continent][p.country][p.city].push(p.name);
   });
 
-  let html = '';
+  const chunks = [];
   for (const [continent, countries] of Object.entries(tree)) {
-    html += `<div style="margin-bottom:6px;"><strong style="color:#f472b6;">🌍 ${escapeHtml(continent)}</strong>`;
+    chunks.push(`<div style="margin-bottom:6px;"><strong style="color:#f472b6;">🌍 ${escapeHtml(continent)}</strong>`);
     for (const [country, cities] of Object.entries(countries)) {
-      html += `<div style="padding-left:14px;"><strong style="color:#c084fc;">🏳️ ${escapeHtml(country)}</strong>`;
+      chunks.push(`<div style="padding-left:14px;"><strong style="color:#c084fc;">🏳️ ${escapeHtml(country)}</strong>`);
       for (const [city, places] of Object.entries(cities)) {
-        html += `<div style="padding-left:14px;color:#e9d5ff;">📍 ${escapeHtml(city)}：${places.map(escapeHtml).join('、')}</div>`;
+        chunks.push(`<div style="padding-left:14px;color:#e9d5ff;">📍 ${escapeHtml(city)}：${places.map(escapeHtml).join('、')}</div>`);
       }
-      html += `</div>`;
+      chunks.push(`</div>`);
     }
-    html += `</div>`;
+    chunks.push(`</div>`);
   }
-  box.innerHTML = html;
+  box.innerHTML = chunks.join('');
 }
 
 /* =========================================================================
@@ -1103,7 +1203,7 @@ function addBoundEmailAccount() {
     saveAccountVault(currentUser.email, { boundEmails: list });
   }
   document.getElementById('input-email-addr').value = '';
-  refreshProfileBadges();
+  scheduleRefreshProfileBadges();
   renderHubEmails();
   showToast('已綁定郵箱並同步至帳號');
 }
@@ -1111,7 +1211,7 @@ function addBoundEmailAccount() {
 function removeBoundEmailAccount(addr) {
   const list = getBoundEmails().filter(e => e.email !== addr);
   saveAccountVault(currentUser.email, { boundEmails: list });
-  refreshProfileBadges();
+  scheduleRefreshProfileBadges();
   renderHubEmails();
   showToast('已移除郵箱帳號');
 }
@@ -1146,8 +1246,17 @@ function renderHubEmails() {
 }
 
 /* =========================================================================
-   【連結應用程式界面渲染與多連結增刪讀取操作】
+   【連結應用程式界面渲染（requestAnimationFrame 合併更新，減少重排）】
    ========================================================================= */
+let __badgeRefreshRaf = null;
+function scheduleRefreshProfileBadges() {
+  if (__badgeRefreshRaf) return;
+  __badgeRefreshRaf = requestAnimationFrame(() => {
+    __badgeRefreshRaf = null;
+    refreshProfileBadges();
+  });
+}
+
 function openAppsModal() {
   document.getElementById('apps-modal').classList.add('open');
   refreshProfileBadges();
@@ -1174,7 +1283,9 @@ function renderMultiLinkListHtml(appId, list) {
 }
 
 function refreshProfileBadges() {
-  // 1. 其他應用程式連結（同一程式可綁定多組連結）與已生成自動化指令
+  const modal = document.getElementById('apps-modal');
+  if (modal && !modal.classList.contains('open')) return;
+
   const customApps = getCustomApps(currentUser.email);
   const totalCustomLinks = customApps.reduce((sum, g) => sum + (g.links?.length || 0), 0);
   const customBadge = document.getElementById('badge-custom-apps');
@@ -1236,7 +1347,6 @@ function refreshProfileBadges() {
 
   const profiles = getProfileLinks(currentUser.email);
 
-  // 2. Google 日曆（多連結清單）
   const gcalLinks = profiles.gcal || [];
   const gcalBadge = document.getElementById('badge-gcal');
   const gcalPreview = document.getElementById('preview-gcal');
@@ -1246,7 +1356,6 @@ function refreshProfileBadges() {
     gcalPreview.innerHTML = renderMultiLinkListHtml('gcal', gcalLinks);
   }
 
-  // 3. Google Maps（預設起點/GPS + 多組地圖連結）
   const mapsCfg = getMapsConfig(currentUser.email);
   const gmapsLinks = profiles.gmaps || [];
   const gmapsBadge = document.getElementById('badge-gmaps');
@@ -1273,7 +1382,6 @@ function refreshProfileBadges() {
     gmapsPreview.innerHTML = renderMultiLinkListHtml('gmaps', gmapsLinks);
   }
 
-  // 4. 郵箱帳號
   const emails = getBoundEmails();
   const emailBadge = document.getElementById('badge-emails');
   const emailPreview = document.getElementById('preview-emails');
@@ -1291,7 +1399,6 @@ function refreshProfileBadges() {
     `).join('');
   }
 
-  // 5. Spotify / YouTube / Instagram / Threads（皆支援多組連結）
   const multiApps = [
     { key: 'spotify', badgeId: 'badge-spotify', previewId: 'preview-spotify' },
     { key: 'youtube', badgeId: 'badge-youtube', previewId: 'preview-youtube' },
@@ -1349,7 +1456,7 @@ async function saveProfileLink(appId) {
 
   urlEl.value = '';
   if (labelEl) labelEl.value = '';
-  refreshProfileBadges();
+  scheduleRefreshProfileBadges();
   showToast(`已新增 ${labelMap[appId]} 連結（共 ${list.length} 組），自動讀取中...`);
 
   await scanSingleAppLinkAndGeneratePrompts(
@@ -1368,7 +1475,7 @@ function removeProfileLink(appId, linkId) {
   const prompts = getAutoPrompts(currentUser.email).filter(p => p.linkId !== linkId);
   saveAutoPrompts(currentUser.email, prompts);
   renderQuickCommands();
-  refreshProfileBadges();
+  scheduleRefreshProfileBadges();
   showToast('已解除該組連結');
 }
 
@@ -1414,21 +1521,24 @@ async function saveCloudSyncUrl() {
   if (!val) return showToast('請輸入 Google Apps Script 部署網址');
   localStorage.setItem('kashin_global_cloud_url', val);
   document.getElementById('input-gas-url').value = '';
-  refreshProfileBadges();
+  scheduleRefreshProfileBadges();
   await syncFullAccountNow(false);
 }
 
 /* =========================================================================
-   【直接讀取網頁連結與 AI 工具宣告】
+   【直接讀取網頁連結（並發 oEmbed + 正文擷取 + TTL 快取）】
    ========================================================================= */
 async function fetchDirectUrlContent(rawUrl) {
   const url = String(rawUrl || '').replace(/[),.;!?]+$/, '').trim();
   if (!url) return { status: 'error', message: '無效的連結' };
 
-  // 若為 Google 日曆 .ics 連結，直接解析行事曆事件
+  const cacheKey = `url:${url}`;
+  const cached = APP_RUNTIME_CACHE.get(cacheKey);
+  if (cached) return cached;
+
   if (/\.ics(\?.*)?$/i.test(url) || /calendar\.google\.com\/calendar\/ical\//i.test(url)) {
     const parsed = await parseSingleGoogleCalendarLink({ label: 'Google 日曆', url }, 14);
-    return {
+    const resObj = {
       status: 'ok',
       url,
       content: parsed.events.length
@@ -1436,56 +1546,67 @@ async function fetchDirectUrlContent(rawUrl) {
         : '（該 Google 日曆連結未來 14 天內無排定公開事件）',
       needsSearchFallback: false
     };
+    APP_RUNTIME_CACHE.set(cacheKey, resObj, 180000);
+    return resObj;
   }
 
-  let oembedInfo = '';
-  try {
-    if (/open\.spotify\.com/i.test(url)) {
-      const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`);
-      if (res.ok) {
-        const oj = await res.json();
-        oembedInfo = `Spotify 標題：${oj.title || ''}，類型：${oj.type || 'Spotify 檔案/歌單'}`;
+  const oembedPromise = (async () => {
+    try {
+      if (/open\.spotify\.com/i.test(url)) {
+        const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`);
+        if (res.ok) {
+          const oj = await res.json();
+          return `Spotify 標題：${oj.title || ''}，類型：${oj.type || 'Spotify 檔案/歌單'}`;
+        }
+      } else if (/(youtube\.com|youtu\.be)/i.test(url)) {
+        const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`);
+        if (res.ok) {
+          const oj = await res.json();
+          return `YouTube 標題：${oj.title || ''}，頻道作者：${oj.author_name || ''}`;
+        }
       }
-    } else if (/(youtube\.com|youtu\.be)/i.test(url)) {
-      const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`);
-      if (res.ok) {
-        const oj = await res.json();
-        oembedInfo = `YouTube 標題：${oj.title || ''}，頻道作者：${oj.author_name || ''}`;
-      }
-    }
-  } catch (e) {}
+    } catch (e) {}
+    return '';
+  })();
 
-  let pageText = '';
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8500);
-    const readerRes = await fetch('https://r.jina.ai/' + url, { signal: controller.signal });
-    clearTimeout(timer);
-    if (readerRes.ok) pageText = await readerRes.text();
-  } catch (e) {}
+  const readerPromise = (async () => {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7500);
+      const readerRes = await fetch('https://r.jina.ai/' + url, { signal: controller.signal });
+      clearTimeout(timer);
+      if (readerRes.ok) return await readerRes.text();
+    } catch (e) {}
+    return '';
+  })();
 
-  const cleanPage = pageText.slice(0, 5500);
+  const [oembedInfo, pageText] = await Promise.all([oembedPromise, readerPromise]);
+  const cleanPage = pageText.slice(0, 5200);
   const isLoginWall = /(instagram\.com|threads\.net)/i.test(url) &&
     (!cleanPage || cleanPage.length < 350 || /Log in|登入|Sign up/i.test(cleanPage.slice(0, 300)));
 
-  return {
+  const finalRes = {
     status: 'ok',
     url,
     oembed: oembedInfo || undefined,
     content: cleanPage || '（該網頁未回傳純文字內容，請搭配聯網檢索該連結網址）',
     needsSearchFallback: isLoginWall || !cleanPage
   };
+  APP_RUNTIME_CACHE.set(cacheKey, finalRes, 180000);
+  return finalRes;
 }
 
 async function inspectAppUrlsInText(text) {
   const urls = text.match(/https?:\/\/[^\s]+/gi) || [];
   if (!urls.length) return { context: '', needsSearch: false };
 
+  const uniqueUrls = Array.from(new Set(urls)).slice(0, 4);
+  const fetchedList = await Promise.all(uniqueUrls.map(u => fetchDirectUrlContent(u)));
+
   const summaries = [];
   let needsSearch = false;
 
-  for (const rawUrl of urls.slice(0, 4)) {
-    const result = await fetchDirectUrlContent(rawUrl);
+  for (const result of fetchedList) {
     if (result.needsSearchFallback) needsSearch = true;
     const parts = [`【直讀連結：${result.url}】`];
     if (result.oembed) parts.push(result.oembed);
@@ -1696,11 +1817,13 @@ async function executeLocalTool(name, args, accountKey) {
         return { status: "not_bound", message: "尚未綁定該應用程式連結，請於「連結應用程式」新增網址。" };
       }
 
-      const results = [];
-      for (const item of targetList.slice(0, 5)) {
-        const fetched = await fetchDirectUrlContent(item.url);
-        results.push({ label: item.label, ...fetched });
-      }
+      // 並發讀取多筆已綁定連結
+      const results = await Promise.all(
+        targetList.slice(0, 6).map(async (item) => {
+          const fetched = await fetchDirectUrlContent(item.url);
+          return { label: item.label, ...fetched };
+        })
+      );
       return { status: 'ok', count: results.length, items: results };
     }
     if (name === "planCompleteRoute") {
