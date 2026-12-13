@@ -73,7 +73,7 @@ html, body {
 }
 
 .spring-card {
-  transition: transform 0.26s var(--spring-ease), border-color 0.18s ease;
+  transition: transform 0.26s var(--spring-ease), border-color 0.18s ease, box-shadow 0.22s ease;
   transform: translate3d(0, 0, 0);
 }
 .spring-card:active { transform: translate3d(0, 0, 0) scale(0.988); }
@@ -392,6 +392,11 @@ html, body {
   color: var(--text-primary);
 }
 
+.quick-item.auto-generated-item {
+  border-color: rgba(192, 132, 252, 0.42);
+  background: linear-gradient(135deg, rgba(147, 51, 234, 0.14), rgba(219, 39, 119, 0.1));
+}
+
 .quick-item:hover {
   background: rgba(255, 255, 255, 0.075);
   border-color: rgba(219, 39, 119, 0.42);
@@ -585,44 +590,11 @@ html, body {
 #chat::-webkit-scrollbar { width: 4px; }
 #chat::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 9999px; }
 
-.swipe-wrapper {
+.msg-wrapper {
   position: relative;
   width: 100%;
   display: flex;
   flex-direction: column;
-}
-
-.swipe-actions-bg {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translate3d(0, -50%, 0);
-  display: flex;
-  gap: 6px;
-  z-index: 1;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.18s ease;
-}
-
-.swipe-wrapper.swiped .swipe-actions-bg {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.swipe-action-pill {
-  padding: 6px 11px;
-  border-radius: 9999px;
-  font-size: 11px;
-  font-weight: 600;
-  border: 1px solid var(--border-hairline);
-  background: rgba(24, 18, 36, 0.96);
-  color: #ffffff;
-  white-space: nowrap;
-}
-
-.swipe-action-pill.fav {
-  background: linear-gradient(135deg, var(--rose-glow), var(--violet-glow));
 }
 
 .msg-row {
@@ -630,8 +602,6 @@ html, body {
   z-index: 2;
   display: flex;
   width: 100%;
-  transition: transform 0.28s var(--spring-ease);
-  transform: translate3d(0, 0, 0);
 }
 
 .msg-row.user-row { justify-content: flex-end; }
@@ -647,7 +617,8 @@ html, body {
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
-  user-select: text;
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 
 @media (min-width: 768px) {
@@ -673,6 +644,132 @@ html, body {
 .msg-card.bookmarked {
   border-color: rgba(244, 114, 182, 0.72);
   box-shadow: 0 0 16px rgba(219, 39, 119, 0.25);
+}
+
+.msg-card.long-pressing {
+  transform: scale(0.97) !important;
+  box-shadow: 0 0 22px rgba(244, 114, 182, 0.55) !important;
+  border-color: rgba(255, 255, 255, 0.6) !important;
+}
+
+.msg-card.editing-mode {
+  width: 100%;
+  max-width: 94%;
+  user-select: text;
+}
+
+/* 行內編輯訊息區塊 */
+.msg-inline-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.msg-edit-textarea {
+  width: 100%;
+  min-height: 76px;
+  max-height: 220px;
+  resize: vertical;
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: rgba(10, 8, 16, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  color: #ffffff;
+  font-size: 13.5px;
+  line-height: 1.5;
+  outline: none;
+  user-select: text;
+}
+
+.msg-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* 新話題分隔標籤 */
+.topic-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 4px 0;
+  font-size: 11px;
+  color: #e9d5ff;
+}
+
+.topic-divider::before,
+.topic-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(244, 114, 182, 0.4), transparent);
+}
+
+/* 長按功能選單彈窗 */
+.context-menu-sheet {
+  width: 100%;
+  max-width: 360px;
+  border-radius: 26px;
+  background: rgba(20, 16, 32, 0.98);
+  border: 1px solid var(--border-highlight);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 20px 50px rgba(0, 0, 0, 0.75);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transform: translate3d(0, 12px, 0) scale(0.96);
+  transition: transform 0.24s var(--spring-ease);
+}
+
+.modal-overlay.open .context-menu-sheet {
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.ctx-preview-text {
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+  padding: 8px 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ctx-action-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ctx-action-btn {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 15px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+}
+
+.ctx-action-btn:hover, .ctx-action-btn:active {
+  background: linear-gradient(135deg, rgba(219, 39, 119, 0.24), rgba(147, 51, 234, 0.24));
+  border-color: rgba(244, 114, 182, 0.45);
+}
+
+.ctx-action-btn.danger {
+  color: #fda4af;
+  border-color: rgba(244, 63, 94, 0.3);
+  background: rgba(244, 63, 94, 0.1);
 }
 
 /* 對話氣泡內的 Google Maps 互動導航按鈕列 */
