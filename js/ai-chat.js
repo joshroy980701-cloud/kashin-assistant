@@ -19,6 +19,10 @@ function renderQuickCommands() {
           openAllFeaturesModal();
           return;
         }
+        if (cmd.openApps) {
+          openAppsModal();
+          return;
+        }
         input.value = cmd.prompt;
         if (cmd.fillOnly) {
           input.focus();
@@ -272,6 +276,7 @@ async function processMessageLocal(userText, attachments) {
   const accountKey = currentUser.email;
   const rawText = String(userText || "").trim();
   const files = Array.isArray(attachments) ? attachments : [];
+  lastGeneratedRouteData = null;
 
   if (rawText.startsWith("/addkey ") || /^(AIzaSy|gsk_)[A-Za-z0-9_-]{16,}$/.test(rawText)) {
     const newKey = rawText.replace("/addkey ", "").trim();
@@ -305,8 +310,12 @@ async function processMessageLocal(userText, attachments) {
   const parsedAppContext = urlInspection.context;
 
   const hasAudioOnly = files.length > 0 && files.every(f => f.isAudio);
-  const isTransitTask = isTransitCmd || /(公車|客運|巴士|火車|台鐵|高鐵|捷運|地鐵|輕軌|新幹線|列車|飛機|航班|班機|機票|時刻表|誤點|起飛|降落|轉乘|車站|機場|航廈|登機門|渡輪|flight|train|bus|metro|subway|transit|shinkansen)/i.test(text);
-  const isActionTask = (!files.length || hasAudioOnly) && !isTransitCmd && !parsedAppContext && /(播放|音樂|歌單|spotify|鬧鐘|alarm|日曆|行事曆|行程|會議|天氣|氣溫|降雨|郵箱|信箱|gmail|outlook|發信|地圖|map|收藏|洲|國家|縣市|youtube|ig|threads|待辦|任務)/i.test(text);
+  const isRouteTask = /(要去|怎麼去|如何前往|規劃路線|路線|導航|帶我去|前往|從.+到.+|directions|navigate|route to)/i.test(text);
+  const isTransitTask = isTransitCmd || /(公車|客運|巴士|火車|台鐵|高鐵|捷運|地鐵|地鉄|輕軌|新幹線|山手線|JR|KTX|TGV|Eurostar|ICE|Amtrak|MRT|LRT|列車|飛機|航班|班機|機票|時刻表|首班車|末班車|誤點|停駛|起飛|降落|轉乘|車站|機場|航廈|登機門|渡輪|船班|flight|train|bus|metro|subway|transit|shinkansen)/i.test(text);
+  const isActionTask = (!files.length || hasAudioOnly) && !parsedAppContext && (
+    isRouteTask ||
+    /(播放|音樂|歌單|spotify|鬧鐘|alarm|日曆|行事曆|行程|會議|天氣|氣溫|降雨|郵箱|信箱|gmail|outlook|發信|地圖|map|收藏|洲|國家|縣市|youtube|ig|threads|待辦|任務)/i.test(text)
+  );
   const isSearchTask = !files.length && !isActionTask && (urlInspection.needsSearch || isTransitTask || /(查|搜尋|新聞|最新|今天|明天|匯率|股價|比賽|比分)/i.test(text));
 
   const currentParts = [];
@@ -320,11 +329,16 @@ async function processMessageLocal(userText, attachments) {
 
   const nowTaipei = new Date().toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
   const isoTaipei = new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('Z', '+08:00');
-  let promptText = isTransitTask
-    ? `${text}\n（目前台灣時間 ${nowTaipei}，請透過 Google 搜尋查詢全球最新交通時刻表、即時航班／車次狀態、誤點與月台或航廈資訊）`
-    : isActionTask
-      ? `${text}\n（目前台灣時間 ${nowTaipei}，ISO 參考時間 ${isoTaipei}）`
-      : (text || "請直接說明這些圖片、語音或檔案的核心重點。");
+  const mapsCfg = getMapsConfig(accountKey);
+  const originHint = mapsCfg.defaultOrigin ? `；使用者已綁定預設出發地為「${mapsCfg.defaultOrigin}」` : "";
+
+  let promptText = isRouteTask
+    ? `${text}\n（目前台灣時間 ${nowTaipei}${originHint}。請務必呼叫 planCompleteRoute 產生導航連結，並提供完整的起終點路線、轉乘步驟與國內／國際即時交通工具班次與誤點動態）`
+    : isTransitTask
+      ? `${text}\n（目前台灣時間 ${nowTaipei}，請透過 Google 搜尋查詢國內及國際最新交通時刻表、即時航班／高鐵／新幹線／地鐵／公車班次、誤點與月台或航廈資訊）`
+      : isActionTask
+        ? `${text}\n（目前台灣時間 ${nowTaipei}，ISO 參考時間 ${isoTaipei}）`
+        : (text || "請直接說明這些圖片、語音或檔案的核心重點。");
   if (parsedAppContext) promptText += parsedAppContext;
   currentParts.push({ text: promptText });
 
@@ -507,7 +521,22 @@ function buildMessageNode(msg, staggerIdx) {
     attachmentsHtml = `<div class="msg-thumbs">${itemsHtml}</div>`;
   }
 
-  card.innerHTML = `${attachmentsHtml}<div>${escapeHtml(msg.text)}</div><div class="msg-meta"><span>${msg.time}</span>${msg.fav ? '<span class="fav-tag">★ 已收藏</span>' : ''}</div>`;
+  let routeHtml = '';
+  if (msg.routeData && msg.routeData.destination) {
+    const rd = msg.routeData;
+    routeHtml = `
+      <div class="route-action-strip">
+        <div class="route-action-header">🗺️ Google Maps 一鍵導航（${escapeHtml(rd.originDisplay)} → ${escapeHtml(rd.destination)}）</div>
+        <div class="route-btn-group">
+          <a class="route-nav-btn spring-btn" href="${escapeHtml(rd.transitUrl)}" target="_blank" rel="noopener">🚆 大眾運輸導航</a>
+          <a class="route-nav-btn spring-btn" href="${escapeHtml(rd.drivingUrl)}" target="_blank" rel="noopener">🚗 開車導航</a>
+          <a class="route-nav-btn spring-btn" href="${escapeHtml(rd.walkingUrl)}" target="_blank" rel="noopener">🚶 步行導航</a>
+        </div>
+      </div>
+    `;
+  }
+
+  card.innerHTML = `${attachmentsHtml}<div>${escapeHtml(msg.text)}</div>${routeHtml}<div class="msg-meta"><span>${msg.time}</span>${msg.fav ? '<span class="fav-tag">★ 已收藏</span>' : ''}</div>`;
 
   let lastTapTime = 0;
   const triggerRippleAndFav = (clientX, clientY) => {
@@ -691,6 +720,7 @@ async function send() {
       id: 'b-' + Date.now(),
       role: 'bot',
       text: replyText,
+      routeData: lastGeneratedRouteData || null,
       time: formatTime(),
       fav: false
     };
@@ -717,7 +747,7 @@ function resetMemory() {
   const sysMsg = {
     id: 'sys-' + Date.now(),
     role: 'bot',
-    text: '已清除你的對話記憶（帳號金鑰、綁定連結、地圖分類與行程設定仍完整保留）。',
+    text: '已清除你的對話記憶（帳號金鑰、地圖設定、綁定連結與行程設定仍完整保留）。',
     time: formatTime(),
     fav: false
   };
