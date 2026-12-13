@@ -24,6 +24,55 @@ const MAX_HISTORY_TURNS = 16;
 const SYSTEM_PROMPT = "你是 Kashin Assistant，精準且具備即時聯網能力的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 【對話延續原則】除非使用者明確開啟新話題（例如說「開啟新話題」、「換個話題」、「重新開始」），否則你必須緊密延續前一段對話的脈絡、地點、對象與任務條件來回答追問（如「那附近有什麼好吃的？」、「改搭計程車呢？」、「再詳細一點」），絕不當作無關的全新問題。2. 直接給出核心答案，禁止無意義客套話與結尾反問。3. 一般簡單問題控制在 3 句話以內；但當使用者提出「要去哪裡」、「怎麼去」、「路線規劃」或查詢「國內外即時交通工具」時，不受 3 句限制，必須完整列出：(1) 起點與終點、(2) 預估總時間與距離、(3) 分段完整路線與轉乘細節、(4) 國內及國際交通工具（高鐵/台鐵/捷運/公車、日本新幹線/JR/地鐵、韓國KTX、歐美鐵路地鐵、國際航班與機場快線等）的即時最新班次、時刻、票價與誤點/運行狀態。4. 遇到連結應用程式網址並產生指令需求，呼叫 linkAndScanApp；遇到要去某地或路線規劃需求，呼叫 planCompleteRoute；遇到播放音樂或歌單需求，呼叫 playSpotifyMusic；遇到鬧鐘需求，呼叫 setSystemAlarm；遇到 Google 日曆查詢或新增行程需求，呼叫 manageGoogleCalendar（透過已綁定的日曆連結讀取資料）；遇到郵箱需求，呼叫 manageEmailAccount；遇到 Google Maps 收藏地點分類，呼叫 classifyMapPlaces；遇到天氣查詢或定時通知，呼叫 getGlobalWeather；遇到讀取已綁定平台資料，呼叫 readConnectedProfile。";
 
 /* =========================================================================
+   【效能工具組：防抖排程、TTL 快取與背景休眠節能】
+   ========================================================================= */
+function debounce(fn, waitMs = 150) {
+  let timer = null;
+  return function (...args) {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      fn.apply(this, args);
+    }, waitMs);
+  };
+}
+
+class TtlCache {
+  constructor(maxSize = 64) {
+    this.maxSize = maxSize;
+    this.store = new Map();
+  }
+  get(key) {
+    const entry = this.store.get(key);
+    if (!entry) return undefined;
+    if (Date.now() > entry.expiresAt) {
+      this.store.delete(key);
+      return undefined;
+    }
+    return entry.value;
+  }
+  set(key, value, ttlMs = 180000) {
+    if (this.store.size >= this.maxSize) {
+      const oldestKey = this.store.keys().next().value;
+      if (oldestKey !== undefined) this.store.delete(oldestKey);
+    }
+    this.store.set(key, { value, expiresAt: Date.now() + ttlMs });
+  }
+  clear() {
+    this.store.clear();
+  }
+}
+
+const APP_RUNTIME_CACHE = new TtlCache(80);
+
+// 背景分頁或視窗最小化時凍結 CSS 動畫，減少 GPU 與電力消耗
+document.addEventListener('visibilitychange', () => {
+  if (document.body) {
+    document.body.classList.toggle('page-hidden', document.hidden);
+  }
+});
+
+/* =========================================================================
    【啟動時立即偵測 ?wake=1 或 #wake=1 外部熱詞喚醒參數】
    ========================================================================= */
 let pendingWakeOnEnter = false;
@@ -97,8 +146,23 @@ const voiceLiveText = document.getElementById('voice-live-text');
 const promptSuggestBox = document.getElementById('prompt-suggest-box');
 const wakeTapOverlay = document.getElementById('wake-tap-overlay');
 
+const debouncedRenderMessages = debounce(() => {
+  if (typeof renderMessages === 'function') renderMessages();
+}, 160);
+
+const debouncedComposerInput = debounce(() => {
+  if (typeof handleComposerInput === 'function') handleComposerInput();
+}, 90);
+
 function showToast(message) {
   const container = document.getElementById('toast-container');
+  if (!container) return;
+
+  // 限制同時最多顯示 3 則氣泡通知，防止快速操作時 DOM 節點堆積
+  while (container.children.length >= 3) {
+    container.firstElementChild.remove();
+  }
+
   const toast = document.createElement('div');
   toast.className = 'capsule-toast';
   toast.innerHTML = `<span class="toast-dot"></span><span>${escapeHtml(message)}</span>`;
@@ -107,8 +171,8 @@ function showToast(message) {
   requestAnimationFrame(() => toast.classList.add('show'));
   setTimeout(() => {
     toast.classList.remove('show');
-    setTimeout(() => toast.remove(), 260);
-  }, 2400);
+    setTimeout(() => toast.remove(), 240);
+  }, 2300);
 }
 
 function escapeHtml(str) {
