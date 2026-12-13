@@ -675,6 +675,46 @@ html, body {
   box-shadow: 0 0 16px rgba(219, 39, 119, 0.25);
 }
 
+/* 對話氣泡內的 Google Maps 互動導航按鈕列 */
+.route-action-strip {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.route-action-header {
+  font-size: 11px;
+  font-weight: 600;
+  color: #f9a8d4;
+}
+
+.route-btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.route-nav-btn {
+  padding: 5px 11px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(219, 39, 119, 0.35), rgba(147, 51, 234, 0.35));
+  border: 1px solid rgba(244, 114, 182, 0.5);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.route-nav-btn:hover {
+  background: linear-gradient(135deg, #e11d74, #9333ea);
+}
+
 .msg-thumbs {
   display: flex;
   flex-wrap: wrap;
