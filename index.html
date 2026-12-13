@@ -115,7 +115,7 @@
           <span id="desktop-shared-keys-status" style="font-size:10px;color:#f9a8d4;font-weight:600;">載入中...</span>
         </div>
         <div style="font-size:11px;color:var(--text-secondary);line-height:1.4;">
-          首次輸入的金鑰、連結網址與對話記錄已自動存入帳戶並同步。
+          首次輸入的金鑰、連結地圖／網址與對話記錄已自動存入帳戶並同步。
         </div>
       </div>
 
@@ -229,7 +229,7 @@
           </svg>
         </button>
 
-        <input id="input" class="composer-input" type="text" placeholder="輸入關鍵字（如「設」）選擇提示詞，或直接下達指令..." oninput="handleComposerInput()" onkeydown="if(event.key==='Enter') send()">
+        <input id="input" class="composer-input" type="text" placeholder="輸入想去的目的地、關鍵字或下達指令..." oninput="handleComposerInput()" onkeydown="if(event.key==='Enter') send()">
 
         <button id="sendBtn" class="send-icon-btn gradient-accent spring-btn" onclick="send()" title="送出訊息" aria-label="送出訊息">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
@@ -248,7 +248,7 @@
       <div class="drawer-header">
         <div>
           <strong style="font-size:16px;">全功能中心</strong>
-          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">可直接點擊功能卡片操作，或在下方輸入框輸入關鍵字快選</div>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">可直接點擊功能卡片操作，或在下方輸入框輸入目的地規劃完整路線</div>
         </div>
         <button class="pill-btn spring-btn" onclick="closeAllFeaturesModal()">關閉</button>
       </div>
@@ -311,16 +311,22 @@
           <div id="hub-email-list" class="app-input-row"></div>
         </div>
 
-        <!-- 6. Google Maps 帳戶收藏地點分類 -->
-        <div class="app-connect-card">
+        <!-- 6. 完整路線規劃與 Google Maps 收藏地點分類 -->
+        <div class="app-connect-card" style="border-color:rgba(244,114,182,0.34);">
           <div class="app-card-top">
-            <strong style="font-size:13.5px;">6. Google Maps 收藏地點分類（洲 → 國家 → 縣市）</strong>
-            <span class="app-badge connected">三層自動歸類</span>
+            <strong style="font-size:13.5px;">6. 國際／國內完整路線導航與地圖收藏分類</strong>
+            <span class="app-badge connected">即時交通 + 三層歸類</span>
           </div>
-          <div class="app-desc">貼上 Google Maps 收藏地點名稱、網址或清單文字，自動依「洲 → 國家 → 縣市」分類並存入帳號同步。</div>
+          <div class="app-desc">輸入出發地（留空自動使用目前定位或預設地址）與目的地，立即規劃完整路線並查詢國際即時交通動態。</div>
           <div class="app-input-row">
-            <input id="hub-map-input" class="capsule-input" style="flex:1;min-width:150px;padding:6px 11px;font-size:12px;" placeholder="輸入地點（如：台南奇美博物館、東京晴空塔、巴黎羅浮宮）...">
-            <button class="pill-btn active spring-btn" onclick="addAndClassifyMapPlace()">分類加入</button>
+            <input id="hub-route-origin" class="capsule-input" style="flex:1;min-width:120px;padding:6px 11px;font-size:12px;" placeholder="出發地（留空＝目前定位/預設）">
+            <input id="hub-route-dest" class="capsule-input" style="flex:1;min-width:140px;padding:6px 11px;font-size:12px;" placeholder="目的地（如：東京晴空塔、台北101）">
+            <button class="pill-btn active spring-btn" onclick="runHubRoutePlan()">規劃路線</button>
+          </div>
+          <div class="app-desc" style="margin-top:4px;">收藏地點分類（依「洲 → 國家 → 縣市」自動分類並存入帳號）：</div>
+          <div class="app-input-row">
+            <input id="hub-map-input" class="capsule-input" style="flex:1;min-width:150px;padding:6px 11px;font-size:12px;" placeholder="輸入收藏地點（如：台南奇美博物館、巴黎羅浮宮）...">
+            <button class="pill-btn spring-btn" onclick="addAndClassifyMapPlace()">分類加入</button>
           </div>
           <div id="hub-map-tree" class="map-tree-box"></div>
         </div>
@@ -334,12 +340,31 @@
       <div class="drawer-header">
         <div>
           <strong style="font-size:16px;">連結應用程式與帳號資料同步</strong>
-          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">所有綁定網址、郵箱與金鑰皆自動存入帳號並跨裝置同步</div>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">所有綁定地圖、網址、郵箱與金鑰皆自動存入帳號並跨裝置同步</div>
         </div>
         <button class="pill-btn spring-btn" onclick="closeAppsModal()">關閉</button>
       </div>
 
       <div class="apps-scroll">
+        <!-- Google Maps 地圖連結與路線導航 -->
+        <div class="app-connect-card" style="border-color:rgba(244,114,182,0.42);background:linear-gradient(135deg,rgba(219,39,119,0.1),rgba(147,51,234,0.1));">
+          <div class="app-card-top">
+            <strong style="font-size:14px;">Google Maps（地圖連結與即時路線導航）</strong>
+            <span id="badge-gmaps" class="app-badge">未連結</span>
+          </div>
+          <div class="app-desc">連結地圖與預設出發地（或開啟即時 GPS 定位），在對話說出「我要去…」時自動規劃完整路線並查詢國際即時交通班次。</div>
+          <div id="preview-gmaps" class="bound-link-preview hidden"></div>
+          <div class="app-input-row">
+            <input id="input-gmaps-home" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="預設出發地（如：高雄車站、台南市東區）...">
+            <button class="pill-btn active spring-btn" onclick="saveGoogleMapsConfig()">儲存並連結地圖</button>
+          </div>
+          <div class="app-input-row">
+            <input id="input-gmaps-profile" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="選填：貼上 Google Maps 個人清單或地圖網址...">
+            <button class="pill-btn spring-btn" onclick="requestMapsGpsLocation()">啟用即時 GPS 定位</button>
+            <button class="pill-btn spring-btn" onclick="window.open('https://www.google.com/maps','_blank','noopener')">開啟地圖</button>
+          </div>
+        </div>
+
         <!-- Google 日曆 -->
         <div class="app-connect-card" style="border-color:rgba(244,114,182,0.34);background:linear-gradient(135deg,rgba(219,39,119,0.08),rgba(147,51,234,0.08));">
           <div class="app-card-top">
@@ -436,7 +461,7 @@
             <strong style="font-size:14px;">帳號雲端同步與備份</strong>
             <span id="badge-cloud" class="app-badge">本機已同步</span>
           </div>
-          <div class="app-desc">金鑰、連結網址、日曆設定、地圖分類與聊天記錄皆已綁定帳號自動儲存；填入 GAS 雲端網址可即時跨裝置同步。</div>
+          <div class="app-desc">金鑰、地圖設定、連結網址、日曆設定與聊天記錄皆已綁定帳號自動儲存；填入 GAS 雲端網址可即時跨裝置同步。</div>
           <div id="cloud-url-row" class="app-input-row">
             <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Google Apps Script 同步網址...">
             <button class="pill-btn active spring-btn" onclick="saveCloudSyncUrl()">連結雲端</button>
