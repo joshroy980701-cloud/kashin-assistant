@@ -1,19 +1,43 @@
 /* =========================================================================
-   Kashin Assistant 效能加速與硬體低功耗樣式層
+   Kashin Assistant 120Hz 高更新率與硬體低功耗樣式層（8.33ms 幀預算優化）
    ========================================================================= */
 
-/* 1. 隔離固定容器合成層，減少重排擴散 */
+/* 1. 消除觸控延遲並啟用合成器原生捲動 */
+html,
+body {
+  touch-action: manipulation;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeSpeed;
+}
+
+button,
+a,
+input,
+select,
+.pill-btn,
+.circle-icon-btn,
+.send-icon-btn,
+.spring-btn {
+  touch-action: manipulation;
+}
+
+/* 2. 隔離固定容器合成層，減少重排擴散 */
 .top-bar,
 .composer-bar,
 .desktop-sidebar {
   contain: layout style;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
 }
 
-/* 2. 聊天視窗啟用硬體捲動加速，並對畫面外訊息跳過渲染（content-visibility） */
+/* 3. 聊天視窗啟用 120Hz 硬體捲動加速，畫面外訊息跳過排版與繪製 */
 #chat {
   contain: strict;
   will-change: scroll-position;
+  overflow-anchor: none;
+  overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
+  transform: translate3d(0, 0, 0);
 }
 
 #chat > * {
@@ -21,14 +45,14 @@
   contain-intrinsic-size: 0 78px;
 }
 
-/* 聊天氣泡改用純半透明背景取代逐層 backdrop-filter，大幅降低 GPU 過熱與掉幀 */
+/* 聊天氣泡改用純半透明背景取代逐層 backdrop-filter，確保 8.33ms 內完成繪製 */
 #chat .obsidian-panel,
 #chat .msg-bubble {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
-/* 3. 關閉中的彈窗完全移出渲染管線，不佔用合成記憶體 */
+/* 4. 彈窗與抽屜僅在開啟時佔用 GPU 合成層，動畫限定 transform / opacity */
 .modal-overlay:not(.open) {
   display: none !important;
   backdrop-filter: none !important;
@@ -39,7 +63,42 @@
   contain: layout style paint;
 }
 
-/* 4. 背景分頁或待機時自動凍結所有裝飾動畫，節省電力與 CPU */
+.apps-modal-card,
+.bottom-drawer,
+.context-menu-sheet {
+  will-change: transform, opacity;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+}
+
+.spring-btn {
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+}
+
+/* 5. 頂部即時更新率徽章 */
+.hz-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #f9a8d4;
+  background: rgba(219, 39, 119, 0.16);
+  border: 1px solid rgba(244, 114, 182, 0.35);
+  user-select: none;
+}
+
+.hz-pill.high-hz {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+/* 6. 背景分頁或待機時自動凍結所有裝飾動畫，節省電力與 CPU */
 body.page-hidden *,
 body.page-hidden *::before,
 body.page-hidden *::after {
@@ -47,7 +106,7 @@ body.page-hidden *::after {
   transition: none !important;
 }
 
-/* 5. 尊重系統「減少動態效果」設定，自動降載動畫與高斯模糊 */
+/* 7. 尊重系統「減少動態效果」設定 */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
