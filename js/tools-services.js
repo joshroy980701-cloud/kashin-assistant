@@ -1,10 +1,31 @@
 /* =========================================================================
-   【其他應用程式連結、自動進入讀取資料並產生自動化提示詞指令】
+   【其他應用程式連結（同一程式支援多組連結網址）與自動化提示詞生成】
    ========================================================================= */
 function getCustomApps(accountKey) {
   if (!accountKey) return [];
   const vault = getAccountVault(accountKey);
-  return Array.isArray(vault.customApps) ? vault.customApps : [];
+  const rawList = Array.isArray(vault.customApps) ? vault.customApps : [];
+
+  // 向下相容遷移：將舊版單一 url 結構自動轉為同一程式多連結陣列結構
+  let migrated = false;
+  const normalized = rawList.map(app => {
+    if (Array.isArray(app.links)) return app;
+    migrated = true;
+    return {
+      id: app.id || ('app-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5)),
+      name: app.name || '自訂應用程式',
+      links: app.url ? [{
+        id: 'lnk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+        label: '主連結',
+        url: app.url,
+        lastScannedAt: app.lastScannedAt || '',
+        summarySnippet: app.summarySnippet || ''
+      }] : []
+    };
+  });
+
+  if (migrated) saveAccountVault(accountKey, { customApps: normalized });
+  return normalized;
 }
 
 function saveCustomApps(accountKey, list) {
@@ -21,9 +42,10 @@ function saveAutoPrompts(accountKey, list) {
   saveAccountVault(accountKey, { autoPrompts: list });
 }
 
-async function generatePromptsFromContent(appName, url, rawContent) {
+async function generatePromptsFromContent(appName, linkLabel, url, rawContent) {
   const cleanText = String(rawContent || '').slice(0, 4500);
-  const promptInstruction = `你是一個自動化工作流生成器。使用者剛剛連結了應用程式「${appName}」（網址：${url}），以下是自動進入該連結讀取到的頁面內容：\n\n${cleanText}\n\n請根據讀取到的實際資料內容，為使用者產生 2 到 3 個最實用的「自動化提示詞指令」（讓使用者點擊後可直接向 AI 助理下達分析、整理、追蹤或執行任務）。\n請嚴格只回傳純 JSON 陣列格式，不要任何 Markdown 標記或額外文字，格式如下：\n[{"title":"簡短指令標題(12字內)","desc":"說明這個指令會讀取哪部分資料(22字內)","prompt":"完整可直接傳送給助理的提示詞（請包含該網址 ${url} 與具體任務）"}]`;
+  const targetTitle = linkLabel ? `${appName}（${linkLabel}）` : appName;
+  const promptInstruction = `你是一個自動化工作流生成器。使用者剛剛連結了應用程式「${targetTitle}」（網址：${url}），以下是自動進入該連結讀取到的頁面內容：\n\n${cleanText}\n\n請根據讀取到的實際資料內容，為使用者產生 2 個最實用的「自動化提示詞指令」（讓使用者點擊後可直接向 AI 助理下達分析、整理、追蹤或執行任務）。\n請嚴格只回傳純 JSON 陣列格式，不要任何 Markdown 標記或額外文字，格式如下：\n[{"title":"簡短指令標題(12字內)","desc":"說明這個指令會讀取哪部分資料(22字內)","prompt":"完整可直接傳送給助理的提示詞（請包含該網址 ${url} 與具體任務）"}]`;
 
   let rawJson = null;
 
@@ -53,71 +75,87 @@ async function generatePromptsFromContent(appName, url, rawContent) {
       const match = cleaned.match(/\[[\s\S]*\]/);
       const parsed = JSON.parse(match ? match[0] : cleaned);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.slice(0, 3).map(item => ({
-          title: String(item.title || `${appName} 自動分析`).slice(0, 24),
-          desc: String(item.desc || `自動讀取 ${appName} 最新資料`).slice(0, 40),
-          prompt: String(item.prompt || `請幫我讀取並整理「${appName}」(${url}) 的最新重點與待辦事項`)
+        return parsed.slice(0, 2).map(item => ({
+          title: String(item.title || `${targetTitle} 分析`).slice(0, 24),
+          desc: String(item.desc || `自動讀取 ${targetTitle} 最新資料`).slice(0, 40),
+          prompt: String(item.prompt || `請幫我讀取並整理「${targetTitle}」(${url}) 的最新重點與待辦事項`)
         }));
       }
     } catch (e) {}
   }
 
-  // 無金鑰或網頁受限時的智慧規則保底生成
   const titleMatch = cleanText.match(/(?:Title|標題)[：:]\s*([^\n]+)/i);
-  const pageTitle = titleMatch ? titleMatch[1].trim().slice(0, 20) : appName;
+  const pageTitle = titleMatch ? titleMatch[1].trim().slice(0, 18) : targetTitle;
   return [
     {
-      title: `讀取 ${pageTitle} 核心摘要`,
-      desc: `自動進入 ${appName} 擷取最新內容與重點`,
-      prompt: `請自動進入「${appName}」（${url}）讀取最新資料，並為我整理條列式核心重點摘要。`
+      title: `讀取 ${pageTitle} 重點摘要`,
+      desc: `自動進入 ${targetTitle} 擷取最新內容`,
+      prompt: `請自動進入「${targetTitle}」（${url}）讀取最新資料，並為我整理條列式核心重點摘要。`
     },
     {
-      title: `從 ${appName} 提取待辦與行動`,
+      title: `提取 ${pageTitle} 待辦行動`,
       desc: `分析頁面資料並轉化為下一步行動建議`,
-      prompt: `請讀取「${appName}」（${url}）的內容，提取其中需要跟進的事項、時程或關鍵數據。`
+      prompt: `請讀取「${targetTitle}」（${url}）的內容，提取其中需要跟進的事項、時程或關鍵數據。`
     }
   ];
 }
 
-async function scanAppUrlAndGeneratePrompts(appObj, accountKey = currentUser.email) {
-  const fetched = await fetchDirectUrlContent(appObj.url);
-  const combinedData = [fetched.oembed || '', fetched.content || ''].filter(Boolean).join('\n');
-  const generatedList = await generatePromptsFromContent(appObj.name, appObj.url, combinedData);
+async function scanSingleAppLinkAndGeneratePrompts(appGroup, linkItem, accountKey = currentUser.email) {
+  let combinedData = '';
+  if (appGroup.platformKey === 'gcal') {
+    const calRes = await parseSingleGoogleCalendarLink(linkItem, 7);
+    combinedData = calRes.events.length
+      ? `日曆「${linkItem.label}」未來 7 天行程：\n` + calRes.events.map(e => `${e.start} ${e.summary}`).join('\n')
+      : `日曆「${linkItem.label}」連結已建立，目前 7 天內無公開行程或等待更新。`;
+  } else {
+    const fetched = await fetchDirectUrlContent(linkItem.url);
+    combinedData = [fetched.oembed || '', fetched.content || ''].filter(Boolean).join('\n');
+  }
 
-  const existingPrompts = getAutoPrompts(accountKey).filter(p => p.appId !== appObj.id);
+  const generatedList = await generatePromptsFromContent(appGroup.name, linkItem.label, linkItem.url, combinedData);
+
+  const existingPrompts = getAutoPrompts(accountKey).filter(p => p.linkId !== linkItem.id);
   const taggedPrompts = generatedList.map((p, idx) => ({
-    id: `ap-${appObj.id}-${Date.now()}-${idx}`,
-    appId: appObj.id,
-    appName: appObj.name,
+    id: `ap-${linkItem.id}-${Date.now()}-${idx}`,
+    appId: appGroup.id,
+    linkId: linkItem.id,
+    appName: appGroup.name,
     title: `⚡ ${p.title}`,
     desc: p.desc,
     prompt: p.prompt,
     isAutoGenerated: true
   }));
 
-  saveAutoPrompts(accountKey, [...taggedPrompts, ...existingPrompts].slice(0, 20));
+  saveAutoPrompts(accountKey, [...taggedPrompts, ...existingPrompts].slice(0, 24));
 
-  const apps = getCustomApps(accountKey);
-  const targetIdx = apps.findIndex(a => a.id === appObj.id);
-  if (targetIdx !== -1) {
-    apps[targetIdx].lastScannedAt = formatTime();
-    apps[targetIdx].summarySnippet = combinedData.replace(/\s+/g, ' ').slice(0, 90);
-    saveCustomApps(accountKey, apps);
+  if (!appGroup.platformKey) {
+    const apps = getCustomApps(accountKey);
+    const gIdx = apps.findIndex(a => a.id === appGroup.id);
+    if (gIdx !== -1) {
+      const lIdx = apps[gIdx].links.findIndex(l => l.id === linkItem.id);
+      if (lIdx !== -1) {
+        apps[gIdx].links[lIdx].lastScannedAt = formatTime();
+        apps[gIdx].links[lIdx].summarySnippet = combinedData.replace(/\s+/g, ' ').slice(0, 80);
+      }
+      saveCustomApps(accountKey, apps);
+    }
   }
 
   renderQuickCommands();
   refreshProfileBadges();
-  return { fetched, generatedPrompts: taggedPrompts };
+  return { generatedPrompts: taggedPrompts };
 }
 
-async function addAndScanCustomApp() {
+async function addAndScanCustomApp(presetAppName = '', presetUrl = '', presetLabel = '') {
   const nameInp = document.getElementById('input-custom-app-name');
+  const labelInp = document.getElementById('input-custom-app-label');
   const urlInp = document.getElementById('input-custom-app-url');
-  const rawUrl = urlInp.value.trim();
+
+  const rawUrl = (presetUrl || urlInp.value).trim();
   if (!rawUrl) return showToast('請貼上應用程式或網頁連結');
 
   const normalizedUrl = normalizeProfileUrl('custom', rawUrl);
-  let appName = nameInp.value.trim();
+  let appName = (presetAppName || nameInp.value).trim();
   if (!appName) {
     try {
       appName = new URL(normalizedUrl).hostname.replace(/^www\./, '');
@@ -125,30 +163,44 @@ async function addAndScanCustomApp() {
       appName = '自訂應用程式';
     }
   }
+  const linkLabel = (presetLabel || (labelInp ? labelInp.value : '')).trim();
 
   const apps = getCustomApps(currentUser.email);
-  const newApp = {
-    id: 'app-' + Date.now(),
-    name: appName,
+  let targetGroup = apps.find(a => a.name.toLowerCase() === appName.toLowerCase());
+  if (!targetGroup) {
+    targetGroup = {
+      id: 'app-' + Date.now(),
+      name: appName,
+      links: []
+    };
+    apps.unshift(targetGroup);
+  }
+
+  const newLink = {
+    id: 'lnk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+    label: linkLabel || `連結 #${targetGroup.links.length + 1}`,
     url: normalizedUrl,
     lastScannedAt: '讀取中...',
     summarySnippet: ''
   };
-  apps.unshift(newApp);
+  targetGroup.links.push(newLink);
   saveCustomApps(currentUser.email, apps);
 
-  nameInp.value = '';
-  urlInp.value = '';
+  if (!presetUrl) {
+    nameInp.value = '';
+    if (labelInp) labelInp.value = '';
+    urlInp.value = '';
+  }
   refreshProfileBadges();
-  showToast(`已連結「${appName}」，正在自動進入讀取並產生指令...`);
+  showToast(`已將連結加入「${appName}」（共 ${targetGroup.links.length} 組），自動讀取中...`);
 
-  const result = await scanAppUrlAndGeneratePrompts(newApp, currentUser.email);
-  showToast(`已為「${appName}」產生 ${result.generatedPrompts.length} 組自動化提示詞指令！`);
+  const result = await scanSingleAppLinkAndGeneratePrompts(targetGroup, newLink, currentUser.email);
+  showToast(`已為「${appName} - ${newLink.label}」產生 ${result.generatedPrompts.length} 組指令！`);
 
   const summaryMsg = {
     id: 'b-' + Date.now(),
     role: 'bot',
-    text: `已連結並自動讀取「${appName}」（${normalizedUrl}），並為你產生以下自動化提示詞指令（已加入快捷指令標籤）：\n` +
+    text: `已將新連結加入「${appName}」（${newLink.label}：${normalizedUrl}，目前該程式共綁定 ${targetGroup.links.length} 組連結），並自動產生以下提示詞指令：\n` +
       result.generatedPrompts.map((p, i) => `${i + 1}. ${p.title.replace(/^⚡\s*/, '')}：${p.prompt}`).join('\n'),
     time: formatTime(),
     fav: false
@@ -157,23 +209,60 @@ async function addAndScanCustomApp() {
   appendSingleMessage(summaryMsg);
 }
 
-async function reScanCustomApp(appId) {
+function promptAddLinkToCustomApp(appId) {
   const apps = getCustomApps(currentUser.email);
-  const target = apps.find(a => a.id === appId);
-  if (!target) return;
-  showToast(`正在重新進入「${target.name}」讀取最新資料...`);
-  const result = await scanAppUrlAndGeneratePrompts(target, currentUser.email);
-  showToast(`已更新「${target.name}」的 ${result.generatedPrompts.length} 組自動化指令`);
+  const group = apps.find(a => a.id === appId);
+  if (!group) return;
+  const newUrl = window.prompt(`請貼上要新增至「${group.name}」的連結網址（https://...）：`);
+  if (!newUrl || !newUrl.trim()) return;
+  const newLabel = window.prompt(`請輸入此連結的標籤名稱（可留空，預設為「連結 #${group.links.length + 1}」）：`) || '';
+  addAndScanCustomApp(group.name, newUrl.trim(), newLabel.trim());
 }
 
-function removeCustomApp(appId) {
+async function reScanCustomAppLink(appId, linkId) {
+  const apps = getCustomApps(currentUser.email);
+  const group = apps.find(a => a.id === appId);
+  const linkItem = group?.links.find(l => l.id === linkId);
+  if (!group || !linkItem) return;
+  showToast(`正在讀取「${group.name} - ${linkItem.label}」...`);
+  const result = await scanSingleAppLinkAndGeneratePrompts(group, linkItem, currentUser.email);
+  showToast(`已更新 ${result.generatedPrompts.length} 組自動化指令`);
+}
+
+async function reScanCustomAppGroup(appId) {
+  const apps = getCustomApps(currentUser.email);
+  const group = apps.find(a => a.id === appId);
+  if (!group || !group.links.length) return;
+  showToast(`正在批次讀取「${group.name}」全部 ${group.links.length} 組連結...`);
+  for (const linkItem of group.links) {
+    await scanSingleAppLinkAndGeneratePrompts(group, linkItem, currentUser.email);
+  }
+  showToast(`已完成「${group.name}」全部連結讀取與指令更新`);
+}
+
+function removeCustomAppLink(appId, linkId) {
+  const apps = getCustomApps(currentUser.email);
+  const gIdx = apps.findIndex(a => a.id === appId);
+  if (gIdx === -1) return;
+  apps[gIdx].links = apps[gIdx].links.filter(l => l.id !== linkId);
+  const cleanedApps = apps.filter(a => a.links.length > 0);
+  saveCustomApps(currentUser.email, cleanedApps);
+
+  const prompts = getAutoPrompts(currentUser.email).filter(p => p.linkId !== linkId);
+  saveAutoPrompts(currentUser.email, prompts);
+  renderQuickCommands();
+  refreshProfileBadges();
+  showToast('已移除該組連結與對應指令');
+}
+
+function removeCustomAppGroup(appId) {
   const apps = getCustomApps(currentUser.email).filter(a => a.id !== appId);
   saveCustomApps(currentUser.email, apps);
   const prompts = getAutoPrompts(currentUser.email).filter(p => p.appId !== appId);
   saveAutoPrompts(currentUser.email, prompts);
   renderQuickCommands();
   refreshProfileBadges();
-  showToast('已移除應用程式連結與對應指令');
+  showToast('已移除整個應用程式群組與指令');
 }
 
 function removeAutoPrompt(promptId) {
@@ -191,13 +280,368 @@ function triggerAutoPromptFromModal(promptText) {
 }
 
 /* =========================================================================
-   【Google Maps 地圖連結、GPS 定位與國際／國內完整路線規劃】
+   【內建應用程式多連結儲存結構（支援同一程式綁定多組網址）】
+   ========================================================================= */
+function getProfileLinks(accountKey) {
+  const vault = getAccountVault(accountKey);
+  let raw = vault.profiles;
+  if (!raw || typeof raw !== 'object') {
+    try { raw = JSON.parse(localStorage.getItem('kashin_profiles_' + accountKey) || '{}'); } catch (e) { raw = {}; }
+  }
+
+  const keys = ['gcal', 'gmaps', 'spotify', 'youtube', 'instagram', 'threads'];
+  const normalized = {};
+  let migrated = false;
+
+  keys.forEach(k => {
+    const val = raw[k];
+    if (Array.isArray(val)) {
+      normalized[k] = val;
+    } else if (typeof val === 'string' && val.trim()) {
+      migrated = true;
+      normalized[k] = [{
+        id: `lnk-${k}-legacy`,
+        label: '已綁定連結 #1',
+        url: val.trim()
+      }];
+    } else {
+      normalized[k] = [];
+    }
+  });
+
+  // 若舊版 mapsConfig 有 profileUrl 尚未轉入 profiles.gmaps，自動合併
+  const mapsCfg = vault.mapsConfig;
+  if (mapsCfg && typeof mapsCfg.profileUrl === 'string' && mapsCfg.profileUrl.trim()) {
+    if (!normalized.gmaps.some(item => item.url === mapsCfg.profileUrl.trim())) {
+      normalized.gmaps.push({
+        id: 'lnk-gmaps-legacy',
+        label: '地圖清單 #1',
+        url: mapsCfg.profileUrl.trim()
+      });
+      migrated = true;
+    }
+  }
+
+  if (migrated && accountKey) {
+    localStorage.setItem('kashin_profiles_' + accountKey, JSON.stringify(normalized));
+    saveAccountVault(accountKey, { profiles: normalized });
+  }
+  return normalized;
+}
+
+function saveProfileLinks(accountKey, data) {
+  localStorage.setItem('kashin_profiles_' + accountKey, JSON.stringify(data));
+  saveAccountVault(accountKey, { profiles: data });
+}
+
+function normalizeGoogleCalendarUrl(rawInput) {
+  let val = String(rawInput || '').trim();
+  if (!val) return '';
+  if (/^webcal:\/\//i.test(val)) val = val.replace(/^webcal:\/\//i, 'https://');
+
+  // 已經是 .ics 訂閱網址（含秘密網址 private-xxx/basic.ics 或 public/basic.ics）
+  if (/\.ics(\?.*)?$/i.test(val) || /calendar\.google\.com\/calendar\/ical\//i.test(val)) {
+    return val;
+  }
+
+  // 解析 Google Calendar 嵌入或分享網址 (?src=... 或 ?cid=...)
+  if (/calendar\.google\.com/i.test(val)) {
+    try {
+      const u = new URL(val);
+      const srcParam = u.searchParams.get('src');
+      if (srcParam) {
+        return `https://calendar.google.com/calendar/ical/${encodeURIComponent(srcParam)}/public/basic.ics`;
+      }
+      const cidParam = u.searchParams.get('cid');
+      if (cidParam) {
+        try {
+          const decodedCid = atob(cidParam);
+          if (decodedCid.includes('@')) {
+            return `https://calendar.google.com/calendar/ical/${encodeURIComponent(decodedCid)}/public/basic.ics`;
+          }
+        } catch (e) {}
+      }
+    } catch (e) {}
+    return val;
+  }
+
+  // 若直接輸入日曆 ID（例如 xxx@gmail.com 或 xxx@group.calendar.google.com）
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+    return `https://calendar.google.com/calendar/ical/${encodeURIComponent(val)}/public/basic.ics`;
+  }
+
+  return /^https?:\/\//i.test(val) ? val : 'https://' + val;
+}
+
+function normalizeProfileUrl(appId, rawInput) {
+  const val = String(rawInput || '').trim();
+  if (!val) return '';
+  if (appId === 'gcal') return normalizeGoogleCalendarUrl(val);
+  if (/^https?:\/\//i.test(val)) return val;
+
+  const handle = val.replace(/^@/, '').replace(/\/+$/, '');
+  if (appId === 'youtube') return `https://www.youtube.com/@${handle}`;
+  if (appId === 'spotify') return `https://open.spotify.com/user/${encodeURIComponent(handle)}`;
+  if (appId === 'instagram') return `https://www.instagram.com/${handle}/`;
+  if (appId === 'threads') return `https://www.threads.net/@${handle}`;
+  if (appId === 'maps' || appId === 'gmaps') return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(val)}`;
+  return 'https://' + val;
+}
+
+/* =========================================================================
+   【Google 日曆：透過多組綁定連結（.ics / 公開日曆）讀取與解析行程】
+   ========================================================================= */
+async function fetchIcsRawText(url) {
+  const candidates = [
+    url,
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+    `https://corsproxy.io/?${encodeURIComponent(url)}`,
+    `https://r.jina.ai/${url}`
+  ];
+
+  for (const endpoint of candidates) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7500);
+      const res = await fetch(endpoint, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      const txt = await res.text();
+      if (txt && txt.includes('BEGIN:VCALENDAR')) {
+        return { ok: true, icsText: txt };
+      }
+    } catch (e) {}
+  }
+  return { ok: false, icsText: '' };
+}
+
+function parseIcsDateValue(rawVal) {
+  const clean = String(rawVal || '').trim();
+  // 全天事件 YYYYMMDD
+  const dateOnly = clean.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (dateOnly) {
+    const dt = new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]), 0, 0, 0);
+    return {
+      dateObj: dt,
+      isAllDay: true,
+      display: `${dateOnly[1]}/${dateOnly[2]}/${dateOnly[3]}（全天）`
+    };
+  }
+
+  // 時間事件 YYYYMMDDTHHMMSSZ 或 YYYYMMDDTHHMMSS
+  const dtMatch = clean.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/);
+  if (dtMatch) {
+    const [, y, m, d, hh, mm, ss, isUtc] = dtMatch;
+    const dt = isUtc
+      ? new Date(Date.UTC(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), Number(ss)))
+      : new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), Number(ss));
+
+    const taipeiStr = dt.toLocaleString('zh-TW', {
+      timeZone: 'Asia/Taipei',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    });
+    return { dateObj: dt, isAllDay: false, display: taipeiStr };
+  }
+  return null;
+}
+
+function unescapeIcsText(str) {
+  return String(str || '')
+    .replace(/\\n/gi, ' ')
+    .replace(/\\,/g, ',')
+    .replace(/\\;/g, ';')
+    .replace(/\\\\/g, '\\')
+    .trim();
+}
+
+function parseIcsEvents(icsText, calendarLabel, daysAhead = 7) {
+  // 展開 RFC 5545 折行
+  const unfolded = String(icsText || '').replace(/\r?\n[ \t]/g, '');
+  const lines = unfolded.split(/\r?\n/);
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+  const cutoff = new Date(startOfToday.getTime() + daysAhead * 24 * 60 * 60 * 1000);
+
+  const events = [];
+  let cur = null;
+
+  for (const line of lines) {
+    if (line === 'BEGIN:VEVENT') {
+      cur = {};
+      continue;
+    }
+    if (line === 'END:VEVENT' && cur) {
+      if (cur.status !== 'CANCELLED' && cur.dtstartObj) {
+        if (cur.dtstartObj >= startOfToday && cur.dtstartObj <= cutoff) {
+          events.push({
+            calendar: calendarLabel,
+            summary: cur.summary || '(無標題行程)',
+            start: cur.startDisplay,
+            end: cur.endDisplay || '',
+            location: cur.location || '',
+            description: cur.description ? cur.description.slice(0, 120) : '',
+            sortTs: cur.dtstartObj.getTime()
+          });
+        }
+      }
+      cur = null;
+      continue;
+    }
+    if (!cur) continue;
+
+    const colonIdx = line.indexOf(':');
+    if (colonIdx === -1) continue;
+    const propPart = line.slice(0, colonIdx).toUpperCase();
+    const valPart = line.slice(colonIdx + 1);
+    const propName = propPart.split(';')[0];
+
+    if (propName === 'SUMMARY') cur.summary = unescapeIcsText(valPart);
+    else if (propName === 'LOCATION') cur.location = unescapeIcsText(valPart);
+    else if (propName === 'DESCRIPTION') cur.description = unescapeIcsText(valPart);
+    else if (propName === 'STATUS') cur.status = valPart.trim().toUpperCase();
+    else if (propName === 'DTSTART') {
+      const parsed = parseIcsDateValue(valPart);
+      if (parsed) {
+        cur.dtstartObj = parsed.dateObj;
+        cur.startDisplay = parsed.display;
+      }
+    } else if (propName === 'DTEND') {
+      const parsed = parseIcsDateValue(valPart);
+      if (parsed) cur.endDisplay = parsed.display;
+    }
+  }
+
+  return events;
+}
+
+async function parseSingleGoogleCalendarLink(linkItem, daysAhead = 7) {
+  const icsFetch = await fetchIcsRawText(linkItem.url);
+  if (icsFetch.ok) {
+    const events = parseIcsEvents(icsFetch.icsText, linkItem.label || 'Google 日曆', daysAhead);
+    return { status: 'ok', label: linkItem.label, url: linkItem.url, events };
+  }
+
+  // 若非標準 .ics（例如一般網頁行程表），退回直讀網頁內容
+  const webRes = await fetchDirectUrlContent(linkItem.url);
+  return {
+    status: 'web_fallback',
+    label: linkItem.label,
+    url: linkItem.url,
+    events: [],
+    rawContent: webRes.content || ''
+  };
+}
+
+async function readBoundGoogleCalendars(accountKey, daysAhead = 7) {
+  const profiles = getProfileLinks(accountKey);
+  const calLinks = profiles.gcal || [];
+  if (!calLinks.length) {
+    return {
+      status: 'not_bound',
+      message: '尚未綁定任何 Google 日曆連結。請點擊「連結應用程式」→ 在「Google 日曆」貼上 iCal (.ics) 秘密網址、公開網址或日曆 ID（可綁定多組日曆）。'
+    };
+  }
+
+  let allEvents = [];
+  const fallbackNotes = [];
+  const linkSummaries = [];
+
+  for (const item of calLinks) {
+    const res = await parseSingleGoogleCalendarLink(item, daysAhead);
+    linkSummaries.push({ label: item.label, url: item.url, status: res.status, eventCount: res.events.length });
+    if (res.events.length) {
+      allEvents = allEvents.concat(res.events);
+    } else if (res.rawContent) {
+      fallbackNotes.push(`【${item.label}】\n${res.rawContent.slice(0, 2000)}`);
+    }
+  }
+
+  allEvents.sort((a, b) => a.sortTs - b.sortTs);
+  const cleanEvents = allEvents.map(({ sortTs, ...rest }) => rest);
+
+  return {
+    status: 'ok',
+    boundCalendarCount: calLinks.length,
+    daysAhead,
+    calendarsChecked: linkSummaries,
+    totalEventsCount: cleanEvents.length,
+    events: cleanEvents.length ? cleanEvents : `已讀取 ${calLinks.length} 組綁定日曆連結，未來 ${daysAhead} 天內無排定行程（若為私人日曆請確認貼上的是「iCal 格式的秘密網址」而非一般公開網址）。`,
+    webFallbackText: fallbackNotes.length ? fallbackNotes.join('\n\n') : undefined
+  };
+}
+
+function buildGoogleCalendarCreateUrl(summary, startTimeStr, endTimeStr, location, description) {
+  const url = new URL('https://calendar.google.com/calendar/render');
+  url.searchParams.set('action', 'TEMPLATE');
+  url.searchParams.set('text', summary || '新行程');
+
+  const toGcalStamp = (iso) => {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  };
+
+  const sStamp = toGcalStamp(startTimeStr);
+  let eStamp = endTimeStr ? toGcalStamp(endTimeStr) : '';
+  if (sStamp && !eStamp) {
+    const dStart = new Date(startTimeStr);
+    eStamp = toGcalStamp(new Date(dStart.getTime() + 60 * 60 * 1000).toISOString());
+  }
+  if (sStamp && eStamp) {
+    url.searchParams.set('dates', `${sStamp}/${eStamp}`);
+  }
+  if (location) url.searchParams.set('location', location);
+  if (description) url.searchParams.set('details', description);
+  return url.toString();
+}
+
+function runHubCalendarCreate() {
+  const title = document.getElementById('hub-cal-title').value.trim();
+  const dtVal = document.getElementById('hub-cal-datetime').value;
+  if (!title || !dtVal) return showToast('請輸入行程名稱並選擇日期時間');
+
+  const createUrl = buildGoogleCalendarCreateUrl(title, new Date(dtVal).toISOString(), '', '', '由 Kashin Assistant 建立');
+  document.getElementById('hub-cal-title').value = '';
+  closeAllFeaturesModal();
+  window.open(createUrl, '_blank', 'noopener');
+  showToast(`已開啟 Google 日曆新增行程視窗：${title}`);
+}
+
+async function handleGoogleCalendarTool(args, accountKey) {
+  const action = String(args.action || 'list').toLowerCase();
+  if (action === 'create') {
+    const summary = String(args.summary || '').trim() || '新行程';
+    const startTime = String(args.startTime || '').trim();
+    const endTime = String(args.endTime || '').trim();
+    const createUrl = buildGoogleCalendarCreateUrl(summary, startTime, endTime, args.location || '', args.description || '由 Kashin Assistant 建立');
+    window.open(createUrl, '_blank', 'noopener');
+    return {
+      status: 'opened_create_link',
+      summary,
+      startTime,
+      createUrl,
+      message: `已為你開啟 Google 日曆新增行程視窗（${summary}），點擊儲存即可完成寫入。`
+    };
+  }
+
+  const daysAhead = action === 'today' ? 1 : Math.min(Math.max(Number(args.daysAhead) || 7, 1), 30);
+  return await readBoundGoogleCalendars(accountKey, daysAhead);
+}
+
+/* =========================================================================
+   【Google Maps 地圖多連結、GPS 定位與國際／國內完整路線規劃】
    ========================================================================= */
 function getMapsConfig(accountKey) {
   const vault = getAccountVault(accountKey);
   return vault.mapsConfig && typeof vault.mapsConfig === 'object'
     ? vault.mapsConfig
-    : { linked: false, defaultOrigin: '', profileUrl: '', gpsEnabled: false, lastCoords: null };
+    : { linked: false, defaultOrigin: '', gpsEnabled: false, lastCoords: null };
 }
 
 function saveMapsConfigToVault(accountKey, patch) {
@@ -209,27 +653,41 @@ function saveMapsConfigToVault(accountKey, patch) {
 
 function saveGoogleMapsConfig() {
   const homeVal = document.getElementById('input-gmaps-home').value.trim();
+  const labelVal = document.getElementById('input-gmaps-label')?.value.trim() || '';
   const profileRaw = document.getElementById('input-gmaps-profile').value.trim();
   const cur = getMapsConfig(currentUser.email);
 
-  const next = saveMapsConfigToVault(currentUser.email, {
-    defaultOrigin: homeVal || cur.defaultOrigin || '',
-    profileUrl: profileRaw ? normalizeProfileUrl('maps', profileRaw) : (cur.profileUrl || '')
-  });
+  if (homeVal) {
+    saveMapsConfigToVault(currentUser.email, { defaultOrigin: homeVal });
+    document.getElementById('input-gmaps-home').value = '';
+  }
 
-  document.getElementById('input-gmaps-home').value = '';
-  document.getElementById('input-gmaps-profile').value = '';
+  if (profileRaw) {
+    const profiles = getProfileLinks(currentUser.email);
+    const list = profiles.gmaps || [];
+    const normalizedUrl = normalizeProfileUrl('gmaps', profileRaw);
+    list.push({
+      id: 'lnk-gmaps-' + Date.now(),
+      label: labelVal || `地圖清單 #${list.length + 1}`,
+      url: normalizedUrl
+    });
+    profiles.gmaps = list;
+    saveProfileLinks(currentUser.email, profiles);
+    saveMapsConfigToVault(currentUser.email, { defaultOrigin: cur.defaultOrigin || '' });
+    if (document.getElementById('input-gmaps-label')) document.getElementById('input-gmaps-label').value = '';
+    document.getElementById('input-gmaps-profile').value = '';
+  }
+
   refreshProfileBadges();
-  showToast('Google Maps 地圖設定已連結並同步至帳號');
-  return next;
+  showToast('Google Maps 設定與連結已儲存並同步');
 }
 
-function disconnectGoogleMaps() {
+function disconnectGoogleMapsOrigin() {
   saveAccountVault(currentUser.email, {
-    mapsConfig: { linked: false, defaultOrigin: '', profileUrl: '', gpsEnabled: false, lastCoords: null }
+    mapsConfig: { linked: false, defaultOrigin: '', gpsEnabled: false, lastCoords: null }
   });
   refreshProfileBadges();
-  showToast('已解除 Google Maps 連結');
+  showToast('已清除預設出發地與 GPS 設定');
 }
 
 function getCurrentGpsPosition(timeoutMs = 5500) {
@@ -237,12 +695,11 @@ function getCurrentGpsPosition(timeoutMs = 5500) {
     if (!navigator.geolocation) return resolve(null);
     navigator.geolocation.getCurrentPosition(
       pos => {
-        const coords = {
+        resolve({
           lat: Number(pos.coords.latitude.toFixed(6)),
           lng: Number(pos.coords.longitude.toFixed(6)),
           updatedAt: Date.now()
-        };
-        resolve(coords);
+        });
       },
       () => resolve(null),
       { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 60000 }
@@ -343,14 +800,13 @@ async function handlePlanCompleteRoute(args, accountKey) {
   const drivingUrl = buildGoogleMapsDirectionUrl(origin, destination, 'driving');
   const walkingUrl = buildGoogleMapsDirectionUrl(origin, destination, 'walking');
 
-  const routePackage = {
+  lastGeneratedRouteData = {
     originDisplay: origin || '目前所在位置',
     destination,
     transitUrl,
     drivingUrl,
     walkingUrl
   };
-  lastGeneratedRouteData = routePackage;
 
   const osrmEstimate = activeCoords ? await fetchOsrmQuickEstimate(activeCoords, destination) : null;
   const nowUtc = new Date().toISOString();
@@ -395,8 +851,8 @@ function triggerSpotifyBackgroundPlay(query) {
   const q = String(query || '').trim();
   const profiles = getProfileLinks(currentUser.email);
   let targetUrl = '';
-  if (!q && profiles.spotify) {
-    targetUrl = profiles.spotify;
+  if (!q && profiles.spotify && profiles.spotify.length > 0) {
+    targetUrl = profiles.spotify[0].url;
   } else {
     targetUrl = `https://open.spotify.com/search/${encodeURIComponent(q || 'Top Hits')}`;
   }
@@ -690,228 +1146,8 @@ function renderHubEmails() {
 }
 
 /* =========================================================================
-   【Google 日曆 OAuth 2.0 授權與時間選擇器新增行程】
+   【連結應用程式界面渲染與多連結增刪讀取操作】
    ========================================================================= */
-function getValidGcalToken(accountKey) {
-  try {
-    const saved = JSON.parse(localStorage.getItem('kashin_gcal_token_' + accountKey) || 'null');
-    if (!saved || !saved.accessToken) return '';
-    if (saved.expiresAt && Date.now() > saved.expiresAt - 60000) return '';
-    return saved.accessToken;
-  } catch (e) {
-    return '';
-  }
-}
-
-function saveGcalToken(accountKey, accessToken, expiresInSec) {
-  const expiresAt = Date.now() + (Number(expiresInSec) || 3500) * 1000;
-  localStorage.setItem('kashin_gcal_token_' + accountKey, JSON.stringify({
-    accessToken,
-    expiresAt,
-    email: accountKey
-  }));
-}
-
-function disconnectGoogleCalendar() {
-  const token = getValidGcalToken(currentUser.email);
-  localStorage.removeItem('kashin_gcal_token_' + currentUser.email);
-  if (token && window.google && google.accounts && google.accounts.oauth2) {
-    try { google.accounts.oauth2.revoke(token, () => {}); } catch (e) {}
-  }
-  refreshProfileBadges();
-  showToast('已解除 Google 日曆連結');
-}
-
-function connectGoogleCalendar() {
-  if (!window.google || !google.accounts || !google.accounts.oauth2) {
-    return showToast('Google 授權模組載入中，請稍後再試');
-  }
-  try {
-    gcalTokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: DEFAULT_GOOGLE_CLIENT_ID,
-      scope: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly',
-      hint: currentUser.email,
-      callback: (tokenResponse) => {
-        if (tokenResponse && tokenResponse.access_token) {
-          saveGcalToken(currentUser.email, tokenResponse.access_token, tokenResponse.expires_in);
-          refreshProfileBadges();
-          showToast('Google 日曆已成功授權連結！');
-        } else if (tokenResponse && tokenResponse.error) {
-          showToast('Google 日曆授權未完成：' + tokenResponse.error);
-        }
-      }
-    });
-    gcalTokenClient.requestAccessToken({ prompt: 'consent' });
-  } catch (err) {
-    showToast('無法啟動 Google 日曆授權視窗：' + err.message);
-  }
-}
-
-function triggerCalendarRead() {
-  const token = getValidGcalToken(currentUser.email);
-  if (!token) {
-    showToast('請先點擊「授權連結 Google 日曆」');
-    connectGoogleCalendar();
-    return;
-  }
-  closeAppsModal();
-  input.value = '幫我查詢接下來 7 天的 Google 日曆行程';
-  send();
-}
-
-async function runHubCalendarCreate() {
-  const title = document.getElementById('hub-cal-title').value.trim();
-  const dtVal = document.getElementById('hub-cal-datetime').value;
-  if (!title || !dtVal) return showToast('請輸入行程名稱並選擇日期時間');
-
-  const token = getValidGcalToken(currentUser.email);
-  if (!token) {
-    showToast('請先授權連結 Google 日曆');
-    connectGoogleCalendar();
-    return;
-  }
-
-  const startIso = new Date(dtVal).toISOString();
-  const res = await handleGoogleCalendarTool({
-    action: 'create',
-    summary: title,
-    startTime: startIso
-  }, currentUser.email);
-
-  if (res.status === 'created') {
-    document.getElementById('hub-cal-title').value = '';
-    closeAllFeaturesModal();
-    showToast(`已成功新增至 Google 日曆：${res.summary}`);
-  } else {
-    showToast(res.message || '新增行程失敗');
-  }
-}
-
-async function handleGoogleCalendarTool(args, accountKey) {
-  const token = getValidGcalToken(accountKey);
-  if (!token) {
-    return {
-      status: 'not_connected',
-      message: '尚未授權連結 Google 日曆。請點擊「連結應用程式」→「授權連結 Google 日曆」完成一鍵授權。'
-    };
-  }
-
-  const action = String(args.action || 'list').toLowerCase();
-  const baseUrl = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
-
-  if (action === 'create') {
-    const summary = String(args.summary || '').trim();
-    const startTime = String(args.startTime || '').trim();
-    if (!summary || !startTime) {
-      return { status: 'missing_fields', message: '建立行程需要活動名稱（summary）與開始時間（startTime）。' };
-    }
-    let endTime = String(args.endTime || '').trim();
-    if (!endTime) {
-      const parsedStart = new Date(startTime);
-      endTime = !isNaN(parsedStart.getTime())
-        ? new Date(parsedStart.getTime() + 60 * 60 * 1000).toISOString()
-        : startTime;
-    }
-
-    const eventBody = {
-      summary,
-      location: args.location || '',
-      description: args.description || '由 Kashin Assistant 建立',
-      start: { dateTime: startTime, timeZone: 'Asia/Taipei' },
-      end: { dateTime: endTime, timeZone: 'Asia/Taipei' }
-    };
-
-    const res = await fetch(baseUrl, {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + token,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(eventBody)
-    });
-
-    if (res.status === 401) {
-      localStorage.removeItem('kashin_gcal_token_' + accountKey);
-      return { status: 'token_expired', message: 'Google 日曆授權已過期，請重新授權。' };
-    }
-    if (!res.ok) {
-      return { status: 'error', message: `建立日曆行程失敗（${res.status}）` };
-    }
-    const created = await res.json();
-    return {
-      status: 'created',
-      summary: created.summary,
-      start: created.start?.dateTime || created.start?.date,
-      end: created.end?.dateTime || created.end?.date
-    };
-  }
-
-  const now = new Date();
-  const daysAhead = action === 'today' ? 1 : Math.min(Math.max(Number(args.daysAhead) || 7, 1), 30);
-  const timeMin = now.toISOString();
-  const timeMax = new Date(now.getTime() + daysAhead * 24 * 60 * 60 * 1000).toISOString();
-
-  const queryUrl = `${baseUrl}?timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&singleEvents=true&orderBy=startTime&maxResults=20`;
-  const res = await fetch(queryUrl, {
-    headers: { 'Authorization': 'Bearer ' + token }
-  });
-
-  if (res.status === 401) {
-    localStorage.removeItem('kashin_gcal_token_' + accountKey);
-    return { status: 'token_expired', message: 'Google 日曆授權已過期，請重新授權。' };
-  }
-  if (!res.ok) {
-    return { status: 'error', message: `讀取 Google 日曆失敗（${res.status}）` };
-  }
-
-  const data = await res.json();
-  const items = (data.items || []).map(ev => ({
-    summary: ev.summary || '(無標題行程)',
-    start: ev.start?.dateTime || ev.start?.date || '',
-    end: ev.end?.dateTime || ev.end?.date || '',
-    location: ev.location || ''
-  }));
-
-  return {
-    status: 'ok',
-    daysAhead,
-    count: items.length,
-    events: items.length ? items : '這段期間內沒有已排定的 Google 日曆行程。'
-  };
-}
-
-/* =========================================================================
-   【連結個人檔案網址與帳號同步管理】
-   ========================================================================= */
-function getProfileLinks(accountKey) {
-  const vault = getAccountVault(accountKey);
-  if (vault.profiles && typeof vault.profiles === 'object') return vault.profiles;
-  try {
-    return JSON.parse(localStorage.getItem('kashin_profiles_' + accountKey) || '{}');
-  } catch (e) {
-    return {};
-  }
-}
-
-function saveProfileLinks(accountKey, data) {
-  localStorage.setItem('kashin_profiles_' + accountKey, JSON.stringify(data));
-  saveAccountVault(accountKey, { profiles: data });
-}
-
-function normalizeProfileUrl(appId, rawInput) {
-  const val = String(rawInput || '').trim();
-  if (!val) return '';
-  if (/^https?:\/\//i.test(val)) return val;
-
-  const handle = val.replace(/^@/, '').replace(/\/+$/, '');
-  if (appId === 'youtube') return `https://www.youtube.com/@${handle}`;
-  if (appId === 'spotify') return `https://open.spotify.com/user/${encodeURIComponent(handle)}`;
-  if (appId === 'instagram') return `https://www.instagram.com/${handle}/`;
-  if (appId === 'threads') return `https://www.threads.net/@${handle}`;
-  if (appId === 'maps') return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(val)}`;
-  return 'https://' + val;
-}
-
 function openAppsModal() {
   document.getElementById('apps-modal').classList.add('open');
   refreshProfileBadges();
@@ -921,25 +1157,56 @@ function closeAppsModal() {
   document.getElementById('apps-modal').classList.remove('open');
 }
 
+function renderMultiLinkListHtml(appId, list) {
+  if (!Array.isArray(list) || !list.length) return '';
+  return list.map(item => `
+    <div class="bound-link-preview">
+      <div style="min-width:0;flex:1;">
+        <div style="font-weight:600;color:#fbcfe8;font-size:11.5px;">${escapeHtml(item.label || '已綁定連結')}</div>
+        <div style="font-size:10.5px;color:#e9d5ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(item.url)}</div>
+      </div>
+      <div style="display:flex;gap:4px;flex-shrink:0;">
+        <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="triggerSingleLinkRead('${escapeHtml(appId)}','${escapeHtml(item.id)}')">讀取</button>
+        <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="removeProfileLink('${escapeHtml(appId)}','${escapeHtml(item.id)}')">解除</button>
+      </div>
+    </div>
+  `).join('');
+}
+
 function refreshProfileBadges() {
-  // 1. 其他應用程式連結與已生成自動化指令
+  // 1. 其他應用程式連結（同一程式可綁定多組連結）與已生成自動化指令
   const customApps = getCustomApps(currentUser.email);
+  const totalCustomLinks = customApps.reduce((sum, g) => sum + (g.links?.length || 0), 0);
   const customBadge = document.getElementById('badge-custom-apps');
   const customPreview = document.getElementById('preview-custom-apps');
   if (customBadge && customPreview) {
-    customBadge.textContent = `${customApps.length} 個連結`;
-    customBadge.classList.toggle('connected', customApps.length > 0);
-    customPreview.innerHTML = customApps.map(app => `
-      <div class="bound-link-preview" style="flex-direction:column;align-items:stretch;gap:5px;">
+    customBadge.textContent = `${customApps.length} 程式 / ${totalCustomLinks} 連結`;
+    customBadge.classList.toggle('connected', totalCustomLinks > 0);
+    customPreview.innerHTML = customApps.map(group => `
+      <div class="bound-link-preview" style="flex-direction:column;align-items:stretch;gap:6px;background:rgba(147,51,234,0.16);">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-          <strong style="color:#fbcfe8;">🔗 ${escapeHtml(app.name)}</strong>
+          <strong style="color:#fbcfe8;font-size:12.5px;">📱 ${escapeHtml(group.name)}（${group.links.length} 組連結）</strong>
           <div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="reScanCustomApp('${escapeHtml(app.id)}')">重新讀取</button>
-            <button class="pill-btn spring-btn" style="padding:2px 8px;font-size:10px;" onclick="window.open('${escapeHtml(app.url)}','_blank','noopener')">開啟</button>
-            <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="removeCustomApp('${escapeHtml(app.id)}')">移除</button>
+            <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="promptAddLinkToCustomApp('${escapeHtml(group.id)}')">＋ 新增連結</button>
+            <button class="pill-btn spring-btn" style="padding:2px 8px;font-size:10px;" onclick="reScanCustomAppGroup('${escapeHtml(group.id)}')">全部讀取</button>
+            <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="removeCustomAppGroup('${escapeHtml(group.id)}')">移除程式</button>
           </div>
         </div>
-        <div style="font-size:10.5px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(app.url)}</div>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          ${group.links.map(lnk => `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:10px;background:rgba(12,10,18,0.62);border:1px solid rgba(255,255,255,0.09);">
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:11px;font-weight:600;color:#ffffff;">${escapeHtml(lnk.label)}</div>
+                <div style="font-size:10px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(lnk.url)}</div>
+              </div>
+              <div style="display:flex;gap:4px;flex-shrink:0;">
+                <button class="pill-btn active spring-btn" style="padding:2px 7px;font-size:10px;" onclick="reScanCustomAppLink('${escapeHtml(group.id)}','${escapeHtml(lnk.id)}')">讀取</button>
+                <button class="pill-btn spring-btn" style="padding:2px 7px;font-size:10px;" onclick="window.open('${escapeHtml(lnk.url)}','_blank','noopener')">開啟</button>
+                <button class="pill-btn danger spring-btn" style="padding:2px 7px;font-size:10px;" onclick="removeCustomAppLink('${escapeHtml(group.id)}','${escapeHtml(lnk.id)}')">×</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
       </div>
     `).join('');
   }
@@ -967,47 +1234,43 @@ function refreshProfileBadges() {
     }
   }
 
-  // 2. Google Maps
+  const profiles = getProfileLinks(currentUser.email);
+
+  // 2. Google 日曆（多連結清單）
+  const gcalLinks = profiles.gcal || [];
+  const gcalBadge = document.getElementById('badge-gcal');
+  const gcalPreview = document.getElementById('preview-gcal');
+  if (gcalBadge && gcalPreview) {
+    gcalBadge.textContent = `${gcalLinks.length} 組連結`;
+    gcalBadge.classList.toggle('connected', gcalLinks.length > 0);
+    gcalPreview.innerHTML = renderMultiLinkListHtml('gcal', gcalLinks);
+  }
+
+  // 3. Google Maps（預設起點/GPS + 多組地圖連結）
   const mapsCfg = getMapsConfig(currentUser.email);
+  const gmapsLinks = profiles.gmaps || [];
   const gmapsBadge = document.getElementById('badge-gmaps');
+  const gmapsStatus = document.getElementById('preview-gmaps-status');
   const gmapsPreview = document.getElementById('preview-gmaps');
-  if (gmapsBadge && gmapsPreview) {
-    const isLinked = Boolean(mapsCfg.linked || mapsCfg.defaultOrigin || mapsCfg.gpsEnabled || mapsCfg.profileUrl);
-    gmapsBadge.textContent = isLinked ? '已連結地圖' : '未連結';
+  if (gmapsBadge && gmapsStatus && gmapsPreview) {
+    const hasOrigin = Boolean(mapsCfg.defaultOrigin || (mapsCfg.gpsEnabled && mapsCfg.lastCoords));
+    const isLinked = hasOrigin || gmapsLinks.length > 0;
+    gmapsBadge.textContent = isLinked ? `已連結（${gmapsLinks.length} 組地圖）` : '未連結';
     gmapsBadge.classList.toggle('connected', isLinked);
-    if (isLinked) {
+
+    if (hasOrigin) {
       const parts = [];
       if (mapsCfg.defaultOrigin) parts.push(`預設起點：${mapsCfg.defaultOrigin}`);
       if (mapsCfg.gpsEnabled && mapsCfg.lastCoords) parts.push(`GPS：${mapsCfg.lastCoords.lat}, ${mapsCfg.lastCoords.lng}`);
-      if (mapsCfg.profileUrl) parts.push(`清單連結已綁定`);
-      gmapsPreview.classList.remove('hidden');
-      gmapsPreview.innerHTML = `
-        <span>${escapeHtml(parts.join(' ｜ ') || '已啟用 Google Maps 路線導航')}</span>
-        <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="disconnectGoogleMaps()">解除</button>
+      gmapsStatus.classList.remove('hidden');
+      gmapsStatus.innerHTML = `
+        <span>${escapeHtml(parts.join(' ｜ '))}</span>
+        <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="disconnectGoogleMapsOrigin()">清除起點</button>
       `;
     } else {
-      gmapsPreview.classList.add('hidden');
+      gmapsStatus.classList.add('hidden');
     }
-  }
-
-  // 3. Google 日曆
-  const gcalToken = getValidGcalToken(currentUser.email);
-  const gcalBadge = document.getElementById('badge-gcal');
-  const gcalPreview = document.getElementById('preview-gcal');
-  const gcalBtn = document.getElementById('btn-connect-gcal');
-  if (gcalBadge && gcalPreview && gcalBtn) {
-    gcalBadge.textContent = gcalToken ? '已授權連結' : '未連結';
-    gcalBadge.classList.toggle('connected', Boolean(gcalToken));
-    gcalBtn.textContent = gcalToken ? '重新授權' : '授權連結 Google 日曆';
-    if (gcalToken) {
-      gcalPreview.classList.remove('hidden');
-      gcalPreview.innerHTML = `
-        <span>已連結：${escapeHtml(currentUser.email)}</span>
-        <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="disconnectGoogleCalendar()">解除</button>
-      `;
-    } else {
-      gcalPreview.classList.add('hidden');
-    }
+    gmapsPreview.innerHTML = renderMultiLinkListHtml('gmaps', gmapsLinks);
   }
 
   // 4. 郵箱帳號
@@ -1028,32 +1291,23 @@ function refreshProfileBadges() {
     `).join('');
   }
 
-  // 5. 社群與串流檔案
-  const profiles = getProfileLinks(currentUser.email);
-  const map = [
-    { key: 'youtube', badgeId: 'badge-youtube', previewId: 'preview-youtube' },
+  // 5. Spotify / YouTube / Instagram / Threads（皆支援多組連結）
+  const multiApps = [
     { key: 'spotify', badgeId: 'badge-spotify', previewId: 'preview-spotify' },
+    { key: 'youtube', badgeId: 'badge-youtube', previewId: 'preview-youtube' },
     { key: 'instagram', badgeId: 'badge-ig', previewId: 'preview-ig' },
     { key: 'threads', badgeId: 'badge-threads', previewId: 'preview-threads' }
   ];
 
-  map.forEach(item => {
-    const url = profiles[item.key] || '';
+  multiApps.forEach(item => {
+    const list = profiles[item.key] || [];
     const badge = document.getElementById(item.badgeId);
     const preview = document.getElementById(item.previewId);
+    if (!badge || !preview) return;
 
-    badge.textContent = url ? '已綁定並同步' : '未綁定檔案';
-    badge.classList.toggle('connected', Boolean(url));
-
-    if (url) {
-      preview.classList.remove('hidden');
-      preview.innerHTML = `
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(url)}</span>
-        <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="removeProfileLink('${item.key}')">解除</button>
-      `;
-    } else {
-      preview.classList.add('hidden');
-    }
+    badge.textContent = `${list.length} 組連結`;
+    badge.classList.toggle('connected', list.length > 0);
+    preview.innerHTML = renderMultiLinkListHtml(item.key, list);
   });
 
   const cloudBadge = document.getElementById('badge-cloud');
@@ -1065,54 +1319,93 @@ function refreshProfileBadges() {
 }
 
 async function saveProfileLink(appId) {
-  const inputMap = {
-    youtube: 'input-yt-profile',
-    spotify: 'input-spotify-profile',
-    instagram: 'input-ig-profile',
-    threads: 'input-threads-profile'
-  };
-  const labelMap = {
-    youtube: 'YouTube 頻道',
-    spotify: 'Spotify 音樂檔案',
-    instagram: 'Instagram 個人主頁',
-    threads: 'Threads 個人檔案'
-  };
-  const el = document.getElementById(inputMap[appId]);
-  const normalized = normalizeProfileUrl(appId, el.value);
-  if (!normalized) return showToast('請貼上個人檔案連結或輸入 @帳號');
-  const profiles = getProfileLinks(currentUser.email);
-  profiles[appId] = normalized;
-  saveProfileLinks(currentUser.email, profiles);
-  el.value = '';
-  refreshProfileBadges();
-  showToast(`已綁定 ${labelMap[appId]}，正在自動讀取並生成指令...`);
+  const urlEl = document.getElementById(`input-${appId}-profile`);
+  const labelEl = document.getElementById(`input-${appId}-label`);
+  if (!urlEl) return;
 
-  await scanAppUrlAndGeneratePrompts({
-    id: 'profile-' + appId,
-    name: labelMap[appId],
+  const normalized = normalizeProfileUrl(appId, urlEl.value);
+  if (!normalized) return showToast('請貼上連結網址或輸入帳號／日曆 ID');
+
+  const labelMap = {
+    gcal: 'Google 日曆',
+    gmaps: 'Google Maps',
+    youtube: 'YouTube',
+    spotify: 'Spotify',
+    instagram: 'Instagram',
+    threads: 'Threads'
+  };
+
+  const profiles = getProfileLinks(currentUser.email);
+  const list = profiles[appId] || [];
+  const customLabel = labelEl ? labelEl.value.trim() : '';
+  const newItem = {
+    id: `lnk-${appId}-${Date.now()}`,
+    label: customLabel || `${labelMap[appId] || appId} #${list.length + 1}`,
     url: normalized
-  }, currentUser.email);
-  showToast(`已為 ${labelMap[appId]} 自動產生快捷指令`);
+  };
+  list.push(newItem);
+  profiles[appId] = list;
+  saveProfileLinks(currentUser.email, profiles);
+
+  urlEl.value = '';
+  if (labelEl) labelEl.value = '';
+  refreshProfileBadges();
+  showToast(`已新增 ${labelMap[appId]} 連結（共 ${list.length} 組），自動讀取中...`);
+
+  await scanSingleAppLinkAndGeneratePrompts(
+    { id: 'platform-' + appId, name: labelMap[appId] || appId, platformKey: appId },
+    newItem,
+    currentUser.email
+  );
+  showToast(`已為「${newItem.label}」生成自動化快捷指令`);
 }
 
-function removeProfileLink(appId) {
+function removeProfileLink(appId, linkId) {
   const profiles = getProfileLinks(currentUser.email);
-  delete profiles[appId];
+  profiles[appId] = (profiles[appId] || []).filter(item => item.id !== linkId);
   saveProfileLinks(currentUser.email, profiles);
-  const prompts = getAutoPrompts(currentUser.email).filter(p => p.appId !== 'profile-' + appId);
+
+  const prompts = getAutoPrompts(currentUser.email).filter(p => p.linkId !== linkId);
   saveAutoPrompts(currentUser.email, prompts);
   renderQuickCommands();
   refreshProfileBadges();
-  showToast('已解除個人檔案連結');
+  showToast('已解除該組連結');
+}
+
+function triggerSingleLinkRead(appId, linkId) {
+  const profiles = getProfileLinks(currentUser.email);
+  const target = (profiles[appId] || []).find(item => item.id === linkId);
+  if (!target) return;
+
+  closeAppsModal();
+  if (appId === 'gcal') {
+    input.value = `幫我讀取我的 Google 日曆「${target.label}」（${target.url}）未來 7 天的行程`;
+  } else {
+    input.value = `幫我直接讀取並分析「${target.label}」的連結內容：${target.url}`;
+  }
+  send();
 }
 
 function triggerProfileRead(appId) {
   const profiles = getProfileLinks(currentUser.email);
-  const url = profiles[appId];
-  const names = { youtube: 'YouTube', spotify: 'Spotify', instagram: 'Instagram', threads: 'Threads' };
-  if (!url) return showToast(`請先貼上並綁定你的 ${names[appId]} 個人檔案連結`);
+  const list = profiles[appId] || [];
+  const names = {
+    gcal: 'Google 日曆',
+    gmaps: 'Google Maps',
+    youtube: 'YouTube',
+    spotify: 'Spotify',
+    instagram: 'Instagram',
+    threads: 'Threads'
+  };
+  if (!list.length) return showToast(`請先新增至少一組 ${names[appId]} 連結`);
+
   closeAppsModal();
-  input.value = `幫我直接讀取並分析我的 ${names[appId]} 個人檔案：${url}`;
+  if (appId === 'gcal') {
+    input.value = '幫我讀取所有已綁定 Google 日曆連結的未來 7 天行程';
+  } else {
+    const urlsText = list.map(item => `• ${item.label}：${item.url}`).join('\n');
+    input.value = `幫我讀取並整合分析我綁定的全部 ${list.length} 組 ${names[appId]} 連結：\n${urlsText}`;
+  }
   send();
 }
 
@@ -1126,11 +1419,24 @@ async function saveCloudSyncUrl() {
 }
 
 /* =========================================================================
-   【直接讀取個人檔案連結與 AI 工具宣告】
+   【直接讀取網頁連結與 AI 工具宣告】
    ========================================================================= */
 async function fetchDirectUrlContent(rawUrl) {
   const url = String(rawUrl || '').replace(/[),.;!?]+$/, '').trim();
   if (!url) return { status: 'error', message: '無效的連結' };
+
+  // 若為 Google 日曆 .ics 連結，直接解析行事曆事件
+  if (/\.ics(\?.*)?$/i.test(url) || /calendar\.google\.com\/calendar\/ical\//i.test(url)) {
+    const parsed = await parseSingleGoogleCalendarLink({ label: 'Google 日曆', url }, 14);
+    return {
+      status: 'ok',
+      url,
+      content: parsed.events.length
+        ? parsed.events.map(e => `${e.start}｜${e.summary}${e.location ? ' @' + e.location : ''}`).join('\n')
+        : '（該 Google 日曆連結未來 14 天內無排定公開事件）',
+      needsSearchFallback: false
+    };
+  }
 
   let oembedInfo = '';
   try {
@@ -1166,7 +1472,7 @@ async function fetchDirectUrlContent(rawUrl) {
     status: 'ok',
     url,
     oembed: oembedInfo || undefined,
-    content: cleanPage || '（該網頁未回傳純文字內容，請搭配聯網檢索該個人檔案網址）',
+    content: cleanPage || '（該網頁未回傳純文字內容，請搭配聯網檢索該連結網址）',
     needsSearchFallback: isLoginWall || !cleanPage
   };
 }
@@ -1178,7 +1484,7 @@ async function inspectAppUrlsInText(text) {
   const summaries = [];
   let needsSearch = false;
 
-  for (const rawUrl of urls.slice(0, 2)) {
+  for (const rawUrl of urls.slice(0, 4)) {
     const result = await fetchDirectUrlContent(rawUrl);
     if (result.needsSearchFallback) needsSearch = true;
     const parts = [`【直讀連結：${result.url}】`];
@@ -1197,14 +1503,41 @@ function getToolDeclarations() {
   return [
     {
       name: "linkAndScanApp",
-      description: "連結外部應用程式或網頁網址，自動進入該連結讀取資料，並為使用者產生可一鍵執行的自動化提示詞指令。",
+      description: "連結外部應用程式或網頁網址（支援同一程式綁定多組連結），自動進入該連結讀取資料並產生自動化提示詞指令。",
       parameters: {
         type: "OBJECT",
         properties: {
           name: { type: "STRING", description: "應用程式名稱（例如：Notion、GitHub、技術文件）" },
+          label: { type: "STRING", description: "此連結的標籤名稱（選填）" },
           url: { type: "STRING", description: "應用程式或網頁完整網址（https://...）" }
         },
         required: ["url"]
+      }
+    },
+    {
+      name: "manageGoogleCalendar",
+      description: "透過使用者已綁定的多組 Google 日曆連結（.ics / 公開日曆）讀取未來行程，或產生建立新行程的 Google 日曆連結。",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          action: { type: "STRING", description: "list（讀取未來行程）、today（讀取今日行程）或 create（建立新行程）" },
+          summary: { type: "STRING", description: "create 時必填：行程標題" },
+          startTime: { type: "STRING", description: "create 時必填：ISO 8601 開始時間（含 +08:00）" },
+          endTime: { type: "STRING", description: "create 時選填：ISO 8601 結束時間" },
+          daysAhead: { type: "INTEGER", description: "list 時選填：往後查詢幾天（預設 7）" }
+        },
+        required: ["action"]
+      }
+    },
+    {
+      name: "readConnectedProfile",
+      description: "讀取使用者在指定應用程式底下綁定的全部連結資料（gcal、gmaps、youtube、spotify、instagram、threads、custom 或 all）。",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          app: { type: "STRING", description: "平台或程式名稱：gcal、gmaps、youtube、spotify、instagram、threads、custom 或 all" }
+        },
+        required: ["app"]
       }
     },
     {
@@ -1282,32 +1615,6 @@ function getToolDeclarations() {
       }
     },
     {
-      name: "manageGoogleCalendar",
-      description: "查詢或新增使用者已授權連結的 Google 日曆行程。",
-      parameters: {
-        type: "OBJECT",
-        properties: {
-          action: { type: "STRING", description: "list（查詢未來行程）、today（查詢今日行程）或 create（建立新行程）" },
-          summary: { type: "STRING", description: "create 時必填：行程標題" },
-          startTime: { type: "STRING", description: "create 時必填：ISO 8601 開始時間（含 +08:00）" },
-          endTime: { type: "STRING", description: "create 時選填：ISO 8601 結束時間" },
-          daysAhead: { type: "INTEGER", description: "list 時選填：往後查詢幾天（預設 7）" }
-        },
-        required: ["action"]
-      }
-    },
-    {
-      name: "readConnectedProfile",
-      description: "直接讀取使用者已綁定的個人檔案連結（youtube、spotify、instagram、threads）。",
-      parameters: {
-        type: "OBJECT",
-        properties: {
-          app: { type: "STRING", description: "平台名稱：youtube、spotify、instagram、threads 或 all" }
-        },
-        required: ["app"]
-      }
-    },
-    {
       name: "manageTasks",
       description: "管理個人待辦事項清單（新增、查詢或標記完成）。",
       parameters: {
@@ -1331,16 +1638,70 @@ async function executeLocalTool(name, args, accountKey) {
         try { appName = new URL(normalizedUrl).hostname.replace(/^www\./, ''); } catch (e) { appName = '自訂應用程式'; }
       }
       const apps = getCustomApps(accountKey);
-      const newApp = { id: 'app-' + Date.now(), name: appName, url: normalizedUrl, lastScannedAt: '', summarySnippet: '' };
-      apps.unshift(newApp);
+      let group = apps.find(a => a.name.toLowerCase() === appName.toLowerCase());
+      if (!group) {
+        group = { id: 'app-' + Date.now(), name: appName, links: [] };
+        apps.unshift(group);
+      }
+      const newLink = {
+        id: 'lnk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+        label: String(args.label || '').trim() || `連結 #${group.links.length + 1}`,
+        url: normalizedUrl,
+        lastScannedAt: '',
+        summarySnippet: ''
+      };
+      group.links.push(newLink);
       saveCustomApps(accountKey, apps);
-      const scanRes = await scanAppUrlAndGeneratePrompts(newApp, accountKey);
+
+      const scanRes = await scanSingleAppLinkAndGeneratePrompts(group, newLink, accountKey);
       return {
         status: 'linked_and_scanned',
         appName,
+        totalLinksInApp: group.links.length,
+        linkLabel: newLink.label,
         url: normalizedUrl,
         generatedPrompts: scanRes.generatedPrompts.map(p => ({ title: p.title, prompt: p.prompt }))
       };
+    }
+    if (name === "manageGoogleCalendar") {
+      return await handleGoogleCalendarTool(args, accountKey);
+    }
+    if (name === "readConnectedProfile") {
+      const app = String(args.app || "").toLowerCase();
+      if (app.includes("cal") || app.includes("日曆")) {
+        return await readBoundGoogleCalendars(accountKey, 7);
+      }
+
+      const profiles = getProfileLinks(accountKey);
+      let targetList = [];
+      if (app.includes("youtube")) targetList = profiles.youtube || [];
+      else if (app.includes("spotify")) targetList = profiles.spotify || [];
+      else if (app.includes("instagram") || app === "ig") targetList = profiles.instagram || [];
+      else if (app.includes("threads")) targetList = profiles.threads || [];
+      else if (app.includes("map")) targetList = profiles.gmaps || [];
+      else {
+        targetList = [
+          ...(profiles.youtube || []),
+          ...(profiles.spotify || []),
+          ...(profiles.instagram || []),
+          ...(profiles.threads || []),
+          ...(profiles.gmaps || [])
+        ];
+        getCustomApps(accountKey).forEach(g => {
+          g.links.forEach(l => targetList.push({ label: `${g.name} - ${l.label}`, url: l.url }));
+        });
+      }
+
+      if (!targetList.length) {
+        return { status: "not_bound", message: "尚未綁定該應用程式連結，請於「連結應用程式」新增網址。" };
+      }
+
+      const results = [];
+      for (const item of targetList.slice(0, 5)) {
+        const fetched = await fetchDirectUrlContent(item.url);
+        results.push({ label: item.label, ...fetched });
+      }
+      return { status: 'ok', count: results.length, items: results };
     }
     if (name === "planCompleteRoute") {
       return await handlePlanCompleteRoute(args, accountKey);
@@ -1375,23 +1736,6 @@ async function executeLocalTool(name, args, accountKey) {
         saveAccountVault(accountKey, { mapPlaces: list });
       }
       return { status: 'ok', totalPlaces: list.length, categorizedPlaces: list };
-    }
-    if (name === "manageGoogleCalendar") {
-      return await handleGoogleCalendarTool(args, accountKey);
-    }
-    if (name === "readConnectedProfile") {
-      const app = String(args.app || "").toLowerCase();
-      const profiles = getProfileLinks(accountKey);
-      let targetUrl = profiles[app] || profiles.youtube || profiles.spotify || profiles.instagram || profiles.threads || "";
-      if (app.includes("youtube")) targetUrl = profiles.youtube || "";
-      if (app.includes("spotify")) targetUrl = profiles.spotify || "";
-      if (app.includes("instagram") || app === "ig") targetUrl = profiles.instagram || "";
-      if (app.includes("threads")) targetUrl = profiles.threads || "";
-
-      if (!targetUrl) {
-        return { status: "not_bound", message: "尚未綁定該平台個人檔案連結，請於「連結應用程式」填入網址。" };
-      }
-      return await fetchDirectUrlContent(targetUrl);
     }
     if (name === "manageTasks") {
       const vault = getAccountVault(accountKey);
