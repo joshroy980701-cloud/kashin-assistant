@@ -1,4 +1,202 @@
 /* =========================================================================
+   【Google Maps 地圖連結、GPS 定位與國際／國內完整路線規劃】
+   ========================================================================= */
+function getMapsConfig(accountKey) {
+  const vault = getAccountVault(accountKey);
+  return vault.mapsConfig && typeof vault.mapsConfig === 'object'
+    ? vault.mapsConfig
+    : { linked: false, defaultOrigin: '', profileUrl: '', gpsEnabled: false, lastCoords: null };
+}
+
+function saveMapsConfigToVault(accountKey, patch) {
+  const cur = getMapsConfig(accountKey);
+  const next = { ...cur, ...patch, linked: true };
+  saveAccountVault(accountKey, { mapsConfig: next });
+  return next;
+}
+
+function saveGoogleMapsConfig() {
+  const homeVal = document.getElementById('input-gmaps-home').value.trim();
+  const profileRaw = document.getElementById('input-gmaps-profile').value.trim();
+  const cur = getMapsConfig(currentUser.email);
+
+  const next = saveMapsConfigToVault(currentUser.email, {
+    defaultOrigin: homeVal || cur.defaultOrigin || '',
+    profileUrl: profileRaw ? normalizeProfileUrl('maps', profileRaw) : (cur.profileUrl || '')
+  });
+
+  document.getElementById('input-gmaps-home').value = '';
+  document.getElementById('input-gmaps-profile').value = '';
+  refreshProfileBadges();
+  showToast('Google Maps 地圖設定已連結並同步至帳號');
+  return next;
+}
+
+function disconnectGoogleMaps() {
+  saveAccountVault(currentUser.email, {
+    mapsConfig: { linked: false, defaultOrigin: '', profileUrl: '', gpsEnabled: false, lastCoords: null }
+  });
+  refreshProfileBadges();
+  showToast('已解除 Google Maps 連結');
+}
+
+function getCurrentGpsPosition(timeoutMs = 5500) {
+  return new Promise(resolve => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const coords = {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+          updatedAt: Date.now()
+        };
+        resolve(coords);
+      },
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 60000 }
+    );
+  });
+}
+
+async function requestMapsGpsLocation() {
+  showToast('正在取得即時 GPS 定位...');
+  const coords = await getCurrentGpsPosition(7000);
+  if (!coords) {
+    showToast('無法取得定位，請確認瀏覽器或 App 已開啟位置權限');
+    return;
+  }
+  saveMapsConfigToVault(currentUser.email, {
+    gpsEnabled: true,
+    lastCoords: coords
+  });
+  refreshProfileBadges();
+  showToast(`已連結即時 GPS 定位（${coords.lat}, ${coords.lng}）`);
+}
+
+function buildGoogleMapsDirectionUrl(origin, destination, travelmode) {
+  const url = new URL('https://www.google.com/maps/dir/');
+  url.searchParams.set('api', '1');
+  if (origin) url.searchParams.set('origin', origin);
+  url.searchParams.set('destination', destination);
+  url.searchParams.set('travelmode', travelmode || 'transit');
+  url.searchParams.set('dir_action', 'navigate');
+  return url.toString();
+}
+
+async function fetchOsrmQuickEstimate(originCoords, destText) {
+  if (!originCoords || !destText) return null;
+  try {
+    const geoRes = await fetch(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(destText)}&format=json&limit=1`,
+      { headers: { 'Accept-Language': 'zh-TW,en' } }
+    );
+    if (!geoRes.ok) return null;
+    const geoList = await geoRes.json();
+    const target = geoList?.[0];
+    if (!target) return null;
+
+    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originCoords.lng},${originCoords.lat};${target.lon},${target.lat}?overview=false`;
+    const rRes = await fetch(osrmUrl);
+    if (!rRes.ok) return null;
+    const rData = await rRes.json();
+    const route = rData.routes?.[0];
+    if (!route) return null;
+
+    const km = (route.distance / 1000).toFixed(1);
+    const mins = Math.round(route.duration / 60);
+    return {
+      destinationResolved: target.display_name,
+      drivingDistanceKm: `${km} 公里`,
+      drivingDurationMin: `約 ${mins} 分鐘`
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+async function handlePlanCompleteRoute(args, accountKey) {
+  const destination = String(args.destination || '').trim();
+  if (!destination) {
+    return { status: 'missing_destination', message: '請提供明確的目的地名稱或地址。' };
+  }
+
+  const mapsCfg = getMapsConfig(accountKey);
+  let origin = String(args.origin || '').trim();
+  let originSource = '使用者指定出發地';
+  let activeCoords = mapsCfg.lastCoords || null;
+
+  if (!origin) {
+    if (mapsCfg.gpsEnabled) {
+      const freshCoords = await getCurrentGpsPosition(4000);
+      if (freshCoords) {
+        activeCoords = freshCoords;
+        saveMapsConfigToVault(accountKey, { lastCoords: freshCoords });
+        origin = `${freshCoords.lat},${freshCoords.lng}`;
+        originSource = '即時 GPS 定位座標';
+      } else if (mapsCfg.lastCoords) {
+        origin = `${mapsCfg.lastCoords.lat},${mapsCfg.lastCoords.lng}`;
+        originSource = '最近一次 GPS 定位座標';
+      }
+    }
+    if (!origin && mapsCfg.defaultOrigin) {
+      origin = mapsCfg.defaultOrigin;
+      originSource = '已綁定 Google Maps 預設出發地';
+    }
+    if (!origin) {
+      originSource = '開啟導航時自動採用裝置目前位置';
+    }
+  }
+
+  const transitUrl = buildGoogleMapsDirectionUrl(origin, destination, 'transit');
+  const drivingUrl = buildGoogleMapsDirectionUrl(origin, destination, 'driving');
+  const walkingUrl = buildGoogleMapsDirectionUrl(origin, destination, 'walking');
+
+  const routePackage = {
+    originDisplay: origin || '目前所在位置',
+    destination,
+    transitUrl,
+    drivingUrl,
+    walkingUrl
+  };
+  lastGeneratedRouteData = routePackage;
+
+  const osrmEstimate = activeCoords ? await fetchOsrmQuickEstimate(activeCoords, destination) : null;
+  const nowUtc = new Date().toISOString();
+  const nowLocal = new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
+
+  return {
+    status: 'route_ready',
+    origin: origin || '目前所在位置（開啟 Google Maps 時自動定位）',
+    originSource,
+    destination,
+    preferredMode: args.travelMode || 'transit',
+    osrmEstimate: osrmEstimate || undefined,
+    googleMapsLinks: {
+      transit: transitUrl,
+      driving: drivingUrl,
+      walking: walkingUrl
+    },
+    needsSearchFallback: true,
+    instructionForAI: `請立即透過 Google Search 查詢目前時間（台灣時間 ${nowLocal} / UTC ${nowUtc}）從「${origin || '目前位置'}」前往「${destination}」的最新完整路線與國內／國際即時交通工具動態（包含最新列車／新幹線／地鐵／公車／航班時刻表、即時誤點或停駛狀況、轉乘站點、月台或航廈資訊與預估車程時間），並條列完整步驟。互動導航按鈕已自動附加於訊息下方，無需重複貼上冗長網址。`
+  };
+}
+
+function runHubRoutePlan() {
+  const origin = document.getElementById('hub-route-origin').value.trim();
+  const dest = document.getElementById('hub-route-dest').value.trim();
+  if (!dest) return showToast('請輸入目的地名稱或地址');
+
+  document.getElementById('hub-route-origin').value = '';
+  document.getElementById('hub-route-dest').value = '';
+  closeAllFeaturesModal();
+
+  input.value = origin
+    ? `我要從「${origin}」去「${dest}」，請提供完整路線與即時交通班次動態`
+    : `我要去「${dest}」，請提供完整路線與即時交通班次動態`;
+  send();
+}
+
+/* =========================================================================
    【Spotify 背景跳轉播放】
    ========================================================================= */
 function triggerSpotifyBackgroundPlay(query) {
@@ -202,7 +400,7 @@ function addAndClassifyMapPlace() {
   saveAccountVault(currentUser.email, { mapPlaces: savedPlaces });
   inp.value = '';
   renderMapTree();
-  showToast(`已依「洲 → 國家 → 縣市」分類並存入帳號`);
+  showToast('已依「洲 → 國家 → 縣市」分類並存入帳號');
 }
 
 function renderMapTree() {
@@ -518,6 +716,7 @@ function normalizeProfileUrl(appId, rawInput) {
   if (appId === 'spotify') return `https://open.spotify.com/user/${encodeURIComponent(handle)}`;
   if (appId === 'instagram') return `https://www.instagram.com/${handle}/`;
   if (appId === 'threads') return `https://www.threads.net/@${handle}`;
+  if (appId === 'maps') return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(val)}`;
   return 'https://' + val;
 }
 
@@ -531,6 +730,28 @@ function closeAppsModal() {
 }
 
 function refreshProfileBadges() {
+  const mapsCfg = getMapsConfig(currentUser.email);
+  const gmapsBadge = document.getElementById('badge-gmaps');
+  const gmapsPreview = document.getElementById('preview-gmaps');
+  if (gmapsBadge && gmapsPreview) {
+    const isLinked = Boolean(mapsCfg.linked || mapsCfg.defaultOrigin || mapsCfg.gpsEnabled || mapsCfg.profileUrl);
+    gmapsBadge.textContent = isLinked ? '已連結地圖' : '未連結';
+    gmapsBadge.classList.toggle('connected', isLinked);
+    if (isLinked) {
+      const parts = [];
+      if (mapsCfg.defaultOrigin) parts.push(`預設起點：${mapsCfg.defaultOrigin}`);
+      if (mapsCfg.gpsEnabled && mapsCfg.lastCoords) parts.push(`GPS：${mapsCfg.lastCoords.lat}, ${mapsCfg.lastCoords.lng}`);
+      if (mapsCfg.profileUrl) parts.push(`清單連結已綁定`);
+      gmapsPreview.classList.remove('hidden');
+      gmapsPreview.innerHTML = `
+        <span>${escapeHtml(parts.join(' ｜ ') || '已啟用 Google Maps 路線導航')}</span>
+        <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="disconnectGoogleMaps()">解除</button>
+      `;
+    } else {
+      gmapsPreview.classList.add('hidden');
+    }
+  }
+
   const gcalToken = getValidGcalToken(currentUser.email);
   const gcalBadge = document.getElementById('badge-gcal');
   const gcalPreview = document.getElementById('preview-gcal');
@@ -718,6 +939,19 @@ async function inspectAppUrlsInText(text) {
 function getToolDeclarations() {
   return [
     {
+      name: "planCompleteRoute",
+      description: "當使用者提出要去哪裡、詢問怎麼去、路線規劃或導航需求時呼叫。自動讀取已連結的 Google Maps 預設出發地或即時 GPS 定位，產生大眾運輸、開車、步行導航連結，並啟動即時國際交通資訊檢索。",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          origin: { type: "STRING", description: "出發地名稱或地址；若使用者未指定請留空，系統將自動使用已連結的定位或預設出發地" },
+          destination: { type: "STRING", description: "目的地名稱、車站、機場、景點或地址（必填）" },
+          travelMode: { type: "STRING", description: "建議交通模式：transit（大眾運輸，預設）、driving（開車）或 walking（步行）" }
+        },
+        required: ["destination"]
+      }
+    },
+    {
       name: "playSpotifyMusic",
       description: "於背景跳轉至 Spotify 搜尋並播放指定的歌曲或播放清單名稱。",
       parameters: {
@@ -821,6 +1055,9 @@ function getToolDeclarations() {
 
 async function executeLocalTool(name, args, accountKey) {
   try {
+    if (name === "planCompleteRoute") {
+      return await handlePlanCompleteRoute(args, accountKey);
+    }
     if (name === "playSpotifyMusic") {
       return triggerSpotifyBackgroundPlay(args.query);
     }
