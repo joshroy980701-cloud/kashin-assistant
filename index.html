@@ -148,6 +148,7 @@
             <img id="mobile-avatar" class="user-avatar hidden" src="" alt="" loading="lazy" decoding="async">
             <span id="mobile-pulse" class="status-pulse"></span>
             <strong id="header-username" class="header-username">Kashin</strong>
+            <span id="hz-badge" class="hz-pill high-hz" title="目前螢幕更新率">120Hz</span>
             <span id="mobile-role" class="role-pill mobile-only"></span>
           </div>
 
@@ -585,8 +586,9 @@
     <div id="mobile-quick-list" class="drawer-grid"></div>
   </div>
 
-  <!-- 依序載入拆分後的 JS 模組 -->
+  <!-- 依序載入拆分後的 JS 模組（refresh-120hz 優先於事件監聽器初始化） -->
   <script src="js/config.js"></script>
+  <script src="js/refresh-120hz.js"></script>
   <script src="js/auth-sync.js"></script>
   <script src="js/tools-services.js"></script>
   <script src="js/ai-chat.js"></script>
