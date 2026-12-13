@@ -1,5 +1,5 @@
 /* =========================================================================
-   【記憶體快取層：攔截重複 localStorage 讀取與 JSON 解析，降低 CPU 消耗】
+   【記憶體快取層：攔截重複 localStorage 讀取，並在同步更新時自動失效】
    ========================================================================= */
 const __vaultMemCache = new Map();
 const _origGetAccountVault = typeof window.getAccountVault === 'function' ? window.getAccountVault : null;
@@ -8,11 +8,12 @@ const _origSaveAccountVault = typeof window.saveAccountVault === 'function' ? wi
 if (_origGetAccountVault) {
   window.getAccountVault = function (accountKey) {
     if (!accountKey) return {};
-    if (__vaultMemCache.has(accountKey)) {
-      return __vaultMemCache.get(accountKey);
+    const cleanKey = String(accountKey).trim().toLowerCase();
+    if (__vaultMemCache.has(cleanKey)) {
+      return __vaultMemCache.get(cleanKey);
     }
-    const data = _origGetAccountVault(accountKey) || {};
-    __vaultMemCache.set(accountKey, data);
+    const data = _origGetAccountVault(cleanKey) || {};
+    __vaultMemCache.set(cleanKey, data);
     return data;
   };
 }
@@ -20,16 +21,20 @@ if (_origGetAccountVault) {
 if (_origSaveAccountVault) {
   window.saveAccountVault = function (accountKey, patch) {
     if (!accountKey) return;
-    const current = window.getAccountVault(accountKey);
-    const updated = { ...current, ...(patch || {}) };
-    __vaultMemCache.set(accountKey, updated);
-    return _origSaveAccountVault(accountKey, patch);
+    const cleanKey = String(accountKey).trim().toLowerCase();
+    __vaultMemCache.delete(cleanKey);
+    const updated = _origSaveAccountVault(cleanKey, patch);
+    if (updated) __vaultMemCache.set(cleanKey, updated);
+    return updated;
   };
 }
 
 function invalidateVaultCache(accountKey) {
-  if (accountKey) __vaultMemCache.delete(accountKey);
-  else __vaultMemCache.clear();
+  if (accountKey) {
+    __vaultMemCache.delete(String(accountKey).trim().toLowerCase());
+  } else {
+    __vaultMemCache.clear();
+  }
 }
 
 // 跨分頁同步時自動使記憶體快取失效，保持資料一致
@@ -477,7 +482,6 @@ async function fetchIcsRawText(url) {
 
   try {
     const validIcs = await raceFirstValid(tasks);
-    // 任一節點成功後立即中止其餘連線，節省無線電與 CPU 資源
     controllers.forEach(c => { try { c.abort(); } catch (e) {} });
     const result = { ok: true, icsText: validIcs };
     APP_RUNTIME_CACHE.set(cacheKey, result, 180000);
@@ -617,7 +621,6 @@ async function readBoundGoogleCalendars(accountKey, daysAhead = 7) {
     };
   }
 
-  // 所有已綁定日曆平行並發解析
   const results = await Promise.all(
     calLinks.map(item => parseSingleGoogleCalendarLink(item, daysAhead))
   );
@@ -1060,7 +1063,6 @@ function startWeatherNotificationLoop() {
   }
   if (!currentUser.email) return;
 
-  // 僅在實際啟用排程時建立定時器，避免閒置 CPU 喚醒
   const initialVault = getAccountVault(currentUser.email);
   if (!initialVault.weatherSchedule || !initialVault.weatherSchedule.enabled) return;
 
@@ -1817,7 +1819,6 @@ async function executeLocalTool(name, args, accountKey) {
         return { status: "not_bound", message: "尚未綁定該應用程式連結，請於「連結應用程式」新增網址。" };
       }
 
-      // 並發讀取多筆已綁定連結
       const results = await Promise.all(
         targetList.slice(0, 6).map(async (item) => {
           const fetched = await fetchDirectUrlContent(item.url);
