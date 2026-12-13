@@ -39,7 +39,7 @@
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
-      <div id="auth-msg" style="font-size:12px;color:#fb7185;min-height:16px;"></div>
+      <div id="auth-msg" style="margin-top:4px;font-size:12px;color:#fb7185;min-height:16px;"></div>
       <div class="auth-hint">
         依權限規範：預設僅限管理員直接進入；<br>
         新使用者登入後可送出註冊申請，經管理員核准後方可啟用。
@@ -94,40 +94,45 @@
 
       <button class="pill-btn active spring-btn" style="justify-content:center;padding:9px 14px;" onclick="openAllFeaturesModal()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
-        全功能中心
+        全功能中心（點選或快捷執行）
       </button>
 
       <button class="pill-btn spring-btn" style="justify-content:center;padding:8px 14px;" onclick="openAppsModal()">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-        連結應用程式（多連結）
+        連結應用程式（多連結與自動指令）
       </button>
 
+      <!-- 管理員專屬：使用者管理清單按鈕 -->
       <button id="desktop-user-mgmt-btn" class="pill-btn spring-btn hidden" style="justify-content:center;padding:8px 14px;border-color:rgba(244,114,182,0.45);color:#fbcfe8;" onclick="openUserAdminModal()">
-        使用者管理清單
+        使用者管理清單（審核 / 授權）
         <span id="desktop-pending-badge" class="badge-count hidden">0</span>
       </button>
 
+      <!-- 帳號金鑰與同步狀態 -->
       <div class="shared-pool-box">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <strong style="font-size:12px;color:#e9d5ff;">帳號金鑰與資料同步</strong>
           <span id="desktop-shared-keys-status" style="font-size:10px;color:#f9a8d4;font-weight:600;">載入中...</span>
         </div>
-        <div style="font-size:11px;color:var(--text-secondary);line-height:1.45;">
-          金鑰、多組應用程式連結與自動化指令已自動存入帳戶並同步。
+        <div style="font-size:11px;color:var(--text-secondary);line-height:1.4;">
+          首次輸入的金鑰、多組應用程式連結與自動化指令已自動存入帳戶並同步。
         </div>
       </div>
 
+      <!-- 管理員專屬：新增共享金鑰 + 永久寫入程式碼匯出 -->
       <div id="desktop-admin-box" class="admin-panel-box hidden">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <strong style="font-size:12px;color:#fbcfe8;">管理員金鑰控制台</strong>
           <span style="font-size:10px;color:var(--text-secondary);">帳戶同步</span>
         </div>
         <div class="key-box">
-          <input id="desktop-key-input" class="capsule-input" style="padding:7px 11px;font-size:11px;" placeholder="填入 AIzaSy... 或 gsk_..." onkeydown="if(event.key==='Enter') quickAddKey('desktop-key-input')">
-          <button class="pill-btn active spring-btn btn-xs" onclick="quickAddKey('desktop-key-input')">加入</button>
+          <input id="desktop-key-input" class="capsule-input" style="padding:7px 11px;font-size:11px;" placeholder="填入 AIzaSy... 或 gsk_... 存入帳戶" onkeydown="if(event.key==='Enter') quickAddKey('desktop-key-input')">
+          <button class="pill-btn active spring-btn" style="padding:6px 10px;font-size:11px;" onclick="quickAddKey('desktop-key-input')">加入</button>
         </div>
         <div id="desktop-shared-keys-list" class="key-chip-list"></div>
-        <button class="pill-btn spring-btn btn-xs" style="width:100%;justify-content:center;" onclick="copyPermanentCodeSnippet()">複製永久程式碼</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;padding:6px 8px;" onclick="copyPermanentCodeSnippet()">複製永久程式碼</button>
+        </div>
       </div>
 
       <div class="section-label">快捷與自動化指令標籤</div>
@@ -152,6 +157,7 @@
           </div>
         </div>
 
+        <!-- 功能標籤列 -->
         <div class="feature-ribbon">
           <button class="pill-btn active spring-btn" onclick="openAllFeaturesModal()">全功能中心</button>
           <button class="pill-btn spring-btn" onclick="openAppsModal()">連結應用程式</button>
@@ -183,6 +189,7 @@
 
       <section id="chat"></section>
 
+      <!-- 語音輸入即時聲波與預覽列 -->
       <div id="voice-bar" class="obsidian-panel hidden">
         <div class="voice-wave-group">
           <span class="voice-wave-bar"></span>
@@ -193,12 +200,13 @@
         </div>
         <div id="voice-live-text" class="voice-live-text">正在聆聽語音，請說話...</div>
         <div class="voice-controls">
-          <button id="voice-autosend-btn" class="pill-btn spring-btn btn-xs" onclick="toggleVoiceAutoSend()">自動送出：開</button>
-          <button class="pill-btn active spring-btn btn-xs" onclick="stopVoiceSession(false)">完成</button>
-          <button class="pill-btn danger spring-btn btn-xs" onclick="stopVoiceSession(true)">取消</button>
+          <button id="voice-autosend-btn" class="pill-btn spring-btn" style="padding:4px 9px;font-size:11px;" onclick="toggleVoiceAutoSend()">自動送出：開</button>
+          <button class="pill-btn active spring-btn" style="padding:4px 10px;font-size:11px;" onclick="stopVoiceSession(false)">完成</button>
+          <button class="pill-btn danger spring-btn" style="padding:4px 9px;font-size:11px;" onclick="stopVoiceSession(true)">取消</button>
         </div>
       </div>
 
+      <!-- 輸入框上方即時提示詞選擇清單 -->
       <div id="prompt-suggest-box" class="hidden"></div>
 
       <div id="attachment-strip" class="obsidian-panel hidden"></div>
@@ -238,10 +246,10 @@
   <!-- 長按對話功能選單彈窗 -->
   <div id="msg-context-menu" class="modal-overlay" onclick="if(event.target===this) closeMsgContextMenu()">
     <div class="context-menu-sheet">
-      <div class="drawer-handle"></div>
+      <div class="drawer-handle" style="margin-bottom:4px;"></div>
       <div id="ctx-menu-preview" class="ctx-preview-text">對話功能選單</div>
       <div id="ctx-menu-actions" class="ctx-action-list"></div>
-      <button class="pill-btn spring-btn" style="justify-content:center;padding:9px;" onclick="closeMsgContextMenu()">取消</button>
+      <button class="pill-btn spring-btn" style="justify-content:center;padding:10px;margin-top:2px;" onclick="closeMsgContextMenu()">取消</button>
     </div>
   </div>
 
@@ -250,8 +258,8 @@
     <div class="apps-modal-card">
       <div class="drawer-header">
         <div>
-          <div class="modal-title">全功能中心</div>
-          <div class="modal-subtitle">快速啟動音樂、鬧鐘、日曆、天氣通知、郵箱與國際路線規劃</div>
+          <strong style="font-size:16px;">全功能中心</strong>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">可直接點擊功能卡片操作，或在下方輸入框輸入目的地規劃完整路線</div>
         </div>
         <button class="pill-btn spring-btn" onclick="closeAllFeaturesModal()">關閉</button>
       </div>
@@ -260,59 +268,47 @@
         <div class="hub-grid">
           <!-- 1. Spotify 背景播放 -->
           <div class="app-connect-card">
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              <div class="app-card-title">1. Spotify 背景播放</div>
-              <div class="app-desc">輸入歌名或播放清單名稱，直接跳轉 Spotify 播放。</div>
-            </div>
+            <strong style="font-size:13.5px;">1. Spotify 背景播放</strong>
+            <div class="app-desc">輸入歌名或播放清單名稱，直接跳轉 Spotify 播放。</div>
             <div class="app-input-row">
-              <input id="hub-spotify-query" class="capsule-input" style="flex:1;" placeholder="輸入歌曲或歌單名稱...">
+              <input id="hub-spotify-query" class="capsule-input" style="flex:1;padding:6px 10px;font-size:12px;" placeholder="輸入歌曲或歌單名稱...">
               <button class="pill-btn active spring-btn" onclick="runHubSpotify()">播放</button>
             </div>
           </div>
 
           <!-- 2. 系統鬧鐘設定 -->
           <div class="app-connect-card">
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              <div class="app-card-title">2. 系統鬧鐘設定</div>
-              <div class="app-desc">設定時間並直接寫入手機系統鬧鐘 App。</div>
-            </div>
+            <strong style="font-size:13.5px;">2. 系統鬧鐘設定</strong>
+            <div class="app-desc">直接於內部設定時間並新增至手機系統鬧鐘 App。</div>
             <div class="app-input-row">
-              <input id="hub-alarm-time" type="time" class="capsule-input" style="width:112px;flex-shrink:0;" value="07:30">
-              <input id="hub-alarm-label" class="capsule-input" style="flex:1;min-width:80px;" placeholder="標籤">
-              <button class="pill-btn active spring-btn" onclick="runHubAlarm()">新增</button>
+              <input id="hub-alarm-time" type="time" class="capsule-input" style="width:110px;padding:6px 10px;font-size:12px;" value="07:30">
+              <input id="hub-alarm-label" class="capsule-input" style="flex:1;min-width:80px;padding:6px 10px;font-size:12px;" placeholder="標籤">
+              <button class="pill-btn active spring-btn" onclick="runHubAlarm()">新增鬧鐘</button>
             </div>
           </div>
 
-          <!-- 3. Google 日曆快速新增行程 -->
+          <!-- 3. Google 日曆快速新增行程（連結寫入） -->
           <div class="app-connect-card">
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              <div class="app-card-title">3. Google 日曆新增行程</div>
-              <div class="app-desc">選擇日期與時間，透過 Google 日曆連結快速建立行程。</div>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:8px;">
-              <input id="hub-cal-title" class="capsule-input" placeholder="輸入行程名稱（如：專案會議）">
-              <div class="app-input-row">
-                <input id="hub-cal-datetime" type="datetime-local" class="capsule-input" style="flex:1;font-size:11.5px;">
-                <button class="pill-btn active spring-btn" onclick="runHubCalendarCreate()">前往新增</button>
-              </div>
+            <strong style="font-size:13.5px;">3. Google 日曆新增行程</strong>
+            <div class="app-desc">選擇日期與時間，透過 Google 日曆連結快速建立行程。</div>
+            <input id="hub-cal-title" class="capsule-input" style="padding:6px 10px;font-size:12px;" placeholder="輸入行程名稱（如：專案會議）">
+            <div class="app-input-row">
+              <input id="hub-cal-datetime" type="datetime-local" class="capsule-input" style="flex:1;padding:6px 10px;font-size:11px;">
+              <button class="pill-btn active spring-btn" onclick="runHubCalendarCreate()">前往新增</button>
             </div>
           </div>
 
           <!-- 4. 全球城市／縣市天氣與定時系統通知 -->
           <div class="app-connect-card">
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              <div class="app-card-title">4. 全球天氣與定時通知</div>
-              <div class="app-desc">支援國際城市與台灣縣市天氣查詢與每日定時推播。</div>
+            <strong style="font-size:13.5px;">4. 全球天氣與定時通知</strong>
+            <div class="app-desc">支援國際城市與台灣縣市天氣查詢，並可設定每日定時通知。</div>
+            <div class="app-input-row">
+              <input id="hub-weather-city" class="capsule-input" style="flex:1;padding:6px 10px;font-size:12px;" placeholder="如：台南市、東京、倫敦">
+              <button class="pill-btn active spring-btn" onclick="runHubWeatherQuery()">查詢</button>
             </div>
-            <div style="display:flex;flex-direction:column;gap:8px;">
-              <div class="app-input-row">
-                <input id="hub-weather-city" class="capsule-input" style="flex:1;" placeholder="如：台南市、東京、倫敦">
-                <button class="pill-btn active spring-btn" onclick="runHubWeatherQuery()">查詢</button>
-              </div>
-              <div class="app-input-row">
-                <input id="hub-weather-notify-time" type="time" class="capsule-input" style="width:108px;flex-shrink:0;" value="08:00">
-                <button class="pill-btn spring-btn btn-xs" style="flex:1;justify-content:center;" onclick="saveWeatherNotifySchedule()">設為每日系統通知</button>
-              </div>
+            <div class="app-input-row">
+              <input id="hub-weather-notify-time" type="time" class="capsule-input" style="width:105px;padding:5px 9px;font-size:11px;" value="08:00">
+              <button class="pill-btn spring-btn" style="font-size:11px;" onclick="saveWeatherNotifySchedule()">設為每日系統通知</button>
             </div>
           </div>
         </div>
@@ -320,27 +316,27 @@
         <!-- 5. 多郵箱通知與發信 -->
         <div class="app-connect-card">
           <div class="app-card-top">
-            <div class="app-card-title">5. 郵箱帳號整合（Gmail / Outlook 通知與快速發信）</div>
-            <button class="pill-btn spring-btn btn-xs" onclick="closeAllFeaturesModal();openAppsModal();">管理信箱</button>
+            <strong style="font-size:13.5px;">5. 郵箱帳號整合（Gmail / Outlook 通知與快速發信）</strong>
+            <button class="pill-btn spring-btn" style="font-size:11px;" onclick="closeAllFeaturesModal();openAppsModal();">管理信箱</button>
           </div>
           <div id="hub-email-list" class="app-input-row"></div>
         </div>
 
         <!-- 6. 完整路線規劃與 Google Maps 收藏地點分類 -->
-        <div class="app-connect-card accent-pink-card">
+        <div class="app-connect-card" style="border-color:rgba(244,114,182,0.34);">
           <div class="app-card-top">
-            <div class="app-card-title">6. 國際／國內完整路線導航與地圖收藏分類</div>
+            <strong style="font-size:13.5px;">6. 國際／國內完整路線導航與地圖收藏分類</strong>
             <span class="app-badge connected">即時交通 + 三層歸類</span>
           </div>
-          <div class="app-desc">輸入出發地（留空自動採用目前定位或預設起點）與目的地，規劃完整路線並查詢即時交通班次。</div>
+          <div class="app-desc">輸入出發地（留空自動使用目前定位或預設地址）與目的地，立即規劃完整路線並查詢國際即時交通動態。</div>
           <div class="app-input-row">
-            <input id="hub-route-origin" class="capsule-input" style="flex:1;min-width:130px;" placeholder="出發地（留空＝目前定位/預設）">
-            <input id="hub-route-dest" class="capsule-input" style="flex:1;min-width:140px;" placeholder="目的地（如：東京晴空塔、台北101）">
+            <input id="hub-route-origin" class="capsule-input" style="flex:1;min-width:120px;padding:6px 11px;font-size:12px;" placeholder="出發地（留空＝目前定位/預設）">
+            <input id="hub-route-dest" class="capsule-input" style="flex:1;min-width:140px;padding:6px 11px;font-size:12px;" placeholder="目的地（如：東京晴空塔、台北101）">
             <button class="pill-btn active spring-btn" onclick="runHubRoutePlan()">規劃路線</button>
           </div>
-          <div class="app-desc" style="margin-top:2px;">收藏地點分類（依「洲 → 國家 → 縣市」自動歸類並存入帳號）：</div>
+          <div class="app-desc" style="margin-top:4px;">收藏地點分類（依「洲 → 國家 → 縣市」自動分類並存入帳號）：</div>
           <div class="app-input-row">
-            <input id="hub-map-input" class="capsule-input" style="flex:1;min-width:160px;" placeholder="輸入收藏地點（如：台南奇美博物館、巴黎羅浮宮）...">
+            <input id="hub-map-input" class="capsule-input" style="flex:1;min-width:150px;padding:6px 11px;font-size:12px;" placeholder="輸入收藏地點（如：台南奇美博物館、巴黎羅浮宮）...">
             <button class="pill-btn spring-btn" onclick="addAndClassifyMapPlace()">分類加入</button>
           </div>
           <div id="hub-map-tree" class="map-tree-box"></div>
@@ -354,66 +350,68 @@
     <div class="apps-modal-card">
       <div class="drawer-header">
         <div>
-          <div class="modal-title">連結應用程式（同一程式支援多組連結）</div>
-          <div class="modal-subtitle">同一程式可綁定多個網址，系統會自動讀取資料並生成專屬自動化指令</div>
+          <strong style="font-size:16px;">連結應用程式（同一程式支援多組連結）</strong>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">同一程式可綁定多個網址，綁定後自動讀取資料並生成自動化提示詞指令</div>
         </div>
         <button class="pill-btn spring-btn" onclick="closeAppsModal()">關閉</button>
       </div>
 
       <div class="apps-scroll">
         <!-- 其他應用程式連結（同一程式可綁定多個連結） -->
-        <div class="app-connect-card featured-card">
+        <div class="app-connect-card" style="border-color:rgba(192,132,252,0.48);background:linear-gradient(135deg,rgba(147,51,234,0.14),rgba(219,39,119,0.12));">
           <div class="app-card-top">
-            <div class="app-card-title">✨ 其他應用程式連結（同程式多連結群組）</div>
-            <span id="badge-custom-apps" class="app-badge">0 程式 / 0 連結</span>
+            <strong style="font-size:14px;">✨ 其他應用程式連結（可同程式綁定多連結）</strong>
+            <span id="badge-custom-apps" class="app-badge">0 個連結</span>
           </div>
-          <div class="app-desc">輸入相同 App 名稱（如 Notion、GitHub）可於同一程式底下綁定多個頁面網址，自動讀取並產生快捷指令。</div>
+          <div class="app-desc">輸入相同 App 名稱（如 Notion、GitHub）可於同一程式底下綁定多個頁面網址，系統會自動讀取並產生專屬提示詞指令。</div>
           <div class="app-input-row">
-            <input id="input-custom-app-name" class="capsule-input input-app-name" placeholder="App 名稱">
-            <input id="input-custom-app-label" class="capsule-input input-label-field" placeholder="標籤(選填)">
-            <input id="input-custom-app-url" class="capsule-input input-url-field" placeholder="貼上應用程式或網頁連結 https://...">
+            <input id="input-custom-app-name" class="capsule-input" style="width:120px;padding:7px 11px;font-size:12px;" placeholder="App 名稱">
+            <input id="input-custom-app-label" class="capsule-input" style="width:105px;padding:7px 11px;font-size:12px;" placeholder="連結標籤(選填)">
+            <input id="input-custom-app-url" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上應用程式或網頁連結 https://...">
             <button class="pill-btn active spring-btn" onclick="addAndScanCustomApp()">新增並讀取</button>
           </div>
-          <div id="preview-custom-apps" class="app-group-list"></div>
-          <div id="preview-auto-prompts-wrap" class="auto-prompt-section hidden">
-            <div class="auto-prompt-heading">⚡ 已自動生成的提示詞指令（同步至快捷標籤）</div>
-            <div id="preview-auto-prompts" class="app-sublink-list"></div>
+          <div id="preview-custom-apps" style="display:flex;flex-direction:column;gap:8px;"></div>
+          <div id="preview-auto-prompts-wrap" class="hidden" style="margin-top:4px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.12);">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <strong style="font-size:12px;color:#fbcfe8;">⚡ 已自動生成的提示詞指令（已同步至快捷標籤）</strong>
+            </div>
+            <div id="preview-auto-prompts" style="display:flex;flex-direction:column;gap:5px;"></div>
           </div>
         </div>
 
-        <!-- Google 日曆（綁定多組日曆連結讀取行程） -->
-        <div class="app-connect-card accent-pink-card">
+        <!-- Google 日曆（改採綁定多組連結讀取資料） -->
+        <div class="app-connect-card" style="border-color:rgba(244,114,182,0.42);background:linear-gradient(135deg,rgba(219,39,119,0.1),rgba(147,51,234,0.1));">
           <div class="app-card-top">
-            <div class="app-card-title">📅 Google 日曆（多日曆連結讀取行程）</div>
+            <strong style="font-size:14px;">Google 日曆（綁定多組日曆連結讀取行程）</strong>
             <span id="badge-gcal" class="app-badge">0 組連結</span>
           </div>
-          <div class="app-desc">可綁定多個日曆（個人、工作、共用日曆）。請貼上 Google 日曆「整合日曆」中的 <strong>iCal 格式秘密網址（.ics）</strong>、公開網址或日曆 ID。</div>
-          <div id="preview-gcal" class="app-sublink-list"></div>
+          <div class="app-desc">可綁定多個日曆（如個人、工作、共用日曆）。請於 Google 日曆「設定和共用 → 整合日曆」複製 <strong>iCal 格式秘密網址（.ics）</strong>、公開網址或日曆 ID 貼上即可直接讀取行程。</div>
+          <div id="preview-gcal" style="display:flex;flex-direction:column;gap:5px;"></div>
           <div class="app-input-row">
-            <input id="input-gcal-label" class="capsule-input input-label-field" placeholder="標籤(如:工作)">
-            <input id="input-gcal-profile" class="capsule-input input-url-field" placeholder="貼上 iCal (.ics) 秘密網址、公開連結或日曆 ID...">
+            <input id="input-gcal-label" class="capsule-input" style="width:110px;padding:7px 11px;font-size:12px;" placeholder="標籤(如:工作)">
+            <input id="input-gcal-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 iCal (.ics) 秘密網址、公開連結或日曆 ID...">
             <button class="pill-btn active spring-btn" onclick="saveProfileLink('gcal')">新增連結</button>
             <button class="pill-btn spring-btn" onclick="triggerProfileRead('gcal')">讀取全部行程</button>
           </div>
         </div>
 
         <!-- Google Maps 地圖連結與路線導航 -->
-        <div class="app-connect-card accent-pink-card">
+        <div class="app-connect-card" style="border-color:rgba(244,114,182,0.34);background:linear-gradient(135deg,rgba(219,39,119,0.08),rgba(147,51,234,0.08));">
           <div class="app-card-top">
-            <div class="app-card-title">🗺️ Google Maps（預設起點與多組地圖清單）</div>
+            <strong style="font-size:14px;">Google Maps（預設起點與多組地圖清單連結）</strong>
             <span id="badge-gmaps" class="app-badge">未連結</span>
           </div>
-          <div class="app-desc">設定預設出發地或 GPS 定位，並可綁定多組 Google Maps 個人清單或景點地圖網址。</div>
+          <div class="app-desc">設定預設出發地或 GPS 定位，並可綁定多組 Google Maps 個人清單／景點地圖網址。</div>
           <div id="preview-gmaps-status" class="bound-link-preview hidden"></div>
-          <div id="preview-gmaps" class="app-sublink-list"></div>
+          <div id="preview-gmaps" style="display:flex;flex-direction:column;gap:5px;"></div>
           <div class="app-input-row">
-            <input id="input-gmaps-home" class="capsule-input input-url-field" placeholder="預設出發地（如：高雄車站、台南市東區）...">
+            <input id="input-gmaps-home" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="預設出發地（如：高雄車站、台南市東區）...">
             <button class="pill-btn active spring-btn" onclick="saveGoogleMapsConfig()">儲存起點</button>
             <button class="pill-btn spring-btn" onclick="requestMapsGpsLocation()">即時 GPS 定位</button>
           </div>
           <div class="app-input-row">
-            <input id="input-gmaps-label" class="capsule-input input-label-field" placeholder="清單標籤">
-            <input id="input-gmaps-profile" class="capsule-input input-url-field" placeholder="貼上 Google Maps 清單或地圖網址...">
+            <input id="input-gmaps-label" class="capsule-input" style="width:110px;padding:7px 11px;font-size:12px;" placeholder="清單標籤">
+            <input id="input-gmaps-profile" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 Google Maps 清單或地圖網址...">
             <button class="pill-btn active spring-btn" onclick="saveGoogleMapsConfig()">新增地圖連結</button>
           </div>
         </div>
@@ -421,18 +419,18 @@
         <!-- 郵箱帳號 -->
         <div class="app-connect-card">
           <div class="app-card-top">
-            <div class="app-card-title">✉️ 郵箱帳號整合（Gmail / Outlook 等）</div>
+            <strong style="font-size:14px;">郵箱帳號整合（Gmail / Outlook 等）</strong>
             <span id="badge-emails" class="app-badge">0 組信箱</span>
           </div>
           <div class="app-desc">新增多組信箱帳號接收通知提示，並可一鍵直接前往該信箱發送新郵件。</div>
-          <div id="preview-emails" class="app-sublink-list"></div>
+          <div id="preview-emails" style="display:flex;flex-direction:column;gap:5px;"></div>
           <div class="app-input-row">
-            <select id="input-email-provider" class="capsule-select input-label-field">
+            <select id="input-email-provider" class="capsule-select" style="width:105px;padding:7px 10px;font-size:12px;">
               <option value="gmail">Gmail</option>
               <option value="outlook">Outlook</option>
               <option value="other">其他信箱</option>
             </select>
-            <input id="input-email-addr" class="capsule-input input-url-field" placeholder="輸入信箱帳號...">
+            <input id="input-email-addr" class="capsule-input" style="flex:1;min-width:130px;padding:7px 12px;font-size:12px;" placeholder="輸入信箱帳號...">
             <button class="pill-btn active spring-btn" onclick="addBoundEmailAccount()">新增</button>
           </div>
         </div>
@@ -440,14 +438,14 @@
         <!-- Spotify -->
         <div class="app-connect-card">
           <div class="app-card-top">
-            <div class="app-card-title">🎵 Spotify（多組歌單與個人檔案）</div>
+            <strong style="font-size:14px;">Spotify（可綁定多組歌單與個人檔案）</strong>
             <span id="badge-spotify" class="app-badge">0 組連結</span>
           </div>
           <div class="app-desc">可同時綁定多個 Spotify 個人檔案、歌單或 Podcast 連結，自動讀取曲目資訊並產生指令。</div>
-          <div id="preview-spotify" class="app-sublink-list"></div>
+          <div id="preview-spotify" style="display:flex;flex-direction:column;gap:5px;"></div>
           <div class="app-input-row">
-            <input id="input-spotify-label" class="capsule-input input-label-field" placeholder="歌單標籤">
-            <input id="input-spotify-profile" class="capsule-input input-url-field" placeholder="貼上 Spotify 個人檔案或歌單網址...">
+            <input id="input-spotify-label" class="capsule-input" style="width:110px;padding:7px 11px;font-size:12px;" placeholder="歌單標籤">
+            <input id="input-spotify-profile" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 Spotify 個人檔案或歌單網址...">
             <button class="pill-btn active spring-btn" onclick="saveProfileLink('spotify')">新增連結</button>
             <button class="pill-btn spring-btn" onclick="triggerProfileRead('spotify')">分析全部</button>
           </div>
@@ -456,13 +454,13 @@
         <!-- YouTube -->
         <div class="app-connect-card">
           <div class="app-card-top">
-            <div class="app-card-title">▶️ YouTube / YouTube Music（多頻道／播放清單）</div>
+            <strong style="font-size:14px;">YouTube / YouTube Music（支援多頻道／播放清單）</strong>
             <span id="badge-youtube" class="app-badge">0 組連結</span>
           </div>
-          <div id="preview-youtube" class="app-sublink-list"></div>
+          <div id="preview-youtube" style="display:flex;flex-direction:column;gap:5px;"></div>
           <div class="app-input-row">
-            <input id="input-youtube-label" class="capsule-input input-label-field" placeholder="頻道標籤">
-            <input id="input-youtube-profile" class="capsule-input input-url-field" placeholder="貼上 YouTube 頻道、播放清單或 @帳號...">
+            <input id="input-youtube-label" class="capsule-input" style="width:110px;padding:7px 11px;font-size:12px;" placeholder="頻道標籤">
+            <input id="input-youtube-profile" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 YouTube 頻道、播放清單或 @帳號...">
             <button class="pill-btn active spring-btn" onclick="saveProfileLink('youtube')">新增連結</button>
             <button class="pill-btn spring-btn" onclick="triggerProfileRead('youtube')">分析全部</button>
           </div>
@@ -471,13 +469,13 @@
         <!-- Instagram -->
         <div class="app-connect-card">
           <div class="app-card-top">
-            <div class="app-card-title">📸 Instagram（IG 多組帳號連結）</div>
+            <strong style="font-size:14px;">Instagram（IG 支援多組帳號連結）</strong>
             <span id="badge-ig" class="app-badge">0 組連結</span>
           </div>
-          <div id="preview-ig" class="app-sublink-list"></div>
+          <div id="preview-ig" style="display:flex;flex-direction:column;gap:5px;"></div>
           <div class="app-input-row">
-            <input id="input-instagram-label" class="capsule-input input-label-field" placeholder="帳號標籤">
-            <input id="input-instagram-profile" class="capsule-input input-url-field" placeholder="貼上 IG 個人主頁網址或 @帳號...">
+            <input id="input-instagram-label" class="capsule-input" style="width:110px;padding:7px 11px;font-size:12px;" placeholder="帳號標籤">
+            <input id="input-instagram-profile" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 IG 個人主頁網址或 @帳號...">
             <button class="pill-btn active spring-btn" onclick="saveProfileLink('instagram')">新增連結</button>
             <button class="pill-btn spring-btn" onclick="triggerProfileRead('instagram')">分析全部</button>
           </div>
@@ -486,32 +484,32 @@
         <!-- Threads -->
         <div class="app-connect-card">
           <div class="app-card-top">
-            <div class="app-card-title">🧵 Threads / 個人網站（多組連結）</div>
+            <strong style="font-size:14px;">Threads / 個人網站（支援多組連結）</strong>
             <span id="badge-threads" class="app-badge">0 組連結</span>
           </div>
-          <div id="preview-threads" class="app-sublink-list"></div>
+          <div id="preview-threads" style="display:flex;flex-direction:column;gap:5px;"></div>
           <div class="app-input-row">
-            <input id="input-threads-label" class="capsule-input input-label-field" placeholder="連結標籤">
-            <input id="input-threads-profile" class="capsule-input input-url-field" placeholder="貼上 Threads 或個人網站連結...">
+            <input id="input-threads-label" class="capsule-input" style="width:110px;padding:7px 11px;font-size:12px;" placeholder="連結標籤">
+            <input id="input-threads-profile" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 Threads 或個人網站連結...">
             <button class="pill-btn active spring-btn" onclick="saveProfileLink('threads')">新增連結</button>
             <button class="pill-btn spring-btn" onclick="triggerProfileRead('threads')">分析全部</button>
           </div>
         </div>
 
         <!-- 帳戶資料雲端同步中心 -->
-        <div class="app-connect-card">
+        <div class="app-connect-card" style="border-color:rgba(192,132,252,0.35);">
           <div class="app-card-top">
-            <div class="app-card-title">☁️ 帳號雲端同步與備份</div>
+            <strong style="font-size:14px;">帳號雲端同步與備份</strong>
             <span id="badge-cloud" class="app-badge">本機已同步</span>
           </div>
           <div class="app-desc">金鑰、地圖設定、多組連結網址、自動化提示詞與聊天記錄皆已綁定帳號自動儲存；填入 GAS 雲端網址可即時跨裝置同步。</div>
           <div id="cloud-url-row" class="app-input-row">
-            <input id="input-gas-url" class="capsule-input input-url-field" placeholder="貼上 Google Apps Script 同步網址...">
+            <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Google Apps Script 同步網址...">
             <button class="pill-btn active spring-btn" onclick="saveCloudSyncUrl()">連結雲端</button>
           </div>
           <div class="app-input-row">
-            <button class="pill-btn spring-btn" style="flex:1;justify-content:center;" onclick="syncFullAccountNow()">立即同步帳號資料</button>
-            <button class="pill-btn spring-btn" style="flex:1;justify-content:center;" onclick="exportAccountBackup()">匯出帳號備份檔</button>
+            <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;" onclick="syncFullAccountNow()">立即同步帳號資料</button>
+            <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;" onclick="exportAccountBackup()">匯出帳號備份檔</button>
           </div>
         </div>
       </div>
@@ -523,29 +521,29 @@
     <div class="apps-modal-card">
       <div class="drawer-header">
         <div>
-          <div class="modal-title">使用者管理清單（管理員專屬）</div>
-          <div class="modal-subtitle">接收註冊請求、授予權限，或關閉已授權帳號</div>
+          <strong style="font-size:16px;">使用者管理清單（管理員專屬）</strong>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">接收註冊請求、授予權限，或關閉已授權帳號</div>
         </div>
         <button class="pill-btn spring-btn" onclick="closeUserAdminModal()">關閉</button>
       </div>
 
       <div class="apps-scroll">
-        <div class="app-connect-card accent-pink-card">
+        <div class="app-connect-card" style="border-color:rgba(244,114,182,0.38);">
           <div class="app-card-top">
-            <div class="app-card-title" style="color:#fbcfe8;">一、接收請求（待審核申請）</div>
+            <strong style="font-size:14px;color:#fbcfe8;">一、接收請求（待審核申請）</strong>
             <span id="admin-pending-count-tag" class="app-badge connected">0 筆待審</span>
           </div>
           <div class="app-desc">用戶於註冊頁面提交請求後顯示於此。同意後自動加入下方使用者清單並啟用權限；不同意則無法註冊。</div>
-          <div id="admin-pending-list" class="app-sublink-list"></div>
+          <div id="admin-pending-list" style="display:flex;flex-direction:column;gap:8px;"></div>
         </div>
 
         <div class="app-connect-card">
           <div class="app-card-top">
-            <div class="app-card-title" style="color:#e9d5ff;">二、授予權限（已授權使用者清單）</div>
+            <strong style="font-size:14px;color:#e9d5ff;">二、授予權限（已授權使用者清單）</strong>
             <span id="admin-approved-count-tag" class="app-badge">0 位成員</span>
           </div>
           <div class="app-desc">若關閉某位使用者或管理員權限，該帳號將從應用程式內部資料庫刪除，須重新註冊並經同意後方可使用。</div>
-          <div id="admin-approved-list" class="app-sublink-list"></div>
+          <div id="admin-approved-list" style="display:flex;flex-direction:column;gap:8px;"></div>
         </div>
       </div>
     </div>
@@ -555,9 +553,9 @@
   <div id="drawer-backdrop" class="drawer-backdrop" onclick="closeDrawer()"></div>
   <div id="bottom-drawer" class="bottom-drawer">
     <div class="drawer-handle" onclick="closeDrawer()"></div>
-    <div class="drawer-header" style="padding:4px 0 10px;">
+    <div class="drawer-header">
       <strong style="font-size:15px;">快捷工具與自動化指令</strong>
-      <button class="pill-btn spring-btn btn-xs" onclick="closeDrawer()">關閉</button>
+      <button class="pill-btn spring-btn" onclick="closeDrawer()">關閉</button>
     </div>
 
     <div class="shared-pool-box">
@@ -571,19 +569,22 @@
     <div id="mobile-admin-box" class="admin-panel-box hidden">
       <div style="display:flex;align-items:center;justify-content:space-between;">
         <strong style="font-size:12px;color:#fbcfe8;">管理員新增金鑰（自動存入帳戶同步）</strong>
-        <span class="role-pill admin-badge">管理員</span>
+        <span class="role-pill admin-badge" style="font-size:10px;padding:2px 8px;">管理員</span>
       </div>
       <div class="key-box">
-        <input id="mobile-key-input" class="capsule-input" placeholder="貼上 AIzaSy... 或 gsk_...">
+        <input id="mobile-key-input" class="capsule-input" style="padding:9px 14px;font-size:13px;" placeholder="貼上 AIzaSy... 或 gsk_...">
         <button class="pill-btn active spring-btn" onclick="quickAddKey('mobile-key-input')">新增</button>
       </div>
       <div id="mobile-shared-keys-list" class="key-chip-list"></div>
-      <button class="pill-btn spring-btn btn-xs" style="width:100%;justify-content:center;" onclick="copyPermanentCodeSnippet()">複製永久程式碼（寫入軟體）</button>
+      <div style="display:flex;gap:6px;">
+        <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;padding:7px;" onclick="copyPermanentCodeSnippet()">複製永久程式碼（寫入軟體）</button>
+      </div>
     </div>
 
     <div id="mobile-quick-list" class="drawer-grid"></div>
   </div>
 
+  <!-- 依序載入拆分後的 JS 模組 -->
   <script src="js/config.js"></script>
   <script src="js/auth-sync.js"></script>
   <script src="js/tools-services.js"></script>
