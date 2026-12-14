@@ -368,3 +368,16 @@ body.page-hidden *::after {
   visibility: visible !important;
   pointer-events: auto !important;
 }
+/* 手機與 Android App 頂部安全距離：避開前鏡頭與狀態列 */
+@media (max-width: 768px) {
+  .main-workspace .top-bar,
+  header.top-bar {
+    margin-top: max(32px, calc(env(safe-area-inset-top, 0px) + 12px)) !important;
+  }
+
+  /* 彈窗開啟時同步避開頂部前鏡頭，避免右上角「關閉」按鈕被擋住 */
+  .modal-overlay.open .apps-modal-card {
+    margin-top: max(28px, env(safe-area-inset-top, 28px)) !important;
+    max-height: calc(100dvh - 44px) !important;
+  }
+}
