@@ -340,3 +340,23 @@ body.page-hidden *::after {
   animation-play-state: paused !important;
   transition: none !important;
 }
+/* 移除底部訊息輸入框的內部方框與聚焦邊框 */
+.composer-bar .composer-input,
+#input.composer-input {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+}
+
+.composer-bar .composer-input:focus,
+.composer-bar .composer-input:focus-visible,
+#input.composer-input:focus,
+#input.composer-input:focus-visible {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
