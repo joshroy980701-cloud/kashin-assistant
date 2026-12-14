@@ -1,10 +1,8 @@
 /* =========================================================================
-   Kashin Assistant 120Hz 高更新率與萬用彈窗結構自動修復引擎
+   Kashin Assistant 120Hz 高更新率與流暢串流引擎
    ========================================================================= */
 (function initHighRefreshEngine() {
   'use strict';
-
-  const OVERLAY_SELECTOR = '.modal-overlay, .bottom-drawer, .drawer-backdrop, .context-menu-overlay, [id$="-modal"]';
 
   /* 1. VSync 讀寫分離排程器 */
   const readQueue = [];
@@ -176,80 +174,6 @@
     }
   }
 
-  /* 4. 萬用彈窗 DOM 抽離與單一視窗互斥保護（不限 ID 名稱） */
-  function repairOverlayDomTree() {
-    if (!document.body) return;
-    document.querySelectorAll(OVERLAY_SELECTOR).forEach(el => {
-      if (el.parentElement !== document.body) {
-        document.body.appendChild(el);
-      }
-    });
-  }
-
-  function closeAllOverlaysExcept(keepSet) {
-    document.querySelectorAll(OVERLAY_SELECTOR).forEach(el => {
-      if (keepSet && keepSet.has(el)) return;
-      el.classList.remove('open');
-    });
-  }
-
-  function setupUniversalOverlayGuard() {
-    repairOverlayDomTree();
-    if (window.__kashinUniversalOverlayGuard) return;
-    window.__kashinUniversalOverlayGuard = true;
-
-    // 點擊頂部功能列任何按鈕前，先確保所有彈窗已移至 body 根層級並關閉舊視窗
-    document.addEventListener('click', (e) => {
-      const triggerBtn = e.target.closest('.top-bar button, .top-bar .pill-btn, .feature-ribbon button, .feature-ribbon .pill-btn');
-      if (!triggerBtn) return;
-      repairOverlayDomTree();
-      closeAllOverlaysExcept(null);
-    }, true);
-
-    // 監聽任何彈窗加上 .open 時，強制互斥並立即觸發圖層繪製
-    let handlingMutation = false;
-    const classObserver = new MutationObserver((mutations) => {
-      if (handlingMutation) return;
-      for (const m of mutations) {
-        const target = m.target;
-        if (!(target instanceof HTMLElement)) continue;
-        if (!target.matches(OVERLAY_SELECTOR)) continue;
-
-        if (target.classList.contains('open')) {
-          handlingMutation = true;
-          try {
-            if (target.parentElement !== document.body) {
-              document.body.appendChild(target);
-            }
-            target.classList.remove('hidden');
-            const keep = new Set([target]);
-            if (target.id === 'bottom-drawer') {
-              const bd = document.getElementById('drawer-backdrop');
-              if (bd) {
-                bd.classList.remove('hidden');
-                bd.classList.add('open');
-                keep.add(bd);
-              }
-            }
-            closeAllOverlaysExcept(keep);
-            void target.offsetHeight;
-          } finally {
-            handlingMutation = false;
-          }
-          break;
-        }
-      }
-    });
-
-    if (document.body) {
-      classObserver.observe(document.body, {
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['class']
-      });
-    }
-  }
-
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       setTimeout(() => measureDisplayRefreshRate(20), 120);
@@ -257,10 +181,8 @@
   });
 
   function boot120HzModules() {
-    repairOverlayDomTree();
     measureDisplayRefreshRate(24);
     setup120HzChatScroller();
-    setupUniversalOverlayGuard();
   }
 
   if (document.readyState === 'loading') {
@@ -268,5 +190,4 @@
   } else {
     boot120HzModules();
   }
-  window.addEventListener('load', setupUniversalOverlayGuard);
 })();
