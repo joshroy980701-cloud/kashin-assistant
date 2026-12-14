@@ -82,6 +82,15 @@ select,
 .wake-orb-ring,
 .stagger-item {
   animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+#auth-screen:not(.hidden),
+#register-screen:not(.hidden),
+#app-screen:not(.hidden) {
+  opacity: 1 !important;
+  visibility: visible !important;
 }
 
 .status-pulse {
