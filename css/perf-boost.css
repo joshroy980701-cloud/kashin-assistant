@@ -1,6 +1,21 @@
 /* =========================================================================
-   Kashin Assistant 120Hz 高更新率與低延遲介面樣式層
+   Kashin Assistant 深海曜石藍主題與低功耗硬體優化層
    ========================================================================= */
+
+:root {
+  --bg-obsidian: #040812;
+  --surface-navy: rgba(10, 18, 36, 0.94);
+  --surface-elevated: rgba(15, 27, 51, 0.88);
+  --surface-input: rgba(7, 13, 27, 0.92);
+  --accent-primary: #2563eb;
+  --accent-deep: #1d4ed8;
+  --accent-sky: #38bdf8;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-highlight: #dbeafe;
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-accent: rgba(59, 130, 246, 0.42);
+}
 
 /* 1. 確保所有 .hidden 元素絕對隱藏且不攔截點擊 */
 [hidden],
@@ -9,9 +24,12 @@
   pointer-events: none !important;
 }
 
-/* 2. 消除觸控 300ms 延遲 */
+/* 2. 全站深海藍基底與零延遲觸控 */
 html,
 body {
+  background: radial-gradient(circle at 18% 12%, #0c1c3d 0%, #060d1f 48%, #03060f 100%) !important;
+  background-color: #040812 !important;
+  color: var(--text-primary) !important;
   touch-action: manipulation;
   -webkit-font-smoothing: antialiased;
 }
@@ -33,7 +51,158 @@ select,
   touch-action: pan-x manipulation;
 }
 
-/* 3. 頂部工具列與輸入列層級高於聊天視窗 */
+/* 3. 硬體降載：全面關閉耗電的 backdrop-filter 即時模糊與重陰影，改用高質感微光邊框 */
+.obsidian-panel,
+.auth-card,
+.top-bar,
+.composer-bar,
+.desktop-sidebar,
+.apps-modal-card,
+.bottom-drawer,
+.context-menu-sheet,
+.msg-bubble,
+.shared-pool-box,
+.admin-panel-box,
+.app-connect-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: var(--surface-navy) !important;
+  border-color: var(--border-subtle) !important;
+  box-shadow: inset 0 1px 0 rgba(148, 163, 184, 0.08), 0 8px 24px rgba(2, 6, 23, 0.45) !important;
+}
+
+.app-connect-card,
+.shared-pool-box,
+.admin-panel-box {
+  background: var(--surface-elevated) !important;
+}
+
+/* 停用閒置無限循環動畫以降低 GPU/CPU 消耗 */
+.status-pulse,
+.wake-orb-ring,
+.stagger-item {
+  animation: none !important;
+}
+
+.status-pulse {
+  background: #38bdf8 !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2) !important;
+}
+
+/* 4. 登入頁面 4893.png 品牌圖像容器 */
+.brand-orb {
+  width: 82px !important;
+  height: 82px !important;
+  padding: 0 !important;
+  border-radius: 22px !important;
+  overflow: hidden !important;
+  background: linear-gradient(145deg, #0f2347, #071126) !important;
+  border: 1.5px solid rgba(96, 165, 250, 0.45) !important;
+  box-shadow: 0 10px 26px rgba(3, 10, 28, 0.65), inset 0 1px 0 rgba(191, 219, 254, 0.25) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.brand-orb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.brand-title {
+  color: #f8fafc !important;
+  letter-spacing: 0.01em;
+}
+
+/* 5. 深藍按鈕、漸層與輸入框質感 */
+.pill-btn {
+  background: rgba(15, 27, 51, 0.85) !important;
+  border: 1px solid rgba(148, 163, 184, 0.2) !important;
+  color: #e2e8f0 !important;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease !important;
+}
+
+.pill-btn:hover {
+  background: rgba(23, 42, 78, 0.95) !important;
+  border-color: rgba(96, 165, 250, 0.45) !important;
+}
+
+.pill-btn.active,
+.gradient-accent,
+.send-icon-btn {
+  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 58%, #0284c7 100%) !important;
+  border: 1px solid rgba(147, 197, 253, 0.45) !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+.pill-btn.danger {
+  background: rgba(127, 29, 29, 0.32) !important;
+  border-color: rgba(248, 113, 113, 0.35) !important;
+  color: #fecaca !important;
+}
+
+.circle-icon-btn {
+  background: rgba(15, 27, 51, 0.9) !important;
+  border: 1px solid rgba(96, 165, 250, 0.28) !important;
+  color: #dbeafe !important;
+}
+
+.capsule-input,
+.capsule-select,
+.search-pill,
+.composer-input {
+  background: var(--surface-input) !important;
+  border: 1px solid rgba(96, 165, 250, 0.24) !important;
+  color: #f1f5f9 !important;
+}
+
+.capsule-input:focus,
+.capsule-select:focus,
+.search-pill:focus,
+.composer-input:focus {
+  border-color: #38bdf8 !important;
+  outline: none !important;
+}
+
+/* 6. 徽章、角色標籤與對話氣泡深藍配色 */
+.role-pill,
+.admin-badge,
+.app-badge.connected {
+  background: rgba(37, 99, 235, 0.24) !important;
+  border: 1px solid rgba(96, 165, 250, 0.42) !important;
+  color: #dbeafe !important;
+}
+
+.badge-count {
+  background: #2563eb !important;
+  color: #ffffff !important;
+}
+
+.bound-link-preview {
+  background: rgba(15, 27, 51, 0.85) !important;
+  border: 1px solid rgba(59, 130, 246, 0.28) !important;
+}
+
+.msg-bubble.user {
+  background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%) !important;
+  border: 1px solid rgba(147, 197, 253, 0.35) !important;
+  color: #f8fafc !important;
+}
+
+.msg-bubble.bot {
+  background: rgba(11, 20, 40, 0.94) !important;
+  border: 1px solid rgba(96, 165, 250, 0.22) !important;
+  color: #e2e8f0 !important;
+}
+
+.voice-wave-bar {
+  background: #38bdf8 !important;
+}
+
+/* 7. 頂部工具列與聊天視窗層級 */
 .top-bar,
 .composer-bar {
   position: relative;
@@ -45,7 +214,6 @@ select,
   z-index: 45;
 }
 
-/* 4. 聊天視窗原生慣性捲動 */
 #chat {
   position: relative;
   z-index: 1;
@@ -54,13 +222,7 @@ select,
   -webkit-overflow-scrolling: touch;
 }
 
-#chat .obsidian-panel,
-#chat .msg-bubble {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-/* 5. 彈窗與工具匣開啟時的層級保護（不干擾各自原本的關閉狀態） */
+/* 8. 彈窗與工具匣開啟時的層級保護 */
 .modal-overlay.open,
 .modal-overlay.active {
   display: flex !important;
@@ -90,7 +252,7 @@ select,
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(14, 12, 22, 0.94);
+  background: rgba(8, 15, 31, 0.96) !important;
   padding-top: 6px;
   padding-bottom: 8px;
 }
@@ -103,23 +265,23 @@ select,
   justify-content: center;
 }
 
-/* 6. 精準路線演算比對卡片 */
+/* 9. 精準路線演算比對卡片（深藍配色） */
 .route-compare-card {
   align-self: flex-start;
   max-width: min(94%, 520px);
   padding: 12px 14px;
   margin: 4px 0 10px;
   border-radius: 18px;
-  background: rgba(18, 15, 29, 0.92);
-  border: 1px solid rgba(244, 114, 182, 0.36);
+  background: rgba(10, 18, 36, 0.95);
+  border: 1px solid rgba(59, 130, 246, 0.4);
 }
 
 .route-option-row {
   padding: 7px 10px;
   margin-top: 6px;
   border-radius: 12px;
-  background: rgba(10, 8, 18, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(6, 12, 26, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.14);
 }
 
 .route-badge-shortest {
@@ -131,17 +293,17 @@ select,
 .route-badge-fastest {
   font-size: 11px;
   font-weight: 700;
-  color: #fbcfe8;
+  color: #7dd3fc;
 }
 
 .route-steps-details {
   margin-top: 8px;
   padding: 6px 10px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(30, 58, 138, 0.22);
 }
 
-/* 7. 頂部即時更新率徽章 */
+/* 10. 頂部即時更新率徽章 */
 .hz-pill {
   display: inline-flex;
   align-items: center;
@@ -150,19 +312,19 @@ select,
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.03em;
-  color: #f9a8d4;
-  background: rgba(219, 39, 119, 0.16);
-  border: 1px solid rgba(244, 114, 182, 0.35);
+  color: #93c5fd;
+  background: rgba(29, 78, 216, 0.22);
+  border: 1px solid rgba(96, 165, 250, 0.38);
   user-select: none;
 }
 
 .hz-pill.high-hz {
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.16);
-  border-color: rgba(52, 211, 153, 0.4);
+  color: #7dd3fc;
+  background: rgba(2, 132, 199, 0.22);
+  border-color: rgba(56, 189, 248, 0.42);
 }
 
-/* 8. 背景分頁待機時凍結裝飾動畫 */
+/* 11. 背景分頁待機時凍結所有轉場 */
 body.page-hidden *,
 body.page-hidden *::before,
 body.page-hidden *::after {
