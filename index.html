@@ -169,7 +169,7 @@
         <!-- 功能標籤列 -->
         <div class="feature-ribbon">
           <button class="pill-btn active spring-btn" onclick="openAllFeaturesModal()">全功能中心</button>
-          <button class="pill-btn spring-btn" onclick="openAppsModal()">連結應用程式</button>
+          <button id="ribbon-apps-btn" type="button" class="pill-btn spring-btn" onclick="forceOpenAppsModal(event)">連結應用程式</button>
           <button id="mobile-user-mgmt-btn" class="pill-btn spring-btn hidden" style="border-color:rgba(96,165,250,0.45);color:#dbeafe;" onclick="openUserAdminModal()">
             使用者管理
             <span id="mobile-pending-badge" class="badge-count hidden">0</span>
@@ -610,5 +610,57 @@
   <script src="js/ai-chat.js?v=1224"></script>
   <script src="js/app-launcher.js?v=1224"></script>
   <script src="js/voice.js?v=1224"></script>
+  <script>
+  function forceOpenAppsModal(e) {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const modal = document.getElementById('apps-modal');
+    if (!modal) return;
+
+    // 確保帳號識別不為空
+    if (typeof currentUser !== 'undefined' && currentUser && !currentUser.email) {
+      try {
+        const saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
+        currentUser.email = (saved && saved.email) ? saved.email.toLowerCase() : 'guest@local';
+      } catch (err) {
+        currentUser.email = 'guest@local';
+      }
+    }
+
+    modal.classList.remove('hidden');
+    modal.classList.add('open');
+    modal.style.cssText = 'display:flex !important; position:fixed !important; inset:0 !important; z-index:9999 !important; opacity:1 !important; visibility:visible !important; pointer-events:auto !important;';
+
+    const card = modal.querySelector('.apps-modal-card');
+    if (card) {
+      card.style.cssText = 'display:flex !important; opacity:1 !important; transform:none !important; visibility:visible !important; pointer-events:auto !important;';
+    }
+
+    if (typeof refreshProfileBadges === 'function') {
+      try { refreshProfileBadges(); } catch (err) {}
+    }
+  }
+
+  window.openAppsModal = forceOpenAppsModal;
+
+  window.closeAppsModal = function () {
+    const modal = document.getElementById('apps-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    modal.style.display = 'none';
+  };
+
+  // 直接綁定行動裝置觸控與點擊事件，避免被橫向滑動列吞掉
+  document.addEventListener('DOMContentLoaded', function () {
+    const btn = document.getElementById('ribbon-apps-btn');
+    if (btn) {
+      btn.addEventListener('touchend', function (e) {
+        forceOpenAppsModal(e);
+      }, { passive: false });
+    }
+  });
+</script>
 </body>
 </html>
