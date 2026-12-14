@@ -1188,9 +1188,18 @@ function renderRouteComparisonCard(routeBundle) {
 
 async function handlePlanCompleteRoute(args, accountKey) {
   const destinationRaw = String(args.destination || '').trim();
-  if (!destinationRaw) {
-    return { status: 'missing_destination', message: '請提供明確的目的地名稱或地址。' };
-  }
+    if (originPoint && destPoint) {
+    straightKm = Number(haversineDistanceKm(originPoint.lat, originPoint.lng, destPoint.lat, destPoint.lng).toFixed(2));
+
+    // 新增防呆：若出發地與目的地距離小於 50 公尺（例如預設出發地與目的地皆為「住家」）
+    if (straightKm < 0.05) {
+      return {
+        status: 'same_origin_destination',
+        verifiedOrigin: originPoint.displayName,
+        verifiedDestination: destPoint.displayName,
+        instructionForAI: '偵測到出發地與目的地距離小於 50 公尺（可能因未取得即時 GPS 定位，系統自動代入了與目的地相同的預設出發地）。請直接提醒使用者開啟手機 GPS 定位權限，或明確說出「從○○出發去住家」。'
+      };
+    }
 
   const mapsCfg = getMapsConfig(accountKey);
   const explicitOriginRaw = String(args.origin || '').trim();
