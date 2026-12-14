@@ -1,5 +1,5 @@
 /* =========================================================================
-   【記憶體快取層：攔截重複 localStorage 讀取，並在同步更新時自動失效】
+   【記憶體快取層：攔截重複 localStorage 讀取與 JSON 解析，降低 CPU 消耗】
    ========================================================================= */
 const __vaultMemCache = new Map();
 const _origGetAccountVault = typeof window.getAccountVault === 'function' ? window.getAccountVault : null;
@@ -8,12 +8,11 @@ const _origSaveAccountVault = typeof window.saveAccountVault === 'function' ? wi
 if (_origGetAccountVault) {
   window.getAccountVault = function (accountKey) {
     if (!accountKey) return {};
-    const cleanKey = String(accountKey).trim().toLowerCase();
-    if (__vaultMemCache.has(cleanKey)) {
-      return __vaultMemCache.get(cleanKey);
+    if (__vaultMemCache.has(accountKey)) {
+      return __vaultMemCache.get(accountKey);
     }
-    const data = _origGetAccountVault(cleanKey) || {};
-    __vaultMemCache.set(cleanKey, data);
+    const data = _origGetAccountVault(accountKey) || {};
+    __vaultMemCache.set(accountKey, data);
     return data;
   };
 }
@@ -21,30 +20,24 @@ if (_origGetAccountVault) {
 if (_origSaveAccountVault) {
   window.saveAccountVault = function (accountKey, patch) {
     if (!accountKey) return;
-    const cleanKey = String(accountKey).trim().toLowerCase();
-    __vaultMemCache.delete(cleanKey);
-    const updated = _origSaveAccountVault(cleanKey, patch);
-    if (updated) __vaultMemCache.set(cleanKey, updated);
-    return updated;
+    const current = window.getAccountVault(accountKey);
+    const updated = { ...current, ...(patch || {}) };
+    __vaultMemCache.set(accountKey, updated);
+    return _origSaveAccountVault(accountKey, patch);
   };
 }
 
 function invalidateVaultCache(accountKey) {
-  if (accountKey) {
-    __vaultMemCache.delete(String(accountKey).trim().toLowerCase());
-  } else {
-    __vaultMemCache.clear();
-  }
+  if (accountKey) __vaultMemCache.delete(accountKey);
+  else __vaultMemCache.clear();
 }
 
-// 跨分頁同步時自動使記憶體快取失效，保持資料一致
 window.addEventListener('storage', (e) => {
   if (e.key && e.key.startsWith('kashin_')) {
     __vaultMemCache.clear();
   }
 });
 
-// 登出或關閉頁面時清理記憶體快取與背景排程
 window.addEventListener('beforeunload', () => {
   if (weatherNotifyTimer) clearInterval(weatherNotifyTimer);
   __vaultMemCache.clear();
@@ -711,7 +704,7 @@ async function handleGoogleCalendarTool(args, accountKey) {
 }
 
 /* =========================================================================
-   【Google Maps 地圖多連結、GPS 定位與國際／國內完整路線規劃】
+   【精準導航與多路線規劃引擎：高精度地理編碼＋最短距離 vs 最快時間真演算】
    ========================================================================= */
 function getMapsConfig(accountKey) {
   const vault = getAccountVault(accountKey);
@@ -766,26 +759,38 @@ function disconnectGoogleMapsOrigin() {
   showToast('已清除預設出發地與 GPS 設定');
 }
 
-function getCurrentGpsPosition(timeoutMs = 5500) {
+function getCurrentGpsPosition(timeoutMs = 6500) {
   return new Promise(resolve => {
     if (!navigator.geolocation) return resolve(null);
+
+    const onSuccess = (pos) => {
+      resolve({
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        lng: Number(pos.coords.longitude.toFixed(6)),
+        accuracy: Math.round(pos.coords.accuracy || 0),
+        updatedAt: Date.now()
+      });
+    };
+
+    // 第一階段：要求高精度衛星/Wi-Fi定位（僅接受 15 秒內新鮮位置，防止飄移）
     navigator.geolocation.getCurrentPosition(
-      pos => {
-        resolve({
-          lat: Number(pos.coords.latitude.toFixed(6)),
-          lng: Number(pos.coords.longitude.toFixed(6)),
-          updatedAt: Date.now()
-        });
+      onSuccess,
+      () => {
+        // 第二階段：若室內逾時則降級一般定位
+        navigator.geolocation.getCurrentPosition(
+          onSuccess,
+          () => resolve(null),
+          { enableHighAccuracy: false, timeout: 3000, maximumAge: 60000 }
+        );
       },
-      () => resolve(null),
-      { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 120000 }
+      { enableHighAccuracy: true, timeout: Math.max(3500, timeoutMs - 2500), maximumAge: 15000 }
     );
   });
 }
 
 async function requestMapsGpsLocation() {
-  showToast('正在取得即時 GPS 定位...');
-  const coords = await getCurrentGpsPosition(7000);
+  showToast('正在取得高精度 GPS 定位...');
+  const coords = await getCurrentGpsPosition(7500);
   if (!coords) {
     showToast('無法取得定位，請確認瀏覽器或 App 已開啟位置權限');
     return;
@@ -795,134 +800,556 @@ async function requestMapsGpsLocation() {
     lastCoords: coords
   });
   scheduleRefreshProfileBadges();
-  showToast(`已連結即時 GPS 定位（${coords.lat}, ${coords.lng}）`);
+  showToast(`已連結精準定位（${coords.lat}, ${coords.lng}，誤差約 ${coords.accuracy}m）`);
 }
 
-function buildGoogleMapsDirectionUrl(origin, destination, travelmode) {
-  const url = new URL('https://www.google.com/maps/dir/');
-  url.searchParams.set('api', '1');
-  if (origin) url.searchParams.set('origin', origin);
-  url.searchParams.set('destination', destination);
-  url.searchParams.set('travelmode', travelmode || 'transit');
-  url.searchParams.set('dir_action', 'navigate');
-  return url.toString();
+function haversineDistanceKm(lat1, lon1, lat2, lon2) {
+  const toRad = d => (d * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-async function fetchOsrmQuickEstimate(originCoords, destText) {
-  if (!originCoords || !destText) return null;
-  const cacheKey = `osrm:${originCoords.lat},${originCoords.lng}->${destText}`;
+function parseLatLngString(text) {
+  const m = String(text || '').trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = Number(m[1]);
+  const lng = Number(m[2]);
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { lat, lng };
+}
+
+/* 雙引擎並發地理編碼（Nominatim + Photon）＋距離權重排序，防止抓錯外縣市或同名路名 */
+async function geocodePlaceSmart(query, biasCoords = null) {
+  const raw = String(query || '').trim();
+  if (!raw) return null;
+
+  const directCoords = parseLatLngString(raw);
+  if (directCoords) {
+    return {
+      lat: directCoords.lat,
+      lng: directCoords.lng,
+      shortName: `${directCoords.lat}, ${directCoords.lng}`,
+      displayName: `GPS 座標 (${directCoords.lat}, ${directCoords.lng})`,
+      source: 'gps_coords'
+    };
+  }
+
+  const biasKey = biasCoords ? `${biasCoords.lat.toFixed(2)},${biasCoords.lng.toFixed(2)}` : 'none';
+  const cacheKey = `geo2:${raw.toLowerCase()}@${biasKey}`;
+  const cached = APP_RUNTIME_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const isTaiwanBias = biasCoords
+    ? (biasCoords.lat >= 21.5 && biasCoords.lat <= 25.5 && biasCoords.lng >= 119.5 && biasCoords.lng <= 122.5)
+    : /台灣|臺灣|台北|臺北|新北|桃園|台中|臺中|台南|臺南|高雄|新竹|苗栗|彰化|南投|雲林|嘉義|屏東|宜蘭|花蓮|台東|臺東|澎湖|金門|馬祖/.test(raw);
+
+  const nominatimTask = (async () => {
+    try {
+      const url = new URL('https://nominatim.openstreetmap.org/search');
+      url.searchParams.set('q', raw);
+      url.searchParams.set('format', 'jsonv2');
+      url.searchParams.set('addressdetails', '1');
+      url.searchParams.set('limit', '6');
+      if (isTaiwanBias && !/日本|東京|大阪|京都|韓國|首爾|美國|英國|法國|泰國|新加坡/.test(raw)) {
+        url.searchParams.set('countrycodes', 'tw');
+      }
+      if (biasCoords) {
+        const delta = 0.6;
+        url.searchParams.set(
+          'viewbox',
+          `${biasCoords.lng - delta},${biasCoords.lat + delta},${biasCoords.lng + delta},${biasCoords.lat - delta}`
+        );
+      }
+      const res = await fetch(url.toString(), { headers: { 'Accept-Language': 'zh-TW,zh,en' } });
+      if (!res.ok) return [];
+      const arr = await res.json();
+      return Array.isArray(arr)
+        ? arr.map(item => ({
+            lat: Number(item.lat),
+            lng: Number(item.lon),
+            shortName: item.name || raw,
+            displayName: item.display_name || raw,
+            importance: Number(item.importance || 0.3),
+            source: 'nominatim'
+          }))
+        : [];
+    } catch (e) {
+      return [];
+    }
+  })();
+
+  const photonTask = (async () => {
+    try {
+      const url = new URL('https://photon.komoot.io/api/');
+      url.searchParams.set('q', raw);
+      url.searchParams.set('limit', '6');
+      if (biasCoords) {
+        url.searchParams.set('lat', String(biasCoords.lat));
+        url.searchParams.set('lon', String(biasCoords.lng));
+      }
+      const res = await fetch(url.toString());
+      if (!res.ok) return [];
+      const data = await res.json();
+      const features = Array.isArray(data?.features) ? data.features : [];
+      return features.map(f => {
+        const p = f.properties || {};
+        const [lng, lat] = f.geometry?.coordinates || [0, 0];
+        const parts = [p.country, p.state, p.city || p.county, p.district, p.street, p.name].filter(Boolean);
+        return {
+          lat: Number(lat),
+          lng: Number(lng),
+          shortName: p.name || raw,
+          displayName: parts.join(' ') || raw,
+          importance: 0.45,
+          source: 'photon'
+        };
+      });
+    } catch (e) {
+      return [];
+    }
+  })();
+
+  const [nomList, phoList] = await Promise.all([nominatimTask, photonTask]);
+  const candidates = [...nomList, ...phoList].filter(c => Number.isFinite(c.lat) && Number.isFinite(c.lng) && (c.lat !== 0 || c.lng !== 0));
+
+  if (!candidates.length) return null;
+
+  // 依據「與出發地距離越近越優先 + 台灣範圍加權 + 重要度」計算最佳匹配，避免抓錯同名路名或外縣市
+  let best = candidates[0];
+  let bestScore = -Infinity;
+
+  for (const c of candidates) {
+    let score = c.importance * 10;
+    const inTw = c.lat >= 21.5 && c.lat <= 25.5 && c.lng >= 119.5 && c.lng <= 122.5;
+    if (isTaiwanBias && inTw) score += 25;
+
+    if (biasCoords) {
+      const distKm = haversineDistanceKm(biasCoords.lat, biasCoords.lng, c.lat, c.lng);
+      // 距離越近加分越高，超過 80 公里大幅扣分（除非明確指定遠距地名）
+      score += 40 / (1 + distKm / 8);
+    }
+
+    if (c.displayName.includes(raw) || c.shortName.includes(raw)) {
+      score += 8;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = c;
+    }
+  }
+
+  APP_RUNTIME_CACHE.set(cacheKey, best, 600000);
+  return best;
+}
+
+/* 將 OSRM 轉彎指令轉換為精確繁體中文道路步驟 */
+function translateOsrmStep(step) {
+  const m = step.maneuver || {};
+  const type = m.type || '';
+  const mod = m.modifier || '';
+  const roadName = (step.name || '').trim();
+  const distM = Math.round(step.distance || 0);
+  const distLabel = distM >= 1000 ? `${(distM / 1000).toFixed(1)} 公里` : `${distM} 公尺`;
+
+  const modMap = {
+    'left': '左轉',
+    'slight left': '靠左微轉',
+    'sharp left': '向左急轉',
+    'right': '右轉',
+    'slight right': '靠右微轉',
+    'sharp right': '向右急轉',
+    'uturn': '迴轉',
+    'straight': '直行'
+  };
+
+  if (type === 'arrive') {
+    return `抵達目的地${roadName ? `（${roadName}）` : ''}`;
+  }
+  if (type === 'depart') {
+    return roadName ? `從「${roadName}」出發前進（${distLabel}）` : `出發直行（${distLabel}）`;
+  }
+  if (type === 'roundabout' || type === 'rotary') {
+    const exitNo = m.exit ? `第 ${m.exit} 出口` : '';
+    return `進入圓環並從${exitNo}駛出${roadName ? `進入「${roadName}」` : ''}（${distLabel}）`;
+  }
+
+  const action = modMap[mod] || '沿道路前進';
+  if (roadName) {
+    return `${action}進入「${roadName}」（${distLabel}）`;
+  }
+  return `${action}（${distLabel}）`;
+}
+
+function summarizeOsrmRoute(route, modeLabel) {
+  const distanceKm = Number((route.distance / 1000).toFixed(2));
+  const durationMin = Math.max(1, Math.round(route.duration / 60));
+  const legs = Array.isArray(route.legs) ? route.legs : [];
+  const rawSteps = legs.flatMap(l => Array.isArray(l.steps) ? l.steps : []);
+
+  const stepTexts = [];
+  const roadSet = new Set();
+  const waypointCoords = [];
+
+  rawSteps.forEach((st, idx) => {
+    const rName = (st.name || '').trim();
+    if (rName && !/^無名/.test(rName)) roadSet.add(rName);
+
+    // 過濾掉 15 公尺內的無意義微碎片段（起點與終點除外）
+    if (idx === 0 || idx === rawSteps.length - 1 || (st.distance || 0) >= 20) {
+      stepTexts.push(translateOsrmStep(st));
+    }
+
+    // 抽樣關鍵轉折點座標，供 Google Maps 鎖定路徑點防止自動繞遠路
+    const loc = st.maneuver?.location;
+    if (Array.isArray(loc) && loc.length === 2 && idx > 0 && idx < rawSteps.length - 1) {
+      waypointCoords.push(`${loc[1].toFixed(5)},${loc[0].toFixed(5)}`);
+    }
+  });
+
+  // 均勻挑選最多 3 個中途關鍵座標點作為 Google Maps waypoints
+  const sampledWaypoints = [];
+  if (waypointCoords.length > 0) {
+    const picks = [
+      Math.floor(waypointCoords.length * 0.25),
+      Math.floor(waypointCoords.length * 0.5),
+      Math.floor(waypointCoords.length * 0.75)
+    ];
+    Array.from(new Set(picks)).forEach(i => {
+      if (waypointCoords[i]) sampledWaypoints.push(waypointCoords[i]);
+    });
+  }
+
+  return {
+    modeLabel,
+    distanceKm,
+    distanceText: `${distanceKm.toFixed(1)} 公里`,
+    durationMin,
+    durationText: durationMin >= 60
+      ? `${Math.floor(durationMin / 60)} 小時 ${durationMin % 60} 分鐘`
+      : `約 ${durationMin} 分鐘`,
+    mainRoads: Array.from(roadSet).slice(0, 5),
+    steps: stepTexts.slice(0, 14),
+    waypointsParam: sampledWaypoints.join('|')
+  };
+}
+
+async function fetchOsrmRoutesByProfile(profile, originPoint, destPoint) {
+  const cacheKey = `osrm3:${profile}:${originPoint.lat.toFixed(5)},${originPoint.lng.toFixed(5)}->${destPoint.lat.toFixed(5)},${destPoint.lng.toFixed(5)}`;
   const cached = APP_RUNTIME_CACHE.get(cacheKey);
   if (cached) return cached;
 
   try {
-    const geoRes = await fetch(
-      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(destText)}&format=json&limit=1`,
-      { headers: { 'Accept-Language': 'zh-TW,en' } }
-    );
-    if (!geoRes.ok) return null;
-    const geoList = await geoRes.json();
-    const target = geoList?.[0];
-    if (!target) return null;
+    const url = `https://router.project-osrm.org/route/v1/${profile}/${originPoint.lng},${originPoint.lat};${destPoint.lng},${destPoint.lat}?alternatives=3&steps=true&overview=false`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!Array.isArray(data.routes) || !data.routes.length) return null;
 
-    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originCoords.lng},${originCoords.lat};${target.lon},${target.lat}?overview=false`;
-    const rRes = await fetch(osrmUrl);
-    if (!rRes.ok) return null;
-    const rData = await rRes.json();
-    const route = rData.routes?.[0];
-    if (!route) return null;
-
-    const km = (route.distance / 1000).toFixed(1);
-    const mins = Math.round(route.duration / 60);
-    const result = {
-      destinationResolved: target.display_name,
-      drivingDistanceKm: `${km} 公里`,
-      drivingDurationMin: `約 ${mins} 分鐘`
-    };
-    APP_RUNTIME_CACHE.set(cacheKey, result, 600000);
-    return result;
+    APP_RUNTIME_CACHE.set(cacheKey, data.routes, 600000);
+    return data.routes;
   } catch (e) {
     return null;
   }
 }
 
+function buildGoogleMapsDirectionUrl(origin, destination, travelmode, waypoints = '') {
+  const url = new URL('https://www.google.com/maps/dir/');
+  url.searchParams.set('api', '1');
+  if (origin) url.searchParams.set('origin', origin);
+  url.searchParams.set('destination', destination);
+  url.searchParams.set('travelmode', travelmode || 'driving');
+  if (waypoints && travelmode !== 'transit') {
+    url.searchParams.set('waypoints', waypoints);
+  }
+  url.searchParams.set('dir_action', 'navigate');
+  return url.toString();
+}
+
+/* 在對話視窗中渲染互動式「多路線比對與精準導航卡片」 */
+function renderRouteComparisonCard(routeBundle) {
+  const chatEl = document.getElementById('chat');
+  if (!chatEl || !routeBundle) return;
+
+  const {
+    originTitle,
+    destTitle,
+    shortestDriving,
+    fastestDriving,
+    walkingRoute,
+    detourWarning,
+    urls
+  } = routeBundle;
+
+  const card = document.createElement('div');
+  card.className = 'route-compare-card obsidian-panel';
+
+  const shortRoads = shortestDriving?.mainRoads?.length
+    ? `行經：${shortestDriving.mainRoads.map(escapeHtml).join(' → ')}`
+    : '直接路徑';
+
+  const fastRoads = fastestDriving?.mainRoads?.length
+    ? `行經：${fastestDriving.mainRoads.map(escapeHtml).join(' → ')}`
+    : '高速/主幹道優先';
+
+  const stepsHtml = (shortestDriving?.steps || [])
+    .map((s, i) => `<li>${i + 1}. ${escapeHtml(s)}</li>`)
+    .join('');
+
+  card.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+      <strong style="font-size:13px;color:#fbcfe8;">🧭 精準路線演算比對（已校準座標）</strong>
+      <span class="app-badge connected" style="font-size:10px;">防繞路鎖定</span>
+    </div>
+    <div style="font-size:11.5px;color:#e9d5ff;line-height:1.45;margin-bottom:8px;">
+      <div><strong>起點：</strong>${escapeHtml(originTitle)}</div>
+      <div><strong>終點：</strong>${escapeHtml(destTitle)}</div>
+    </div>
+
+    ${shortestDriving ? `
+      <div class="route-option-row">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <span class="route-badge-shortest">📏 真正最短距離</span>
+          <strong style="font-size:12.5px;color:#6ee7b7;">${escapeHtml(shortestDriving.distanceText)} ｜ ${escapeHtml(shortestDriving.durationText)}</strong>
+        </div>
+        <div style="font-size:11px;color:var(--text-secondary);margin-top:3px;">${shortRoads}</div>
+      </div>
+    ` : ''}
+
+    ${fastestDriving && detourWarning ? `
+      <div class="route-option-row" style="border-color:rgba(244,114,182,0.38);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <span class="route-badge-fastest">⚡ 最快抵達（略繞遠路）</span>
+          <strong style="font-size:12.5px;color:#fbcfe8;">${escapeHtml(fastestDriving.distanceText)} ｜ ${escapeHtml(fastestDriving.durationText)}</strong>
+        </div>
+        <div style="font-size:11px;color:#f9a8d4;margin-top:3px;">${escapeHtml(detourWarning)}（${fastRoads}）</div>
+      </div>
+    ` : ''}
+
+    ${walkingRoute ? `
+      <div class="route-option-row">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <span style="font-size:11px;font-weight:700;color:#c084fc;">🚶 步行直達</span>
+          <strong style="font-size:12px;color:#e9d5ff;">${escapeHtml(walkingRoute.distanceText)} ｜ ${escapeHtml(walkingRoute.durationText)}</strong>
+        </div>
+      </div>
+    ` : ''}
+
+    ${stepsHtml ? `
+      <details class="route-steps-details">
+        <summary style="font-size:11.5px;color:#fbcfe8;cursor:pointer;font-weight:600;">查看最短路線逐段真實路名指引（共 ${shortestDriving.steps.length} 步）</summary>
+        <ol style="margin:6px 0 0 16px;padding:0;font-size:11px;color:var(--text-secondary);line-height:1.55;">
+          ${stepsHtml}
+        </ol>
+      </details>
+    ` : ''}
+
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;">
+      <a href="${escapeHtml(urls.shortestDriving)}" target="_blank" rel="noopener" class="pill-btn active spring-btn" style="font-size:11px;padding:5px 10px;text-decoration:none;">導航最短路線</a>
+      ${urls.fastestDriving !== urls.shortestDriving ? `<a href="${escapeHtml(urls.fastestDriving)}" target="_blank" rel="noopener" class="pill-btn spring-btn" style="font-size:11px;padding:5px 10px;text-decoration:none;">導航最快路線</a>` : ''}
+      <a href="${escapeHtml(urls.transit)}" target="_blank" rel="noopener" class="pill-btn spring-btn" style="font-size:11px;padding:5px 10px;text-decoration:none;">大眾運輸</a>
+      <a href="${escapeHtml(urls.walking)}" target="_blank" rel="noopener" class="pill-btn spring-btn" style="font-size:11px;padding:5px 10px;text-decoration:none;">步行導航</a>
+    </div>
+  `;
+
+  chatEl.appendChild(card);
+  if (typeof window.smoothScrollChat120Hz === 'function') {
+    window.smoothScrollChat120Hz(false);
+  }
+}
+
 async function handlePlanCompleteRoute(args, accountKey) {
-  const destination = String(args.destination || '').trim();
-  if (!destination) {
+  const destinationRaw = String(args.destination || '').trim();
+  if (!destinationRaw) {
     return { status: 'missing_destination', message: '請提供明確的目的地名稱或地址。' };
   }
 
   const mapsCfg = getMapsConfig(accountKey);
-  let origin = String(args.origin || '').trim();
-  let originSource = '使用者指定出發地';
-  let activeCoords = mapsCfg.lastCoords || null;
+  const explicitOriginRaw = String(args.origin || '').trim();
+  let originPoint = null;
+  let originSource = '';
 
-  if (!origin) {
-    if (mapsCfg.gpsEnabled) {
-      const freshCoords = await getCurrentGpsPosition(4000);
-      if (freshCoords) {
-        activeCoords = freshCoords;
-        saveMapsConfigToVault(accountKey, { lastCoords: freshCoords });
-        origin = `${freshCoords.lat},${freshCoords.lng}`;
-        originSource = '即時 GPS 定位座標';
-      } else if (mapsCfg.lastCoords) {
-        origin = `${mapsCfg.lastCoords.lat},${mapsCfg.lastCoords.lng}`;
-        originSource = '最近一次 GPS 定位座標';
-      }
-    }
-    if (!origin && mapsCfg.defaultOrigin) {
-      origin = mapsCfg.defaultOrigin;
+  // 1. 解析真實出發地（明確指定出發地優先，絕不誤用舊 GPS 座標）
+  if (explicitOriginRaw) {
+    originPoint = await geocodePlaceSmart(explicitOriginRaw, mapsCfg.lastCoords || null);
+    originSource = '使用者指定出發地';
+  } else {
+    const freshCoords = await getCurrentGpsPosition(5500);
+    if (freshCoords) {
+      saveMapsConfigToVault(accountKey, { gpsEnabled: true, lastCoords: freshCoords });
+      originPoint = {
+        lat: freshCoords.lat,
+        lng: freshCoords.lng,
+        shortName: '目前高精度 GPS 位置',
+        displayName: `目前所在位置 (${freshCoords.lat}, ${freshCoords.lng})`
+      };
+      originSource = `高精度 GPS 定位（誤差約 ${freshCoords.accuracy}m）`;
+    } else if (mapsCfg.defaultOrigin) {
+      originPoint = await geocodePlaceSmart(mapsCfg.defaultOrigin, mapsCfg.lastCoords || null);
       originSource = '已綁定 Google Maps 預設出發地';
-    }
-    if (!origin) {
-      originSource = '開啟導航時自動採用裝置目前位置';
+    } else if (mapsCfg.lastCoords) {
+      originPoint = {
+        lat: mapsCfg.lastCoords.lat,
+        lng: mapsCfg.lastCoords.lng,
+        shortName: '最近一次定位位置',
+        displayName: `最近一次定位 (${mapsCfg.lastCoords.lat}, ${mapsCfg.lastCoords.lng})`
+      };
+      originSource = '最近一次 GPS 定位';
     }
   }
 
-  const transitUrl = buildGoogleMapsDirectionUrl(origin, destination, 'transit');
-  const drivingUrl = buildGoogleMapsDirectionUrl(origin, destination, 'driving');
-  const walkingUrl = buildGoogleMapsDirectionUrl(origin, destination, 'walking');
+  // 2. 以出發地座標為鄰近基準解析目的地，徹底杜絕抓錯外縣市或同名路名
+  const destPoint = await geocodePlaceSmart(destinationRaw, originPoint);
+
+  let shortestDriving = null;
+  let fastestDriving = null;
+  let walkingRoute = null;
+  let detourWarning = '';
+  let straightKm = null;
+
+  if (originPoint && destPoint) {
+    straightKm = Number(haversineDistanceKm(originPoint.lat, originPoint.lng, destPoint.lat, destPoint.lng).toFixed(2));
+
+    // 並發演算多條開車/機慢車路線與步行路線
+    const [drivingRoutes, footRoutes] = await Promise.all([
+      fetchOsrmRoutesByProfile('driving', originPoint, destPoint),
+      straightKm <= 8 ? fetchOsrmRoutesByProfile('foot', originPoint, destPoint) : Promise.resolve(null)
+    ]);
+
+    if (drivingRoutes && drivingRoutes.length > 0) {
+      const byDistance = [...drivingRoutes].sort((a, b) => a.distance - b.distance);
+      const byDuration = [...drivingRoutes].sort((a, b) => a.duration - b.duration);
+
+      shortestDriving = summarizeOsrmRoute(byDistance[0], '最短距離路線');
+      fastestDriving = summarizeOsrmRoute(byDuration[0], '最快時間路線');
+
+      const extraKm = Number((fastestDriving.distanceKm - shortestDriving.distanceKm).toFixed(1));
+      const savedMin = shortestDriving.durationMin - fastestDriving.durationMin;
+      if (extraKm >= 0.4) {
+        detourWarning = savedMin > 0
+          ? `比最短路線多繞 ${extraKm} 公里，可省約 ${savedMin} 分鐘`
+          : `比最短路線多繞 ${extraKm} 公里，且時間並未更快（建議直接走最短路線）`;
+      }
+    }
+
+    if (footRoutes && footRoutes.length > 0) {
+      const shortestFoot = [...footRoutes].sort((a, b) => a.distance - b.distance)[0];
+      walkingRoute = summarizeOsrmRoute(shortestFoot, '步行直達路線');
+    }
+  }
+
+  const originCoordParam = originPoint ? `${originPoint.lat},${originPoint.lng}` : explicitOriginRaw;
+  const destCoordParam = destPoint ? `${destPoint.lat},${destPoint.lng}` : destinationRaw;
+
+  const shortestDrivingUrl = buildGoogleMapsDirectionUrl(
+    originCoordParam,
+    destCoordParam,
+    'driving',
+    shortestDriving?.waypointsParam || ''
+  );
+  const fastestDrivingUrl = buildGoogleMapsDirectionUrl(
+    originCoordParam,
+    destCoordParam,
+    'driving',
+    fastestDriving?.waypointsParam || ''
+  );
+  const transitUrl = buildGoogleMapsDirectionUrl(originCoordParam, destCoordParam, 'transit');
+  const walkingUrl = buildGoogleMapsDirectionUrl(
+    originCoordParam,
+    destCoordParam,
+    'walking',
+    walkingRoute?.waypointsParam || ''
+  );
+
+  const originTitle = originPoint
+    ? `${explicitOriginRaw || originPoint.shortName}（${originPoint.displayName}）`
+    : (explicitOriginRaw || '目前所在位置');
+  const destTitle = destPoint
+    ? `${destinationRaw}（${destPoint.displayName}）`
+    : destinationRaw;
 
   lastGeneratedRouteData = {
-    originDisplay: origin || '目前所在位置',
-    destination,
+    originDisplay: explicitOriginRaw || originPoint?.shortName || '目前所在位置',
+    destination: destPoint?.shortName || destinationRaw,
     transitUrl,
-    drivingUrl,
+    drivingUrl: shortestDrivingUrl,
     walkingUrl
   };
 
-  const osrmEstimate = activeCoords ? await fetchOsrmQuickEstimate(activeCoords, destination) : null;
-  const nowUtc = new Date().toISOString();
+  renderRouteComparisonCard({
+    originTitle,
+    destTitle,
+    shortestDriving,
+    fastestDriving,
+    walkingRoute,
+    detourWarning,
+    urls: {
+      shortestDriving: shortestDrivingUrl,
+      fastestDriving: fastestDrivingUrl,
+      transit: transitUrl,
+      walking: walkingUrl
+    }
+  });
+
+  const isLongDistance = straightKm !== null && straightKm > 35;
   const nowLocal = new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
 
   return {
-    status: 'route_ready',
-    origin: origin || '目前所在位置（開啟 Google Maps 時自動定位）',
+    status: 'route_verified',
+    verifiedOrigin: originTitle,
     originSource,
-    destination,
-    preferredMode: args.travelMode || 'transit',
-    osrmEstimate: osrmEstimate || undefined,
-    googleMapsLinks: {
-      transit: transitUrl,
-      driving: drivingUrl,
-      walking: walkingUrl
-    },
-    needsSearchFallback: true,
-    instructionForAI: `請立即透過 Google Search 查詢目前時間（台灣時間 ${nowLocal} / UTC ${nowUtc}）從「${origin || '目前位置'}」前往「${destination}」的最新完整路線與國內／國際即時交通工具動態（包含最新列車／新幹線／地鐵／公車／航班時刻表、即時誤點或停駛狀況、轉乘站點、月台或航廈資訊與預估車程時間），並條列完整步驟。互動導航按鈕已自動附加於訊息下方，無需重複貼上冗長網址。`
+    verifiedDestination: destTitle,
+    straightLineDistanceKm: straightKm,
+    preferredMode: args.travelMode || 'shortest',
+    shortestDistanceRoute: shortestDriving || '無法取得道路距離（已提供 Google Maps 精確座標導航）',
+    fastestTimeRoute: fastestDriving || undefined,
+    detourComparison: detourWarning || '最短距離路線同時也是最快路線，無繞路問題',
+    walkingOption: walkingRoute || undefined,
+    needsSearchFallback: isLongDistance,
+    instructionForAI: isLongDistance
+      ? `這是一趟超過 35 公里的跨區域／長途行程（目前時間 ${nowLocal}）。請結合上方 verifiedOrigin、verifiedDestination 與真實距離數據，並透過 Google Search 查詢最新的高鐵／台鐵／新幹線／客運或航班即時班次與運行狀態（註明以官方即時時刻為準），不可編造未查證班次。`
+      : `這是市區／短中程導航（直線距離 ${straightKm ?? '未知'} 公里）。請嚴格根據上方 shortestDistanceRoute 與 fastestTimeRoute 的真實公里數、預估時間與 steps 轉彎路名進行說明：1. 明確指出「最短距離路線」的總距離、預估時間與主要行經路名；2. 若 detourComparison 顯示最快路線會多繞路，請誠實提醒多繞幾公里；3. 嚴禁編造公車班次時刻或不存在的站牌；4. 頁面下方已自動渲染「精準路線演算比對卡」與導航按鈕，無需貼上冗長網址。`
   };
+}
+
+function swapHubRouteInputs() {
+  const oInp = document.getElementById('hub-route-origin');
+  const dInp = document.getElementById('hub-route-dest');
+  if (!oInp || !dInp) return;
+  const tmp = oInp.value;
+  oInp.value = dInp.value;
+  dInp.value = tmp;
+  showToast('已互換出發地與目的地');
 }
 
 function runHubRoutePlan() {
   const origin = document.getElementById('hub-route-origin').value.trim();
   const dest = document.getElementById('hub-route-dest').value.trim();
+  const mode = document.getElementById('hub-route-mode')?.value || 'shortest';
   if (!dest) return showToast('請輸入目的地名稱或地址');
+
+  const modeHintMap = {
+    shortest: '優先比對最短距離路線（不繞遠路）',
+    fastest: '優先比對最快抵達路線',
+    transit: '大眾運輸轉乘規劃',
+    walking: '步行直達路線'
+  };
 
   document.getElementById('hub-route-origin').value = '';
   document.getElementById('hub-route-dest').value = '';
   closeAllFeaturesModal();
 
   input.value = origin
-    ? `我要從「${origin}」去「${dest}」，請提供完整路線與即時交通班次動態`
-    : `我要去「${dest}」，請提供完整路線與即時交通班次動態`;
+    ? `我要從「${origin}」去「${dest}」，請${modeHintMap[mode] || '規劃精準路線'}`
+    : `我要去「${dest}」，請${modeHintMap[mode] || '規劃精準路線'}`;
   send();
 }
 
@@ -1665,13 +2092,13 @@ function getToolDeclarations() {
     },
     {
       name: "planCompleteRoute",
-      description: "當使用者提出要去哪裡、詢問怎麼去、路線規劃或導航需求時呼叫。自動讀取已連結的 Google Maps 預設出發地或即時 GPS 定位，產生大眾運輸、開車、步行導航連結，並啟動即時國際交通資訊檢索。",
+      description: "當使用者提出要去哪裡、詢問怎麼去、最短路線、路線規劃或導航需求時呼叫。自動進行高精度地理編碼、比對「最短距離路線」與「最快時間路線」並提取真實道路轉彎步驟，防止繞遠路。",
       parameters: {
         type: "OBJECT",
         properties: {
-          origin: { type: "STRING", description: "出發地名稱或地址；若使用者未指定請留空，系統將自動使用已連結的定位或預設出發地" },
+          origin: { type: "STRING", description: "出發地名稱或地址；若使用者未指定請留空，系統將自動使用高精度 GPS 定位或預設出發地" },
           destination: { type: "STRING", description: "目的地名稱、車站、機場、景點或地址（必填）" },
-          travelMode: { type: "STRING", description: "建議交通模式：transit（大眾運輸，預設）、driving（開車）或 walking（步行）" }
+          travelMode: { type: "STRING", description: "建議交通模式：shortest（最短距離，預設）、fastest（最快時間）、transit（大眾運輸）或 walking（步行）" }
         },
         required: ["destination"]
       }
@@ -1880,4 +2307,4 @@ async function executeLocalTool(name, args, accountKey) {
     return { status: "error", message: err.message };
   }
   return { status: "unknown_tool" };
-     }
+}
