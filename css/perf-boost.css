@@ -2,7 +2,7 @@
    Kashin Assistant 120Hz 高更新率與低延遲介面樣式層
    ========================================================================= */
 
-/* 1. 消除觸控 300ms 點擊延遲 */
+/* 1. 消除觸控 300ms 延遲並確保所有按鈕可點擊 */
 html,
 body {
   touch-action: manipulation;
@@ -26,22 +26,28 @@ select,
   touch-action: pan-x manipulation;
 }
 
-/* 2. 明確確立頂部工具列與輸入列層級高於聊天視窗 */
+/* 2. 明確確立頂部工具列與輸入列層級高於聊天視窗與背景層 */
 .top-bar,
 .composer-bar {
   position: relative;
-  z-index: 50;
+  z-index: 120 !important;
+  pointer-events: auto !important;
+}
+
+.top-bar *,
+.composer-bar * {
+  pointer-events: auto;
 }
 
 .desktop-sidebar {
   position: relative;
-  z-index: 45;
+  z-index: 110 !important;
 }
 
-/* 3. 聊天視窗原生慣性捲動（不加 contain / content-visibility，避免阻塞彈窗重繪） */
+/* 3. 聊天視窗置於底層並啟用原生慣性捲動 */
 #chat {
   position: relative;
-  z-index: 1;
+  z-index: 1 !important;
   overflow-anchor: none;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
@@ -53,9 +59,16 @@ select,
   -webkit-backdrop-filter: none !important;
 }
 
-/* 4. 彈窗與底部工具匣層級與開關狀態 */
+/* 4. 嚴格隔離彈窗與底部工具匣：未開啟時完全隱藏且不攔截任何點擊 */
+.modal-overlay:not(.open) {
+  display: none !important;
+  pointer-events: none !important;
+}
+
 .modal-overlay.open {
   display: flex !important;
+  position: fixed !important;
+  inset: 0 !important;
   z-index: 1000 !important;
   opacity: 1 !important;
   visibility: visible !important;
@@ -63,27 +76,35 @@ select,
 }
 
 .bottom-drawer:not(.open) {
-  transform: translate3d(0, 105%, 0) !important;
+  display: none !important;
   pointer-events: none !important;
 }
 
 .bottom-drawer.open {
-  z-index: 950 !important;
+  display: flex !important;
+  z-index: 960 !important;
   transform: translate3d(0, 0, 0) !important;
   visibility: visible !important;
   pointer-events: auto !important;
 }
 
 .drawer-backdrop:not(.open) {
-  opacity: 0 !important;
+  display: none !important;
   pointer-events: none !important;
 }
 
 .drawer-backdrop.open {
-  z-index: 940 !important;
+  display: block !important;
+  z-index: 950 !important;
   opacity: 1 !important;
   visibility: visible !important;
   pointer-events: auto !important;
+}
+
+#wake-tap-overlay.hidden,
+#context-menu.hidden {
+  display: none !important;
+  pointer-events: none !important;
 }
 
 /* 固定工具匣標題列與關閉按鈕層級 */
