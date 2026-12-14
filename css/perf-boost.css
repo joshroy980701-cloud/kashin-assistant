@@ -19,25 +19,39 @@ select,
 .send-icon-btn,
 .spring-btn {
   touch-action: manipulation;
+  cursor: pointer;
 }
 
-/* 2. 隔離固定容器合成層，減少重排擴散 */
-.top-bar,
-.composer-bar,
+.feature-ribbon,
+.filter-group {
+  touch-action: pan-x manipulation;
+}
+
+/* 2. 明確確立頂部列與輸入列層級高於聊天視窗，嚴禁加 transform 降低層級 */
+.top-bar {
+  position: relative;
+  z-index: 40;
+}
+
+.composer-bar {
+  position: relative;
+  z-index: 40;
+}
+
 .desktop-sidebar {
-  contain: layout style;
-  transform: translate3d(0, 0, 0);
-  backface-visibility: hidden;
+  position: relative;
+  z-index: 35;
 }
 
-/* 3. 聊天視窗啟用 120Hz 硬體捲動加速，畫面外訊息跳過排版與繪製 */
+/* 3. 聊天視窗置於 z-index: 1 並啟用硬體捲動加速，畫面外訊息跳過繪製 */
 #chat {
-  contain: strict;
+  position: relative;
+  z-index: 1;
+  contain: content;
   will-change: scroll-position;
   overflow-anchor: none;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
-  transform: translate3d(0, 0, 0);
 }
 
 #chat > * {
@@ -52,7 +66,7 @@ select,
   -webkit-backdrop-filter: none !important;
 }
 
-/* 4. 彈窗與底部工具匣區分開啟/關閉狀態，避免關閉後仍停留在畫面中 */
+/* 4. 彈窗與底部工具匣區分開啟/關閉狀態，並確保開啟時位於最上層 */
 .modal-overlay:not(.open) {
   display: none !important;
   backdrop-filter: none !important;
@@ -60,6 +74,7 @@ select,
 }
 
 .modal-overlay.open {
+  z-index: 1000 !important;
   contain: layout style paint;
 }
 
@@ -70,6 +85,7 @@ select,
 }
 
 .bottom-drawer.open {
+  z-index: 950 !important;
   will-change: transform;
   transform: translate3d(0, 0, 0) !important;
   visibility: visible !important;
@@ -84,6 +100,7 @@ select,
 }
 
 .drawer-backdrop.open {
+  z-index: 940 !important;
   visibility: visible !important;
   pointer-events: auto !important;
 }
@@ -111,12 +128,6 @@ select,
 .apps-modal-card,
 .context-menu-sheet {
   will-change: transform, opacity;
-  transform: translate3d(0, 0, 0);
-  backface-visibility: hidden;
-}
-
-.spring-btn {
-  will-change: transform;
   transform: translate3d(0, 0, 0);
   backface-visibility: hidden;
 }
