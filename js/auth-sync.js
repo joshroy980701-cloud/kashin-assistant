@@ -102,7 +102,7 @@ async function submitRegistrationRequest() {
     requestedAt: new Date().toLocaleString('zh-TW', { hour12: false })
   });
   saveUserRegistryDB(db);
-  await pushCloudSyncPayload({ type: 'registry_update', registry: db });
+  await pushFullStateToCloud(saved.email);
   showToast('已傳送註冊請求給管理員！');
   showRegistrationScreen(saved);
 }
@@ -208,7 +208,7 @@ async function approveUserRequest(email, grantedRole) {
   });
   saveUserRegistryDB(db);
   renderUserAdminLists();
-  await pushCloudSyncPayload({ type: 'registry_update', registry: db });
+  await pushFullStateToCloud(currentUser.email);
   showToast(`已同意 ${req.name} 註冊並授予${grantedRole === 'admin' ? '管理員' : '一般使用者'}權限`);
 }
 
@@ -217,7 +217,7 @@ async function rejectUserRequest(email) {
   db.pending = db.pending.filter(p => p.email.toLowerCase() !== email.toLowerCase());
   saveUserRegistryDB(db);
   renderUserAdminLists();
-  await pushCloudSyncPayload({ type: 'registry_update', registry: db });
+  await pushFullStateToCloud(currentUser.email);
   showToast('已拒絕該註冊請求（無法註冊）');
 }
 
@@ -228,7 +228,7 @@ async function toggleApprovedUserRole(email) {
   user.role = user.role === 'admin' ? 'user' : 'admin';
   saveUserRegistryDB(db);
   renderUserAdminLists();
-  await pushCloudSyncPayload({ type: 'registry_update', registry: db });
+  await pushFullStateToCloud(currentUser.email);
   showToast(`已將 ${user.name} 調整為${user.role === 'admin' ? '管理員' : '一般使用者'}`);
 }
 
@@ -237,12 +237,12 @@ async function revokeApprovedUser(email) {
   db.approved = db.approved.filter(u => u.email.toLowerCase() !== email.toLowerCase());
   saveUserRegistryDB(db);
   renderUserAdminLists();
-  await pushCloudSyncPayload({ type: 'registry_update', registry: db });
+  await pushFullStateToCloud(currentUser.email);
   showToast('已關閉該帳號使用權限並從內部資料庫移除，對方須重新申請');
 }
 
 /* =========================================================================
-   【金鑰與全帳號資料自動儲存與雲端雙向合併同步】
+   【金鑰與全帳號資料自動儲存與雲端雙向合併同步（對齊 Code.gs pull/push）】
    ========================================================================= */
 function getAccountVault(email) {
   const clean = String(email || '').trim().toLowerCase();
@@ -269,29 +269,39 @@ function scheduleAutoCloudSync() {
   if (!currentUser.email || !getCloudSyncUrl()) return;
   clearTimeout(syncDebounceTimer);
   syncDebounceTimer = setTimeout(() => {
-    pushCurrentAccountToCloud(true);
+    pushFullStateToCloud(currentUser.email);
   }, 1500);
 }
 
-async function pushCurrentAccountToCloud(silent) {
+function getMergedSharedKeysSnapshot() {
+  return {
+    gemini: getKeysByType('gemini'),
+    groq: getKeysByType('groq')
+  };
+}
+
+async function pushFullStateToCloud(targetEmail = '') {
   const url = getCloudSyncUrl();
-  if (!url || !currentUser.email) return false;
+  if (!url) return false;
+  const cleanEmail = String(targetEmail || currentUser.email || '').trim().toLowerCase();
   try {
-    const cleanEmail = currentUser.email.toLowerCase();
-    const vault = getAccountVault(cleanEmail);
+    const db = getUserRegistryDB();
     const payload = {
-      type: 'account_sync',
+      action: 'push',
       email: cleanEmail,
-      vault,
-      keys: getLocalGlobalKeys(),
-      registry: getUserRegistryDB()
+      sharedKeys: getMergedSharedKeysSnapshot(),
+      approvedUsers: db.approved,
+      pendingUsers: db.pending,
+      vault: cleanEmail ? getAccountVault(cleanEmail) : undefined
     };
-    await fetch(url, {
+    const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload)
     });
-    return true;
+    if (!res.ok) return false;
+    const json = await res.json();
+    return Boolean(json && json.ok);
   } catch (e) {
     return false;
   }
@@ -306,10 +316,10 @@ async function syncFullAccountNow(silent) {
   const cloudBadge = document.getElementById('badge-cloud');
   if (cloudBadge && !silent) cloudBadge.textContent = '同步中...';
 
-  // 1. 先從 Google 試算表拉取並合併遠端資料到本機
+  // 1. 先透過 POST action: 'pull' 從雲端拉取並合併至本機
   const pullOk = await syncCloudKeysFromServer(currentUser.email, true);
-  // 2. 再將合併後的完整資料回寫至試算表
-  const pushOk = await pushCurrentAccountToCloud(true);
+  // 2. 再透過 POST action: 'push' 將合併後的最新狀態寫回雲端
+  const pushOk = await pushFullStateToCloud(currentUser.email);
 
   if (cloudBadge) {
     cloudBadge.textContent = (pullOk || pushOk) ? `已同步 ${formatTime()}` : '連線異常';
@@ -318,11 +328,11 @@ async function syncFullAccountNow(silent) {
 
   if (!silent) {
     if (pullOk) {
-      showToast('已從雲端試算表讀取並雙向同步最新資料');
+      showToast('已從雲端讀取並完成雙向資料同步');
     } else if (pushOk) {
-      showToast('已將本機帳號資料上傳至雲端試算表');
+      showToast('已將本機帳號資料上傳至雲端');
     } else {
-      showToast('雲端同步連線失敗，請檢查 GAS 網址與部署權限');
+      showToast('雲端同步失敗，請確認 GAS 網址與部署權限');
     }
   }
 }
@@ -443,7 +453,7 @@ async function addKeyToSharedPool(type, newKey) {
     saveLocalGlobalKeys(localStore);
   }
   renderSharedKeysUI();
-  await pushCloudSyncPayload({ action: 'add', type, key: cleanKey, adminEmail: currentUser.email });
+  await pushFullStateToCloud(currentUser.email);
 }
 
 async function removeSharedKey(type, targetKey) {
@@ -455,7 +465,7 @@ async function removeSharedKey(type, targetKey) {
     cloudSyncedKeys[type] = cloudSyncedKeys[type].filter(k => k !== targetKey);
   }
   renderSharedKeysUI();
-  await pushCloudSyncPayload({ action: 'remove', type, key: targetKey, adminEmail: currentUser.email });
+  await pushFullStateToCloud(currentUser.email);
   showToast('已從帳號與共享金鑰池移除');
 }
 
@@ -576,7 +586,7 @@ function mergeVaultFromCloud(localVault, remoteVault) {
     }
   });
 
-  // 7. 合併對話紀錄（優先保留非歡迎訊息的雲端與本機紀錄）
+  // 7. 合併對話紀錄
   const msgMap = new Map();
   const remoteMsgs = Array.isArray(remote.chatMessages) ? remote.chatMessages : [];
   const localMsgs = Array.isArray(local.chatMessages) ? local.chatMessages : [];
@@ -609,65 +619,90 @@ function mergeVaultFromCloud(localVault, remoteVault) {
 }
 
 async function syncCloudKeysFromServer(targetEmail = '', forceMerge = true) {
-  const baseUrl = getCloudSyncUrl();
-  if (!baseUrl) return false;
+  const url = getCloudSyncUrl();
+  if (!url) return false;
 
   const activeEmail = String(targetEmail || currentUser.email || '').trim().toLowerCase();
 
   try {
-    const reqUrl = new URL(baseUrl);
-    reqUrl.searchParams.set('action', 'sync');
-    if (activeEmail) reqUrl.searchParams.set('email', activeEmail);
-    reqUrl.searchParams.set('_t', String(Date.now()));
-
-    const res = await fetch(reqUrl.toString(), { method: 'GET', cache: 'no-store' });
+    // 呼叫 Code.gs 的 doPost -> action: 'pull'
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'pull',
+        email: activeEmail
+      })
+    });
     if (!res.ok) return false;
 
     const rawJson = await res.json();
     const data = (rawJson && rawJson.data && typeof rawJson.data === 'object') ? rawJson.data : rawJson;
     if (!data || typeof data !== 'object') return false;
 
-    // 1. 同步共享金鑰
-    const remoteGemini = Array.isArray(data.gemini) ? data.gemini : (Array.isArray(data.keys?.gemini) ? data.keys.gemini : []);
-    const remoteGroq = Array.isArray(data.groq) ? data.groq : (Array.isArray(data.keys?.groq) ? data.keys.groq : []);
-    if (remoteGemini.length || remoteGroq.length || Array.isArray(data.gemini) || Array.isArray(data.groq)) {
-      cloudSyncedKeys = { gemini: remoteGemini, groq: remoteGroq };
-      const localGlobal = getLocalGlobalKeys();
-      localStorage.setItem('kashin_global_shared_keys', JSON.stringify({
-        gemini: Array.from(new Set([...remoteGemini, ...localGlobal.gemini])),
-        groq: Array.from(new Set([...remoteGroq, ...localGlobal.groq]))
-      }));
+    // 1. 解析並合併共享金鑰（支援 sharedKeys 或頂層 gemini/groq）
+    let sharedKeysObj = data.sharedKeys;
+    if (typeof sharedKeysObj === 'string') {
+      try { sharedKeysObj = JSON.parse(sharedKeysObj); } catch (e) { sharedKeysObj = null; }
+    }
+    const remoteGemini = Array.isArray(sharedKeysObj?.gemini)
+      ? sharedKeysObj.gemini
+      : (Array.isArray(data.gemini) ? data.gemini : []);
+    const remoteGroq = Array.isArray(sharedKeysObj?.groq)
+      ? sharedKeysObj.groq
+      : (Array.isArray(data.groq) ? data.groq : []);
+
+    cloudSyncedKeys = { gemini: remoteGemini, groq: remoteGroq };
+    const localGlobal = getLocalGlobalKeys();
+    localStorage.setItem('kashin_global_shared_keys', JSON.stringify({
+      gemini: Array.from(new Set([...remoteGemini, ...localGlobal.gemini])),
+      groq: Array.from(new Set([...remoteGroq, ...localGlobal.groq]))
+    }));
+
+    // 2. 解析並合併使用者權限清單（支援 approvedUsers/pendingUsers 或 registry）
+    let approvedList = data.approvedUsers;
+    let pendingList = data.pendingUsers;
+    if (typeof approvedList === 'string') {
+      try { approvedList = JSON.parse(approvedList); } catch (e) {}
+    }
+    if (typeof pendingList === 'string') {
+      try { pendingList = JSON.parse(pendingList); } catch (e) {}
+    }
+    if (data.registry && typeof data.registry === 'object') {
+      approvedList = approvedList || data.registry.approved;
+      pendingList = pendingList || data.registry.pending;
     }
 
-    // 2. 同步權限審核資料庫
-    let registryData = data.registry;
-    if (typeof registryData === 'string') {
-      try { registryData = JSON.parse(registryData); } catch (e) {}
-    }
-    if (registryData && Array.isArray(registryData.approved)) {
-      saveUserRegistryDB(registryData);
+    if (Array.isArray(approvedList) || Array.isArray(pendingList)) {
+      const localDb = getUserRegistryDB();
+      const mergedApprovedMap = new Map();
+      [...(Array.isArray(approvedList) ? approvedList : []), ...localDb.approved].forEach(u => {
+        if (u && u.email) mergedApprovedMap.set(u.email.toLowerCase(), u);
+      });
+      const mergedPendingMap = new Map();
+      [...(Array.isArray(pendingList) ? pendingList : []), ...localDb.pending].forEach(p => {
+        if (p && p.email && !mergedApprovedMap.has(p.email.toLowerCase())) {
+          mergedPendingMap.set(p.email.toLowerCase(), p);
+        }
+      });
+      saveUserRegistryDB({
+        approved: Array.from(mergedApprovedMap.values()),
+        pending: Array.from(mergedPendingMap.values())
+      });
     }
 
-    // 3. 同步指定帳號的完整資料匣（支援大小寫不敏感比對與 JSON 字串解析）
-    let vaultsObj = data.vaults;
-    if (typeof vaultsObj === 'string') {
-      try { vaultsObj = JSON.parse(vaultsObj); } catch (e) {}
-    }
-
+    // 3. 解析並合併指定帳號的個人資料匣 vault
     if (activeEmail) {
-      let remoteVault = null;
-      if (vaultsObj && typeof vaultsObj === 'object') {
-        const matchedKey = Object.keys(vaultsObj).find(k => k.trim().toLowerCase() === activeEmail);
-        if (matchedKey) remoteVault = vaultsObj[matchedKey];
-      } else if (data.vault && typeof data.vault === 'object') {
-        remoteVault = data.vault;
+      let remoteVault = data.vault;
+      if (!remoteVault && data.vaults && typeof data.vaults === 'object') {
+        const matchedKey = Object.keys(data.vaults).find(k => k.trim().toLowerCase() === activeEmail);
+        if (matchedKey) remoteVault = data.vaults[matchedKey];
       }
-
       if (typeof remoteVault === 'string') {
         try { remoteVault = JSON.parse(remoteVault); } catch (e) { remoteVault = null; }
       }
 
-      if (remoteVault && typeof remoteVault === 'object') {
+      if (remoteVault && typeof remoteVault === 'object' && Object.keys(remoteVault).length > 0) {
         const localVault = getAccountVault(activeEmail);
         const mergedVault = forceMerge
           ? mergeVaultFromCloud(localVault, remoteVault)
@@ -679,7 +714,7 @@ async function syncCloudKeysFromServer(targetEmail = '', forceMerge = true) {
         }
         if (typeof invalidateVaultCache === 'function') invalidateVaultCache(activeEmail);
 
-        // 若目前已進入主畫面，即時刷新對話、快捷指令與彈窗資料
+        // 若目前已進入主畫面，即時更新對話與所有介面元件
         if (currentUser.email && currentUser.email.toLowerCase() === activeEmail) {
           if (Array.isArray(mergedVault.chatMessages) && mergedVault.chatMessages.length > 0) {
             messagesState = mergedVault.chatMessages;
@@ -701,15 +736,7 @@ async function syncCloudKeysFromServer(targetEmail = '', forceMerge = true) {
 }
 
 async function pushCloudSyncPayload(payload) {
-  const url = getCloudSyncUrl();
-  if (!url) return;
-  try {
-    await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
-    });
-  } catch (e) {}
+  return await pushFullStateToCloud(payload?.email || currentUser.email);
 }
 
 /* =========================================================================
