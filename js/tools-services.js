@@ -772,11 +772,9 @@ function getCurrentGpsPosition(timeoutMs = 6500) {
       });
     };
 
-    // 第一階段：要求高精度衛星/Wi-Fi定位（僅接受 15 秒內新鮮位置，防止飄移）
     navigator.geolocation.getCurrentPosition(
       onSuccess,
       () => {
-        // 第二階段：若室內逾時則降級一般定位
         navigator.geolocation.getCurrentPosition(
           onSuccess,
           () => resolve(null),
@@ -823,7 +821,6 @@ function parseLatLngString(text) {
   return { lat, lng };
 }
 
-/* 雙引擎並發地理編碼（Nominatim + Photon）＋距離權重排序，防止抓錯外縣市或同名路名 */
 async function geocodePlaceSmart(query, biasCoords = null) {
   const raw = String(query || '').trim();
   if (!raw) return null;
@@ -919,7 +916,6 @@ async function geocodePlaceSmart(query, biasCoords = null) {
 
   if (!candidates.length) return null;
 
-  // 依據「與出發地距離越近越優先 + 台灣範圍加權 + 重要度」計算最佳匹配，避免抓錯同名路名或外縣市
   let best = candidates[0];
   let bestScore = -Infinity;
 
@@ -930,7 +926,6 @@ async function geocodePlaceSmart(query, biasCoords = null) {
 
     if (biasCoords) {
       const distKm = haversineDistanceKm(biasCoords.lat, biasCoords.lng, c.lat, c.lng);
-      // 距離越近加分越高，超過 80 公里大幅扣分（除非明確指定遠距地名）
       score += 40 / (1 + distKm / 8);
     }
 
@@ -948,7 +943,6 @@ async function geocodePlaceSmart(query, biasCoords = null) {
   return best;
 }
 
-/* 將 OSRM 轉彎指令轉換為精確繁體中文道路步驟 */
 function translateOsrmStep(step) {
   const m = step.maneuver || {};
   const type = m.type || '';
@@ -1000,19 +994,16 @@ function summarizeOsrmRoute(route, modeLabel) {
     const rName = (st.name || '').trim();
     if (rName && !/^無名/.test(rName)) roadSet.add(rName);
 
-    // 過濾掉 15 公尺內的無意義微碎片段（起點與終點除外）
     if (idx === 0 || idx === rawSteps.length - 1 || (st.distance || 0) >= 20) {
       stepTexts.push(translateOsrmStep(st));
     }
 
-    // 抽樣關鍵轉折點座標，供 Google Maps 鎖定路徑點防止自動繞遠路
     const loc = st.maneuver?.location;
     if (Array.isArray(loc) && loc.length === 2 && idx > 0 && idx < rawSteps.length - 1) {
       waypointCoords.push(`${loc[1].toFixed(5)},${loc[0].toFixed(5)}`);
     }
   });
 
-  // 均勻挑選最多 3 個中途關鍵座標點作為 Google Maps waypoints
   const sampledWaypoints = [];
   if (waypointCoords.length > 0) {
     const picks = [
@@ -1074,7 +1065,6 @@ function buildGoogleMapsDirectionUrl(origin, destination, travelmode, waypoints 
   return url.toString();
 }
 
-/* 在對話視窗中渲染互動式「多路線比對與精準導航卡片」 */
 function renderRouteComparisonCard(routeBundle) {
   const chatEl = document.getElementById('chat');
   if (!chatEl || !routeBundle) return;
@@ -1177,7 +1167,6 @@ async function handlePlanCompleteRoute(args, accountKey) {
   let originPoint = null;
   let originSource = '';
 
-  // 1. 解析真實出發地（明確指定出發地優先，絕不誤用舊 GPS 座標）
   if (explicitOriginRaw) {
     originPoint = await geocodePlaceSmart(explicitOriginRaw, mapsCfg.lastCoords || null);
     originSource = '使用者指定出發地';
@@ -1206,7 +1195,6 @@ async function handlePlanCompleteRoute(args, accountKey) {
     }
   }
 
-  // 2. 以出發地座標為鄰近基準解析目的地，徹底杜絕抓錯外縣市或同名路名
   const destPoint = await geocodePlaceSmart(destinationRaw, originPoint);
 
   let shortestDriving = null;
@@ -1218,7 +1206,6 @@ async function handlePlanCompleteRoute(args, accountKey) {
   if (originPoint && destPoint) {
     straightKm = Number(haversineDistanceKm(originPoint.lat, originPoint.lng, destPoint.lat, destPoint.lng).toFixed(2));
 
-    // 並發演算多條開車/機慢車路線與步行路線
     const [drivingRoutes, footRoutes] = await Promise.all([
       fetchOsrmRoutesByProfile('driving', originPoint, destPoint),
       straightKm <= 8 ? fetchOsrmRoutesByProfile('foot', originPoint, destPoint) : Promise.resolve(null)
@@ -1675,7 +1662,7 @@ function renderHubEmails() {
 }
 
 /* =========================================================================
-   【連結應用程式界面渲染（requestAnimationFrame 合併更新，減少重排）】
+   【全功能中心與連結應用程式彈窗控制及界面渲染】
    ========================================================================= */
 let __badgeRefreshRaf = null;
 function scheduleRefreshProfileBadges() {
@@ -1686,13 +1673,51 @@ function scheduleRefreshProfileBadges() {
   });
 }
 
+function openAllFeaturesModal() {
+  const modal = document.getElementById('all-features-modal');
+  if (!modal) return;
+  modal.classList.add('open');
+
+  const dtInput = document.getElementById('hub-cal-datetime');
+  if (dtInput && !dtInput.value) {
+    const nextHour = new Date(Date.now() + 60 * 60 * 1000);
+    const localIso = new Date(nextHour.getTime() - nextHour.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+    dtInput.value = localIso;
+  }
+
+  if (currentUser?.email && typeof getAccountVault === 'function') {
+    const vault = getAccountVault(currentUser.email);
+    if (vault.weatherSchedule?.city) {
+      const cityInput = document.getElementById('hub-weather-city');
+      if (cityInput && !cityInput.value) cityInput.value = vault.weatherSchedule.city;
+    }
+    if (vault.weatherSchedule?.time) {
+      const timeInput = document.getElementById('hub-weather-notify-time');
+      if (timeInput) timeInput.value = vault.weatherSchedule.time;
+    }
+  }
+
+  if (typeof renderHubEmails === 'function') renderHubEmails();
+  if (typeof renderMapTree === 'function') renderMapTree();
+}
+
+function closeAllFeaturesModal() {
+  const modal = document.getElementById('all-features-modal');
+  if (modal) modal.classList.remove('open');
+}
+
 function openAppsModal() {
-  document.getElementById('apps-modal').classList.add('open');
+  const modal = document.getElementById('apps-modal');
+  if (!modal) return;
+  modal.classList.add('open');
   refreshProfileBadges();
 }
 
 function closeAppsModal() {
-  document.getElementById('apps-modal').classList.remove('open');
+  const modal = document.getElementById('apps-modal');
+  if (modal) modal.classList.remove('open');
 }
 
 function renderMultiLinkListHtml(appId, list) {
