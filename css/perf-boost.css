@@ -2,12 +2,18 @@
    Kashin Assistant 120Hz 高更新率與低延遲介面樣式層
    ========================================================================= */
 
-/* 1. 消除觸控 300ms 延遲並確保主介面可點擊 */
+/* 1. 確保所有 .hidden 元素絕對隱藏且不攔截點擊 */
+[hidden],
+.hidden {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+/* 2. 消除觸控 300ms 延遲 */
 html,
 body {
   touch-action: manipulation;
   -webkit-font-smoothing: antialiased;
-  pointer-events: auto !important;
 }
 
 button,
@@ -27,19 +33,19 @@ select,
   touch-action: pan-x manipulation;
 }
 
-/* 2. 頂部工具列與輸入列層級 */
+/* 3. 頂部工具列與輸入列層級高於聊天視窗 */
 .top-bar,
 .composer-bar {
   position: relative;
-  z-index: 120;
+  z-index: 50;
 }
 
 .desktop-sidebar {
   position: relative;
-  z-index: 110;
+  z-index: 45;
 }
 
-/* 3. 聊天視窗原生慣性捲動 */
+/* 4. 聊天視窗原生慣性捲動 */
 #chat {
   position: relative;
   z-index: 1;
@@ -54,13 +60,9 @@ select,
   -webkit-backdrop-filter: none !important;
 }
 
-/* 4. 彈窗與遮罩層安全隔離（未開啟時完全不攔截點擊） */
-.modal-overlay:not(.open) {
-  display: none !important;
-  pointer-events: none !important;
-}
-
-.modal-overlay.open {
+/* 5. 彈窗與工具匣開啟時的層級保護（不干擾各自原本的關閉狀態） */
+.modal-overlay.open,
+.modal-overlay.active {
   display: flex !important;
   z-index: 1000 !important;
   opacity: 1 !important;
@@ -68,37 +70,22 @@ select,
   pointer-events: auto !important;
 }
 
-.bottom-drawer:not(.open) {
-  pointer-events: none !important;
-}
-
-.bottom-drawer.open {
+.bottom-drawer.open,
+.bottom-drawer.active {
   z-index: 960 !important;
   transform: translate3d(0, 0, 0) !important;
   visibility: visible !important;
   pointer-events: auto !important;
 }
 
-.drawer-backdrop:not(.open) {
-  display: none !important;
-  pointer-events: none !important;
-}
-
-.drawer-backdrop.open {
-  display: block !important;
+.drawer-backdrop.open,
+.drawer-backdrop.active {
   z-index: 950 !important;
   opacity: 1 !important;
   visibility: visible !important;
   pointer-events: auto !important;
 }
 
-#wake-tap-overlay.hidden,
-#context-menu.hidden {
-  display: none !important;
-  pointer-events: none !important;
-}
-
-/* 固定工具匣標題列與關閉按鈕層級 */
 .bottom-drawer .drawer-header {
   position: sticky;
   top: 0;
@@ -114,11 +101,9 @@ select,
   min-width: 56px;
   min-height: 32px;
   justify-content: center;
-  cursor: pointer;
-  pointer-events: auto;
 }
 
-/* 5. 精準路線演算比對卡片 */
+/* 6. 精準路線演算比對卡片 */
 .route-compare-card {
   align-self: flex-start;
   max-width: min(94%, 520px);
@@ -156,7 +141,7 @@ select,
   background: rgba(255, 255, 255, 0.04);
 }
 
-/* 6. 頂部即時更新率徽章 */
+/* 7. 頂部即時更新率徽章 */
 .hz-pill {
   display: inline-flex;
   align-items: center;
@@ -177,7 +162,7 @@ select,
   border-color: rgba(52, 211, 153, 0.4);
 }
 
-/* 7. 背景分頁待機時凍結裝飾動畫 */
+/* 8. 背景分頁待機時凍結裝飾動畫 */
 body.page-hidden *,
 body.page-hidden *::before,
 body.page-hidden *::after {
