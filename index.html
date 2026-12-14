@@ -511,15 +511,15 @@
           </div>
         </div>
 
-        <!-- 帳戶資料雲端同步中心 -->
+      <!-- 帳戶資料雲端同步中心 -->
         <div class="app-connect-card" style="border-color:rgba(96,165,250,0.35);">
           <div class="app-card-top">
             <strong style="font-size:14px;">帳號雲端同步與備份</strong>
-            <span id="badge-cloud" class="app-badge">本機已同步</span>
+            <span id="badge-cloud" class="app-badge connected">雲端同步中</span>
           </div>
-          <div class="app-desc">金鑰、地圖設定、多組連結網址、自動化提示詞與聊天記錄皆已綁定帳號自動儲存；填入 GAS 雲端網址可即時跨裝置同步。</div>
+          <div class="app-desc">金鑰、地圖設定、多組連結網址、自動化提示詞與聊天記錄皆已綁定帳號自動儲存，並透過預設 GAS 雲端網址跨裝置同步。</div>
           <div id="cloud-url-row" class="app-input-row">
-            <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 Google Apps Script 同步網址...">
+            <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" value="https://script.google.com/macros/s/AKfycbygVseJgShErbe7BYcp6uTnhKMhBDP6T1oAVd0QwfSznJnnAHNU702E85rd-D3PxRxR/exec" placeholder="貼上 Google Apps Script 同步網址...">
             <button class="pill-btn active spring-btn" onclick="saveCloudSyncUrl()">連結雲端</button>
           </div>
           <div class="app-input-row">
