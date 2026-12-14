@@ -1,5 +1,5 @@
 /* =========================================================================
-   Kashin Assistant 120Hz 高更新率與即時互動保護引擎
+   Kashin Assistant 120Hz 高更新率與彈窗結構自動修復引擎
    ========================================================================= */
 (function initHighRefreshEngine() {
   'use strict';
@@ -174,8 +174,29 @@
     }
   }
 
-  /* 4. 彈窗與工具匣互斥管理＋強制即時圖層刷新（防止點擊無反應或堆積） */
+  /* 4. 自動修復誤嵌套的彈窗 DOM 結構，並強制單一視窗互斥開啟 */
+  function repairOverlayDomTree() {
+    if (!document.body) return;
+    const overlayIds = [
+      'all-features-modal',
+      'apps-modal',
+      'users-modal',
+      'bottom-drawer',
+      'drawer-backdrop',
+      'context-menu',
+      'wake-tap-overlay',
+      'toast-container'
+    ];
+    overlayIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el && el.parentElement !== document.body) {
+        document.body.appendChild(el);
+      }
+    });
+  }
+
   function closeOtherOverlays(exceptIds = []) {
+    repairOverlayDomTree();
     const keep = new Set(exceptIds);
     const modalIds = ['all-features-modal', 'apps-modal', 'users-modal'];
     modalIds.forEach(id => {
@@ -195,13 +216,16 @@
   function revealOverlayImmediately(id) {
     const el = document.getElementById(id);
     if (!el) return;
+    if (el.parentElement !== document.body) {
+      document.body.appendChild(el);
+    }
     el.classList.remove('hidden');
     el.classList.add('open');
-    // 強制同步觸發版面與圖層計算，確保點擊當下立即繪製
     void el.offsetHeight;
   }
 
   function setupModalAndDrawerGuard() {
+    repairOverlayDomTree();
     if (window.__kashinOverlayGuardInstalled) return;
     window.__kashinOverlayGuardInstalled = true;
 
@@ -245,6 +269,7 @@
   });
 
   function boot120HzModules() {
+    repairOverlayDomTree();
     measureDisplayRefreshRate(24);
     setup120HzChatScroller();
     setupModalAndDrawerGuard();
