@@ -121,7 +121,45 @@ select,
   backface-visibility: hidden;
 }
 
-/* 5. 頂部即時更新率徽章 */
+/* 5. 精準路線演算比對卡片 */
+.route-compare-card {
+  align-self: flex-start;
+  max-width: min(94%, 520px);
+  padding: 12px 14px;
+  margin: 4px 0 10px;
+  border-radius: 18px;
+  background: rgba(18, 15, 29, 0.92);
+  border: 1px solid rgba(244, 114, 182, 0.36);
+}
+
+.route-option-row {
+  padding: 7px 10px;
+  margin-top: 6px;
+  border-radius: 12px;
+  background: rgba(10, 8, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.route-badge-shortest {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6ee7b7;
+}
+
+.route-badge-fastest {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fbcfe8;
+}
+
+.route-steps-details {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* 6. 頂部即時更新率徽章 */
 .hz-pill {
   display: inline-flex;
   align-items: center;
@@ -142,7 +180,7 @@ select,
   border-color: rgba(52, 211, 153, 0.4);
 }
 
-/* 6. 背景分頁或待機時自動凍結所有裝飾動畫，節省電力與 CPU */
+/* 7. 背景分頁或待機時自動凍結所有裝飾動畫，節省電力與 CPU */
 body.page-hidden *,
 body.page-hidden *::before,
 body.page-hidden *::after {
@@ -150,7 +188,7 @@ body.page-hidden *::after {
   transition: none !important;
 }
 
-/* 7. 尊重系統「減少動態效果」設定 */
+/* 8. 尊重系統「減少動態效果」設定 */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
