@@ -1,13 +1,12 @@
 /* =========================================================================
-   Kashin Assistant 120Hz 高更新率與硬體低功耗樣式層（8.33ms 幀預算優化）
+   Kashin Assistant 120Hz 高更新率與低延遲介面樣式層
    ========================================================================= */
 
-/* 1. 消除觸控延遲並啟用合成器原生捲動 */
+/* 1. 消除觸控 300ms 點擊延遲 */
 html,
 body {
   touch-action: manipulation;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeSpeed;
 }
 
 button,
@@ -27,85 +26,67 @@ select,
   touch-action: pan-x manipulation;
 }
 
-/* 2. 明確確立頂部列與輸入列層級高於聊天視窗，嚴禁加 transform 降低層級 */
-.top-bar {
-  position: relative;
-  z-index: 40;
-}
-
+/* 2. 明確確立頂部工具列與輸入列層級高於聊天視窗 */
+.top-bar,
 .composer-bar {
   position: relative;
-  z-index: 40;
+  z-index: 50;
 }
 
 .desktop-sidebar {
   position: relative;
-  z-index: 35;
+  z-index: 45;
 }
 
-/* 3. 聊天視窗置於 z-index: 1 並啟用硬體捲動加速，畫面外訊息跳過繪製 */
+/* 3. 聊天視窗原生慣性捲動（不加 contain / content-visibility，避免阻塞彈窗重繪） */
 #chat {
   position: relative;
   z-index: 1;
-  contain: content;
-  will-change: scroll-position;
   overflow-anchor: none;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
 }
 
-#chat > * {
-  content-visibility: auto;
-  contain-intrinsic-size: 0 78px;
-}
-
-/* 聊天氣泡改用純半透明背景取代逐層 backdrop-filter，確保 8.33ms 內完成繪製 */
 #chat .obsidian-panel,
 #chat .msg-bubble {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
-/* 4. 彈窗與底部工具匣區分開啟/關閉狀態，並確保開啟時位於最上層 */
-.modal-overlay:not(.open) {
-  display: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
+/* 4. 彈窗與底部工具匣層級與開關狀態 */
 .modal-overlay.open {
+  display: flex !important;
   z-index: 1000 !important;
-  contain: layout style paint;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
 }
 
 .bottom-drawer:not(.open) {
   transform: translate3d(0, 105%, 0) !important;
-  visibility: hidden !important;
   pointer-events: none !important;
 }
 
 .bottom-drawer.open {
   z-index: 950 !important;
-  will-change: transform;
   transform: translate3d(0, 0, 0) !important;
   visibility: visible !important;
   pointer-events: auto !important;
-  backface-visibility: hidden;
 }
 
 .drawer-backdrop:not(.open) {
   opacity: 0 !important;
-  visibility: hidden !important;
   pointer-events: none !important;
 }
 
 .drawer-backdrop.open {
   z-index: 940 !important;
+  opacity: 1 !important;
   visibility: visible !important;
   pointer-events: auto !important;
 }
 
-/* 固定工具匣標題列與關閉按鈕層級，防止捲動內容遮擋點擊 */
+/* 固定工具匣標題列與關閉按鈕層級 */
 .bottom-drawer .drawer-header {
   position: sticky;
   top: 0;
@@ -123,13 +104,6 @@ select,
   justify-content: center;
   cursor: pointer;
   pointer-events: auto;
-}
-
-.apps-modal-card,
-.context-menu-sheet {
-  will-change: transform, opacity;
-  transform: translate3d(0, 0, 0);
-  backface-visibility: hidden;
 }
 
 /* 5. 精準路線演算比對卡片 */
@@ -191,22 +165,10 @@ select,
   border-color: rgba(52, 211, 153, 0.4);
 }
 
-/* 7. 背景分頁或待機時自動凍結所有裝飾動畫，節省電力與 CPU */
+/* 7. 背景分頁待機時凍結裝飾動畫 */
 body.page-hidden *,
 body.page-hidden *::before,
 body.page-hidden *::after {
   animation-play-state: paused !important;
   transition: none !important;
-}
-
-/* 8. 尊重系統「減少動態效果」設定 */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
 }
