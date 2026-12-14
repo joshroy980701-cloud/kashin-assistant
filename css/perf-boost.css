@@ -59,13 +59,15 @@ select,
   -webkit-backdrop-filter: none !important;
 }
 
-/* 4. 嚴格隔離彈窗與底部工具匣：未開啟時完全隱藏且不攔截任何點擊 */
-.modal-overlay:not(.open) {
+/* 4. 嚴格隔離所有彈窗與底部工具匣（支援 .modal-overlay 與所有 [id$="-modal"]） */
+.modal-overlay:not(.open),
+[id$="-modal"]:not(.open) {
   display: none !important;
   pointer-events: none !important;
 }
 
-.modal-overlay.open {
+.modal-overlay.open,
+[id$="-modal"].open {
   display: flex !important;
   position: fixed !important;
   inset: 0 !important;
