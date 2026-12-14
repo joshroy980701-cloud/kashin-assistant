@@ -1096,10 +1096,10 @@ function renderRouteComparisonCard(routeBundle) {
 
   card.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-      <strong style="font-size:13px;color:#fbcfe8;">🧭 精準路線演算比對（已校準座標）</strong>
+      <strong style="font-size:13px;color:#dbeafe;">🧭 精準路線演算比對（已校準座標）</strong>
       <span class="app-badge connected" style="font-size:10px;">防繞路鎖定</span>
     </div>
-    <div style="font-size:11.5px;color:#e9d5ff;line-height:1.45;margin-bottom:8px;">
+    <div style="font-size:11.5px;color:#93c5fd;line-height:1.45;margin-bottom:8px;">
       <div><strong>起點：</strong>${escapeHtml(originTitle)}</div>
       <div><strong>終點：</strong>${escapeHtml(destTitle)}</div>
     </div>
@@ -1115,27 +1115,27 @@ function renderRouteComparisonCard(routeBundle) {
     ` : ''}
 
     ${fastestDriving && detourWarning ? `
-      <div class="route-option-row" style="border-color:rgba(244,114,182,0.38);">
+      <div class="route-option-row" style="border-color:rgba(56,189,248,0.4);">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
           <span class="route-badge-fastest">⚡ 最快抵達（略繞遠路）</span>
-          <strong style="font-size:12.5px;color:#fbcfe8;">${escapeHtml(fastestDriving.distanceText)} ｜ ${escapeHtml(fastestDriving.durationText)}</strong>
+          <strong style="font-size:12.5px;color:#dbeafe;">${escapeHtml(fastestDriving.distanceText)} ｜ ${escapeHtml(fastestDriving.durationText)}</strong>
         </div>
-        <div style="font-size:11px;color:#f9a8d4;margin-top:3px;">${escapeHtml(detourWarning)}（${fastRoads}）</div>
+        <div style="font-size:11px;color:#7dd3fc;margin-top:3px;">${escapeHtml(detourWarning)}（${fastRoads}）</div>
       </div>
     ` : ''}
 
     ${walkingRoute ? `
       <div class="route-option-row">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-          <span style="font-size:11px;font-weight:700;color:#c084fc;">🚶 步行直達</span>
-          <strong style="font-size:12px;color:#e9d5ff;">${escapeHtml(walkingRoute.distanceText)} ｜ ${escapeHtml(walkingRoute.durationText)}</strong>
+          <span style="font-size:11px;font-weight:700;color:#60a5fa;">🚶 步行直達</span>
+          <strong style="font-size:12px;color:#dbeafe;">${escapeHtml(walkingRoute.distanceText)} ｜ ${escapeHtml(walkingRoute.durationText)}</strong>
         </div>
       </div>
     ` : ''}
 
     ${stepsHtml ? `
       <details class="route-steps-details">
-        <summary style="font-size:11.5px;color:#fbcfe8;cursor:pointer;font-weight:600;">查看最短路線逐段真實路名指引（共 ${shortestDriving.steps.length} 步）</summary>
+        <summary style="font-size:11.5px;color:#dbeafe;cursor:pointer;font-weight:600;">查看最短路線逐段真實路名指引（共 ${shortestDriving.steps.length} 步）</summary>
         <ol style="margin:6px 0 0 16px;padding:0;font-size:11px;color:var(--text-secondary);line-height:1.55;">
           ${stepsHtml}
         </ol>
@@ -1587,11 +1587,11 @@ function renderMapTree() {
 
   const chunks = [];
   for (const [continent, countries] of Object.entries(tree)) {
-    chunks.push(`<div style="margin-bottom:6px;"><strong style="color:#f472b6;">🌍 ${escapeHtml(continent)}</strong>`);
+    chunks.push(`<div style="margin-bottom:6px;"><strong style="color:#38bdf8;">🌍 ${escapeHtml(continent)}</strong>`);
     for (const [country, cities] of Object.entries(countries)) {
-      chunks.push(`<div style="padding-left:14px;"><strong style="color:#c084fc;">🏳️ ${escapeHtml(country)}</strong>`);
+      chunks.push(`<div style="padding-left:14px;"><strong style="color:#60a5fa;">🏳️ ${escapeHtml(country)}</strong>`);
       for (const [city, places] of Object.entries(cities)) {
-        chunks.push(`<div style="padding-left:14px;color:#e9d5ff;">📍 ${escapeHtml(city)}：${places.map(escapeHtml).join('、')}</div>`);
+        chunks.push(`<div style="padding-left:14px;color:#dbeafe;">📍 ${escapeHtml(city)}：${places.map(escapeHtml).join('、')}</div>`);
       }
       chunks.push(`</div>`);
     }
@@ -1729,8 +1729,8 @@ function renderMultiLinkListHtml(appId, list) {
   return list.map(item => `
     <div class="bound-link-preview">
       <div style="min-width:0;flex:1;">
-        <div style="font-weight:600;color:#fbcfe8;font-size:11.5px;">${escapeHtml(item.label || '已綁定連結')}</div>
-        <div style="font-size:10.5px;color:#e9d5ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(item.url)}</div>
+        <div style="font-weight:600;color:#dbeafe;font-size:11.5px;">${escapeHtml(item.label || '已綁定連結')}</div>
+        <div style="font-size:10.5px;color:#93c5fd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(item.url)}</div>
       </div>
       <div style="display:flex;gap:4px;flex-shrink:0;">
         <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="triggerSingleLinkRead('${escapeHtml(appId)}','${escapeHtml(item.id)}')">讀取</button>
@@ -1752,9 +1752,9 @@ function refreshProfileBadges() {
     customBadge.textContent = `${customApps.length} 程式 / ${totalCustomLinks} 連結`;
     customBadge.classList.toggle('connected', totalCustomLinks > 0);
     customPreview.innerHTML = customApps.map(group => `
-      <div class="bound-link-preview" style="flex-direction:column;align-items:stretch;gap:6px;background:rgba(147,51,234,0.16);">
+      <div class="bound-link-preview" style="flex-direction:column;align-items:stretch;gap:6px;background:rgba(29,78,216,0.18);">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-          <strong style="color:#fbcfe8;font-size:12.5px;">📱 ${escapeHtml(group.name)}（${group.links.length} 組連結）</strong>
+          <strong style="color:#dbeafe;font-size:12.5px;">📱 ${escapeHtml(group.name)}（${group.links.length} 組連結）</strong>
           <div style="display:flex;gap:4px;flex-wrap:wrap;">
             <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="promptAddLinkToCustomApp('${escapeHtml(group.id)}')">＋ 新增連結</button>
             <button class="pill-btn spring-btn" style="padding:2px 8px;font-size:10px;" onclick="reScanCustomAppGroup('${escapeHtml(group.id)}')">全部讀取</button>
@@ -1763,7 +1763,7 @@ function refreshProfileBadges() {
         </div>
         <div style="display:flex;flex-direction:column;gap:4px;">
           ${group.links.map(lnk => `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:10px;background:rgba(12,10,18,0.62);border:1px solid rgba(255,255,255,0.09);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:10px;background:rgba(7,14,30,0.72);border:1px solid rgba(148,163,184,0.14);">
               <div style="min-width:0;flex:1;">
                 <div style="font-size:11px;font-weight:600;color:#ffffff;">${escapeHtml(lnk.label)}</div>
                 <div style="font-size:10px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(lnk.url)}</div>
@@ -1787,7 +1787,7 @@ function refreshProfileBadges() {
     if (autoPrompts.length > 0) {
       autoWrap.classList.remove('hidden');
       autoList.innerHTML = autoPrompts.map(ap => `
-        <div class="bound-link-preview" style="background:rgba(219,39,119,0.12);border-color:rgba(244,114,182,0.35);">
+        <div class="bound-link-preview" style="background:rgba(14,165,233,0.14);border-color:rgba(56,189,248,0.38);">
           <div style="min-width:0;flex:1;">
             <div style="font-weight:600;color:#ffffff;">${escapeHtml(ap.title)}</div>
             <div style="font-size:10px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(ap.prompt)}</div>
