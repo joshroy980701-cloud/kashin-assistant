@@ -1,17 +1,10 @@
 /* =========================================================================
    Kashin Assistant 120Hz 高更新率驅動引擎
-   - Passive Touch/Wheel 強制解鎖合成器原生 120Hz 捲動
-   - VSync 讀寫分離排程器（保護 8.33ms 單幀渲染預算）
-   - 120Hz dt 物理阻尼串流捲動（不搶奪手動上滑手勢）
-   - Web Animations API (WAAPI) 合成器層級 120Hz 彈性回饋
-   - 底部工具匣開關狀態保護
    ========================================================================= */
 (function initHighRefreshEngine() {
   'use strict';
 
-  /* -----------------------------------------------------------------------
-     1. 全域 Passive Event Listener：防止觸控/滾輪等待主執行緒造成掉幀
-     ----------------------------------------------------------------------- */
+  /* 1. 全域 Passive Event Listener */
   const PASSIVE_EVENTS = new Set(['touchstart', 'touchmove', 'wheel', 'mousewheel']);
   const origAddEventListener = EventTarget.prototype.addEventListener;
 
@@ -27,9 +20,7 @@
     return origAddEventListener.call(this, type, listener, options);
   };
 
-  /* -----------------------------------------------------------------------
-     2. VSync 讀寫分離排程器（防止 Layout Thrashing 突破 8.33ms 幀預算）
-     ----------------------------------------------------------------------- */
+  /* 2. VSync 讀寫分離排程器 */
   const readQueue = [];
   const writeQueue = [];
   let vsyncScheduled = false;
@@ -63,11 +54,9 @@
     }
   };
 
-  /* -----------------------------------------------------------------------
-     3. 即時螢幕更新率偵測（60Hz / 90Hz / 120Hz+）
-     ----------------------------------------------------------------------- */
-  window.DISPLAY_REFRESH_HZ = 120;
-  window.FRAME_BUDGET_MS = 8.33;
+  /* 3. 即時螢幕更新率偵測（60Hz / 90Hz / 120Hz+） */
+  window.DISPLAY_REFRESH_HZ = 60;
+  window.FRAME_BUDGET_MS = 16.67;
 
   function updateHzBadge(hz) {
     const badge = document.getElementById('hz-badge');
@@ -76,7 +65,7 @@
     badge.classList.toggle('high-hz', hz >= 90);
     badge.title = hz >= 110
       ? `已鎖定 ${hz}Hz 高更新率模式（單幀預算 ${window.FRAME_BUDGET_MS}ms）`
-      : `目前螢幕更新率 ${hz}Hz（若支援 120Hz 請確認裝置未開啟省電降頻）`;
+      : `目前螢幕更新率 ${hz}Hz（由顯示器與瀏覽器更新率決定）`;
   }
 
   function measureDisplayRefreshRate(sampleFrames = 24) {
@@ -112,9 +101,7 @@
     requestAnimationFrame(step);
   }
 
-  /* -----------------------------------------------------------------------
-     4. 120Hz dt 物理阻尼串流捲動器（對齊 VSync 絲滑推進）
-     ----------------------------------------------------------------------- */
+  /* 4. 120Hz dt 物理阻尼串流捲動器 */
   function setup120HzChatScroller() {
     const chatEl = document.getElementById('chat');
     if (!chatEl) return;
@@ -203,42 +190,45 @@
     }
   }
 
-  /* -----------------------------------------------------------------------
-     5. 合成器層級 120Hz 彈性按鈕回饋（WAAPI 直接運行於 GPU Compositor）
-     ----------------------------------------------------------------------- */
+  /* 5. 合成器層級彈性按鈕回饋（動畫結束自動釋放 transform，避免樣式卡住） */
   function setupCompositorSpringFeedback() {
+    let activeBtn = null;
+
     document.addEventListener('pointerdown', (e) => {
       const btn = e.target.closest('.spring-btn, .circle-icon-btn, .send-icon-btn');
       if (!btn || typeof btn.animate !== 'function') return;
+      activeBtn = btn;
       btn.animate(
         [
-          { transform: 'translate3d(0,0,0) scale3d(1,1,1)' },
-          { transform: 'translate3d(0,0,0) scale3d(0.955,0.955,1)' }
+          { transform: 'scale3d(1, 1, 1)' },
+          { transform: 'scale3d(0.96, 0.96, 1)' }
         ],
-        { duration: 90, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' }
+        { duration: 85, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
       );
     }, { passive: true });
 
-    const releaseSpring = (e) => {
-      const btn = e.target.closest?.('.spring-btn, .circle-icon-btn, .send-icon-btn');
-      if (!btn || typeof btn.animate !== 'function') return;
-      btn.animate(
+    const releaseSpring = () => {
+      if (!activeBtn || typeof activeBtn.animate !== 'function') return;
+      const target = activeBtn;
+      activeBtn = null;
+      const anim = target.animate(
         [
-          { transform: 'translate3d(0,0,0) scale3d(0.955,0.955,1)' },
-          { transform: 'translate3d(0,0,0) scale3d(1.015,1.015,1)', offset: 0.65 },
-          { transform: 'translate3d(0,0,0) scale3d(1,1,1)' }
+          { transform: 'scale3d(0.96, 0.96, 1)' },
+          { transform: 'scale3d(1.015, 1.015, 1)', offset: 0.65 },
+          { transform: 'scale3d(1, 1, 1)' }
         ],
-        { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+        { duration: 190, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
       );
+      anim.onfinish = () => {
+        try { anim.cancel(); } catch (e) {}
+      };
     };
 
     document.addEventListener('pointerup', releaseSpring, { passive: true });
     document.addEventListener('pointercancel', releaseSpring, { passive: true });
   }
 
-  /* -----------------------------------------------------------------------
-     6. 底部工具匣開關狀態保護（確保「關閉」按鈕與背景遮罩在觸控裝置即時回應）
-     ----------------------------------------------------------------------- */
+  /* 6. 底部工具匣開關狀態保護 */
   function setupDrawerStateGuard() {
     const drawer = document.getElementById('bottom-drawer');
     const backdrop = document.getElementById('drawer-backdrop');
