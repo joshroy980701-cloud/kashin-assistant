@@ -241,37 +241,14 @@ select,
   pointer-events: auto !important;
 }
 
-.bottom-drawer.open,
-.bottom-drawer.active {
-  z-index: 960 !important;
-  transform: translate3d(0, 0, 0) !important;
-  visibility: visible !important;
-  pointer-events: auto !important;
-}
-
-.drawer-backdrop.open,
-.drawer-backdrop.active {
-  z-index: 950 !important;
+.modal-overlay.open .apps-modal-card,
+.modal-overlay.active .apps-modal-card,
+.modal-overlay.open .context-menu-sheet {
+  display: flex !important;
   opacity: 1 !important;
+  transform: none !important;
   visibility: visible !important;
   pointer-events: auto !important;
-}
-
-.bottom-drawer .drawer-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  background: rgba(8, 15, 31, 0.96) !important;
-  padding-top: 6px;
-  padding-bottom: 8px;
-}
-
-.bottom-drawer .drawer-header .pill-btn {
-  position: relative;
-  z-index: 25;
-  min-width: 56px;
-  min-height: 32px;
-  justify-content: center;
 }
 
 /* 9. 精準路線演算比對卡片（深藍配色） */
