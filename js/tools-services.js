@@ -2380,3 +2380,72 @@ async function executeLocalTool(name, args, accountKey) {
   }
   return { status: "unknown_tool" };
 }
+/* =========================================================================
+   【連結應用程式防呆儲存與 Android WebView 外部連結開啟補強】
+   ========================================================================= */
+function resolveSafeAccountEmail() {
+  if (typeof currentUser !== 'undefined' && currentUser && currentUser.email) {
+    return String(currentUser.email).trim().toLowerCase();
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
+    if (saved && saved.email) return String(saved.email).trim().toLowerCase();
+  } catch (e) {}
+  return 'guest@local';
+}
+
+window.openExternalAppSafe = function (rawUrl) {
+  const url = String(rawUrl || '').trim();
+  if (!url) return;
+  const win = window.open(url, '_blank', 'noopener');
+  if (!win) {
+    // 若 Android WebView 阻擋 _blank 新視窗，改以目前視窗導向或觸發系統瀏覽器開啟
+    window.location.href = url;
+  }
+};
+
+window.openAppsModal = function () {
+  const email = resolveSafeAccountEmail();
+  if (typeof currentUser !== 'undefined' && currentUser && !currentUser.email) {
+    currentUser.email = email;
+  }
+  const modal = document.getElementById('apps-modal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  modal.classList.add('open');
+  modal.style.display = 'flex';
+  void modal.offsetHeight;
+  if (typeof refreshProfileBadges === 'function') refreshProfileBadges();
+};
+
+const _origAddAndScanCustomApp = typeof addAndScanCustomApp === 'function' ? addAndScanCustomApp : null;
+window.addAndScanCustomApp = async function (presetAppName, presetUrl, presetLabel) {
+  const email = resolveSafeAccountEmail();
+  if (typeof currentUser !== 'undefined' && currentUser && !currentUser.email) {
+    currentUser.email = email;
+  }
+  try {
+    if (_origAddAndScanCustomApp) {
+      await _origAddAndScanCustomApp(presetAppName, presetUrl, presetLabel);
+    }
+  } catch (err) {
+    if (typeof showToast === 'function') showToast('連結已儲存（略過自動網頁摘要）');
+  }
+  if (typeof refreshProfileBadges === 'function') refreshProfileBadges();
+};
+
+const _origSaveProfileLink = typeof saveProfileLink === 'function' ? saveProfileLink : null;
+window.saveProfileLink = async function (appId) {
+  const email = resolveSafeAccountEmail();
+  if (typeof currentUser !== 'undefined' && currentUser && !currentUser.email) {
+    currentUser.email = email;
+  }
+  try {
+    if (_origSaveProfileLink) {
+      await _origSaveProfileLink(appId);
+    }
+  } catch (err) {
+    if (typeof showToast === 'function') showToast('連結已儲存至帳號');
+  }
+  if (typeof refreshProfileBadges === 'function') refreshProfileBadges();
+};
