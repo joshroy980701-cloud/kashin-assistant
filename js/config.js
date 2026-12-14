@@ -1,6 +1,10 @@
 /* =========================================================================
    【核心設定區】Google OAuth Client ID、預設管理員與系統提示詞
    ========================================================================= */
+const DEFAULT_GAS_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbygVseJgShErbe7BYcp6uTnhKMhBDP6T1oAVd0QwfSznJnnAHNU702E85rd-D3PxRxR/exec';
+try {
+  localStorage.setItem('kashin_global_cloud_url', DEFAULT_GAS_CLOUD_URL);
+} catch (e) {}
 const DEFAULT_GOOGLE_CLIENT_ID = "193754663600-o6t3t00fesfg440vkmv9676piququ0kr.apps.googleusercontent.com";
 const PRESET_ADMIN_EMAILS = [
   "joshroy980701@gmail.com",
