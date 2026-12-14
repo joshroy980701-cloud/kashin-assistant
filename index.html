@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#07060a">
   <title>Kashin Assistant</title>
-  <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/perf-boost.css">
+  <link rel="stylesheet" href="css/style.css?v=1216">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1216">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -324,7 +324,7 @@
           <div id="hub-email-list" class="app-input-row"></div>
         </div>
 
-                <!-- 6. 完整路線規劃與 Google Maps 收藏地點分類 -->
+        <!-- 6. 完整路線規劃與 Google Maps 收藏地點分類 -->
         <div class="app-connect-card" style="border-color:rgba(244,114,182,0.34);">
           <div class="app-card-top">
             <strong style="font-size:13.5px;">6. 精準路線導航（最短距離 vs 最快時間）與地圖收藏分類</strong>
@@ -352,9 +352,9 @@
           </div>
           <div id="hub-map-tree" class="map-tree-box"></div>
         </div>
-      </div> <!-- 關閉全功能中心卡片 (.apps-modal-card) -->
-    </div>   <!-- 補上這一個：關閉全功能中心外層遮罩 (#all-features-modal) -->
-
+      </div>
+    </div>
+  </div>
 
   <!-- 連結應用程式與帳號資料同步彈窗 -->
   <div id="apps-modal" class="modal-overlay" onclick="if(event.target===this) closeAppsModal()">
@@ -595,12 +595,12 @@
     <div id="mobile-quick-list" class="drawer-grid"></div>
   </div>
 
-  <!-- 依序載入拆分後的 JS 模組（refresh-120hz 優先於事件監聽器初始化） -->
-  <script src="js/config.js"></script>
-  <script src="js/refresh-120hz.js"></script>
-  <script src="js/auth-sync.js"></script>
-  <script src="js/tools-services.js"></script>
-  <script src="js/ai-chat.js"></script>
-  <script src="js/voice.js"></script>
+  <!-- 依序載入拆分後的 JS 模組 -->
+  <script src="js/config.js?v=1216"></script>
+  <script src="js/refresh-120hz.js?v=1216"></script>
+  <script src="js/auth-sync.js?v=1216"></script>
+  <script src="js/tools-services.js?v=1216"></script>
+  <script src="js/ai-chat.js?v=1216"></script>
+  <script src="js/voice.js?v=1216"></script>
 </body>
 </html>
