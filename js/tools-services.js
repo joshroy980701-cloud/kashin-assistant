@@ -1,4 +1,31 @@
 /* =========================================================================
+   【全域預設 Google Apps Script 雲端同步網址鎖定】
+   ========================================================================= */
+const FIXED_GAS_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbygVseJgShErbe7BYcp6uTnhKMhBDP6T1oAVd0QwfSznJnnAHNU702E85rd-D3PxRxR/exec';
+
+try {
+  localStorage.setItem('kashin_global_cloud_url', FIXED_GAS_CLOUD_URL);
+} catch (e) {}
+
+window.getCloudSyncUrl = function () {
+  return FIXED_GAS_CLOUD_URL;
+};
+
+(function ensureGasInputPrefilled() {
+  const applyUrl = () => {
+    const inp = document.getElementById('input-gas-url');
+    if (inp && !inp.value.trim()) {
+      inp.value = FIXED_GAS_CLOUD_URL;
+    }
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', applyUrl, { once: true });
+  } else {
+    applyUrl();
+  }
+})();
+
+/* =========================================================================
    【記憶體快取層：攔截重複 localStorage 讀取與 JSON 解析，降低 CPU 消耗】
    ========================================================================= */
 const __vaultMemCache = new Map();
@@ -33,6 +60,9 @@ function invalidateVaultCache(accountKey) {
 }
 
 window.addEventListener('storage', (e) => {
+  if (e.key === 'kashin_global_cloud_url' && e.newValue !== FIXED_GAS_CLOUD_URL) {
+    try { localStorage.setItem('kashin_global_cloud_url', FIXED_GAS_CLOUD_URL); } catch (err) {}
+  }
   if (e.key && e.key.startsWith('kashin_')) {
     __vaultMemCache.clear();
   }
@@ -1875,11 +1905,15 @@ function refreshProfileBadges() {
     preview.innerHTML = renderMultiLinkListHtml(item.key, list);
   });
 
+  const gasInput = document.getElementById('input-gas-url');
+  if (gasInput && !gasInput.value.trim()) {
+    gasInput.value = FIXED_GAS_CLOUD_URL;
+  }
+
   const cloudBadge = document.getElementById('badge-cloud');
   if (cloudBadge) {
-    const hasCloud = Boolean(getCloudSyncUrl());
-    cloudBadge.textContent = hasCloud ? '雲端同步中' : '本機已同步';
-    cloudBadge.classList.toggle('connected', hasCloud);
+    cloudBadge.textContent = '雲端同步中';
+    cloudBadge.classList.add('connected');
   }
 }
 
@@ -1975,10 +2009,10 @@ function triggerProfileRead(appId) {
 }
 
 async function saveCloudSyncUrl() {
-  const val = document.getElementById('input-gas-url').value.trim();
-  if (!val) return showToast('請輸入 Google Apps Script 部署網址');
+  const gasInput = document.getElementById('input-gas-url');
+  const val = (gasInput ? gasInput.value.trim() : '') || FIXED_GAS_CLOUD_URL;
   localStorage.setItem('kashin_global_cloud_url', val);
-  document.getElementById('input-gas-url').value = '';
+  if (gasInput) gasInput.value = val;
   scheduleRefreshProfileBadges();
   await syncFullAccountNow(false);
 }
