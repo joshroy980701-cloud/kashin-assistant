@@ -2,11 +2,12 @@
    Kashin Assistant 120Hz 高更新率與低延遲介面樣式層
    ========================================================================= */
 
-/* 1. 消除觸控 300ms 延遲並確保所有按鈕可點擊 */
+/* 1. 消除觸控 300ms 延遲並確保主介面可點擊 */
 html,
 body {
   touch-action: manipulation;
   -webkit-font-smoothing: antialiased;
+  pointer-events: auto !important;
 }
 
 button,
@@ -26,28 +27,22 @@ select,
   touch-action: pan-x manipulation;
 }
 
-/* 2. 明確確立頂部工具列與輸入列層級高於聊天視窗與背景層 */
+/* 2. 頂部工具列與輸入列層級 */
 .top-bar,
 .composer-bar {
   position: relative;
-  z-index: 120 !important;
-  pointer-events: auto !important;
-}
-
-.top-bar *,
-.composer-bar * {
-  pointer-events: auto;
+  z-index: 120;
 }
 
 .desktop-sidebar {
   position: relative;
-  z-index: 110 !important;
+  z-index: 110;
 }
 
-/* 3. 聊天視窗置於底層並啟用原生慣性捲動 */
+/* 3. 聊天視窗原生慣性捲動 */
 #chat {
   position: relative;
-  z-index: 1 !important;
+  z-index: 1;
   overflow-anchor: none;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
@@ -59,18 +54,14 @@ select,
   -webkit-backdrop-filter: none !important;
 }
 
-/* 4. 嚴格隔離所有彈窗與底部工具匣（支援 .modal-overlay 與所有 [id$="-modal"]） */
-.modal-overlay:not(.open),
-[id$="-modal"]:not(.open) {
+/* 4. 彈窗與遮罩層安全隔離（未開啟時完全不攔截點擊） */
+.modal-overlay:not(.open) {
   display: none !important;
   pointer-events: none !important;
 }
 
-.modal-overlay.open,
-[id$="-modal"].open {
+.modal-overlay.open {
   display: flex !important;
-  position: fixed !important;
-  inset: 0 !important;
   z-index: 1000 !important;
   opacity: 1 !important;
   visibility: visible !important;
@@ -78,12 +69,10 @@ select,
 }
 
 .bottom-drawer:not(.open) {
-  display: none !important;
   pointer-events: none !important;
 }
 
 .bottom-drawer.open {
-  display: flex !important;
   z-index: 960 !important;
   transform: translate3d(0, 0, 0) !important;
   visibility: visible !important;
