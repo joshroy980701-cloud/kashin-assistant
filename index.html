@@ -324,17 +324,26 @@
           <div id="hub-email-list" class="app-input-row"></div>
         </div>
 
-        <!-- 6. 完整路線規劃與 Google Maps 收藏地點分類 -->
+                <!-- 6. 完整路線規劃與 Google Maps 收藏地點分類 -->
         <div class="app-connect-card" style="border-color:rgba(244,114,182,0.34);">
           <div class="app-card-top">
-            <strong style="font-size:13.5px;">6. 國際／國內完整路線導航與地圖收藏分類</strong>
-            <span class="app-badge connected">即時交通 + 三層歸類</span>
+            <strong style="font-size:13.5px;">6. 精準路線導航（最短距離 vs 最快時間）與地圖收藏分類</strong>
+            <span class="app-badge connected">防繞路演算 + 三層歸類</span>
           </div>
-          <div class="app-desc">輸入出發地（留空自動使用目前定位或預設地址）與目的地，立即規劃完整路線並查詢國際即時交通動態。</div>
+          <div class="app-desc">自動校準高精度 GPS 與地理座標，嚴格比對「最短距離」與「最快時間」，並附真實轉彎路名指引。</div>
           <div class="app-input-row">
-            <input id="hub-route-origin" class="capsule-input" style="flex:1;min-width:120px;padding:6px 11px;font-size:12px;" placeholder="出發地（留空＝目前定位/預設）">
-            <input id="hub-route-dest" class="capsule-input" style="flex:1;min-width:140px;padding:6px 11px;font-size:12px;" placeholder="目的地（如：東京晴空塔、台北101）">
-            <button class="pill-btn active spring-btn" onclick="runHubRoutePlan()">規劃路線</button>
+            <input id="hub-route-origin" class="capsule-input" style="flex:1;min-width:115px;padding:6px 11px;font-size:12px;" placeholder="出發地（留空＝目前定位/預設）">
+            <button class="pill-btn spring-btn" style="padding:6px 9px;font-size:12px;" onclick="swapHubRouteInputs()" title="互換出發地與目的地">⇄</button>
+            <input id="hub-route-dest" class="capsule-input" style="flex:1;min-width:130px;padding:6px 11px;font-size:12px;" placeholder="目的地（如：台南奇美博物館、台北101）">
+          </div>
+          <div class="app-input-row">
+            <select id="hub-route-mode" class="capsule-select" style="flex:1;padding:6px 10px;font-size:12px;">
+              <option value="shortest">📏 真正最短距離（防繞遠路）</option>
+              <option value="fastest">⚡ 最快抵達時間</option>
+              <option value="transit">🚆 大眾運輸轉乘</option>
+              <option value="walking">🚶 步行直達路線</option>
+            </select>
+            <button class="pill-btn active spring-btn" onclick="runHubRoutePlan()">開始精準規劃</button>
           </div>
           <div class="app-desc" style="margin-top:4px;">收藏地點分類（依「洲 → 國家 → 縣市」自動分類並存入帳號）：</div>
           <div class="app-input-row">
@@ -343,9 +352,7 @@
           </div>
           <div id="hub-map-tree" class="map-tree-box"></div>
         </div>
-      </div>
-    </div>
-  </div>
+
 
   <!-- 連結應用程式與帳號資料同步彈窗 -->
   <div id="apps-modal" class="modal-overlay" onclick="if(event.target===this) closeAppsModal()">
