@@ -6,10 +6,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#07060a">
+  <meta name="theme-color" content="#040812">
   <title>Kashin Assistant</title>
-  <link rel="stylesheet" href="css/style.css?v=1216">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1216">
+  <link rel="stylesheet" href="css/style.css?v=1217">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1217">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -34,13 +34,15 @@
   <!-- Google 帳號登入畫面 -->
   <div id="auth-screen">
     <div class="auth-card obsidian-panel stagger-item" style="--stagger-idx: 0;">
-      <div class="brand-orb">K</div>
+      <div class="brand-orb">
+        <img src="4893.png" alt="Kashin Assistant" decoding="async" fetchpriority="high">
+      </div>
       <div class="brand-title">Kashin Assistant</div>
       <div class="brand-sub">使用 Google 帳號登入（支援跨裝置帳號同步與權限審核）</div>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
-      <div id="auth-msg" style="margin-top:4px;font-size:12px;color:#fb7185;min-height:16px;"></div>
+      <div id="auth-msg" style="margin-top:4px;font-size:12px;color:#fca5a5;min-height:16px;"></div>
       <div class="auth-hint">
         依權限規範：預設僅限管理員直接進入；<br>
         新使用者登入後可送出註冊申請，經管理員核准後方可啟用。
@@ -51,7 +53,9 @@
   <!-- 未授權使用者註冊與權限申請頁面 -->
   <div id="register-screen" class="hidden">
     <div class="auth-card obsidian-panel stagger-item" style="--stagger-idx: 0;">
-      <div class="brand-orb">K</div>
+      <div class="brand-orb">
+        <img src="4893.png" alt="Kashin Assistant" decoding="async">
+      </div>
       <div class="brand-title">帳號註冊與使用權限申請</div>
       <div id="reg-user-email" class="brand-sub"></div>
 
@@ -104,7 +108,7 @@
       </button>
 
       <!-- 管理員專屬：使用者管理清單按鈕 -->
-      <button id="desktop-user-mgmt-btn" class="pill-btn spring-btn hidden" style="justify-content:center;padding:8px 14px;border-color:rgba(244,114,182,0.45);color:#fbcfe8;" onclick="openUserAdminModal()">
+      <button id="desktop-user-mgmt-btn" class="pill-btn spring-btn hidden" style="justify-content:center;padding:8px 14px;border-color:rgba(96,165,250,0.45);color:#dbeafe;" onclick="openUserAdminModal()">
         使用者管理清單（審核 / 授權）
         <span id="desktop-pending-badge" class="badge-count hidden">0</span>
       </button>
@@ -112,8 +116,8 @@
       <!-- 帳號金鑰與同步狀態 -->
       <div class="shared-pool-box">
         <div style="display:flex;align-items:center;justify-content:space-between;">
-          <strong style="font-size:12px;color:#e9d5ff;">帳號金鑰與資料同步</strong>
-          <span id="desktop-shared-keys-status" style="font-size:10px;color:#f9a8d4;font-weight:600;">載入中...</span>
+          <strong style="font-size:12px;color:#dbeafe;">帳號金鑰與資料同步</strong>
+          <span id="desktop-shared-keys-status" style="font-size:10px;color:#93c5fd;font-weight:600;">載入中...</span>
         </div>
         <div style="font-size:11px;color:var(--text-secondary);line-height:1.4;">
           首次輸入的金鑰、多組應用程式連結與自動化指令已自動存入帳戶並同步。
@@ -123,7 +127,7 @@
       <!-- 管理員專屬：新增共享金鑰 + 永久寫入程式碼匯出 -->
       <div id="desktop-admin-box" class="admin-panel-box hidden">
         <div style="display:flex;align-items:center;justify-content:space-between;">
-          <strong style="font-size:12px;color:#fbcfe8;">管理員金鑰控制台</strong>
+          <strong style="font-size:12px;color:#dbeafe;">管理員金鑰控制台</strong>
           <span style="font-size:10px;color:var(--text-secondary);">帳戶同步</span>
         </div>
         <div class="key-box">
@@ -163,7 +167,7 @@
         <div class="feature-ribbon">
           <button class="pill-btn active spring-btn" onclick="openAllFeaturesModal()">全功能中心</button>
           <button class="pill-btn spring-btn" onclick="openAppsModal()">連結應用程式</button>
-          <button id="mobile-user-mgmt-btn" class="pill-btn spring-btn hidden" style="border-color:rgba(244,114,182,0.45);color:#fbcfe8;" onclick="openUserAdminModal()">
+          <button id="mobile-user-mgmt-btn" class="pill-btn spring-btn hidden" style="border-color:rgba(96,165,250,0.45);color:#dbeafe;" onclick="openUserAdminModal()">
             使用者管理
             <span id="mobile-pending-badge" class="badge-count hidden">0</span>
           </button>
@@ -325,7 +329,7 @@
         </div>
 
         <!-- 6. 完整路線規劃與 Google Maps 收藏地點分類 -->
-        <div class="app-connect-card" style="border-color:rgba(244,114,182,0.34);">
+        <div class="app-connect-card" style="border-color:rgba(59,130,246,0.38);">
           <div class="app-card-top">
             <strong style="font-size:13.5px;">6. 精準路線導航（最短距離 vs 最快時間）與地圖收藏分類</strong>
             <span class="app-badge connected">防繞路演算 + 三層歸類</span>
@@ -369,7 +373,7 @@
 
       <div class="apps-scroll">
         <!-- 其他應用程式連結（同一程式可綁定多個連結） -->
-        <div class="app-connect-card" style="border-color:rgba(192,132,252,0.48);background:linear-gradient(135deg,rgba(147,51,234,0.14),rgba(219,39,119,0.12));">
+        <div class="app-connect-card" style="border-color:rgba(56,189,248,0.42);background:linear-gradient(135deg,rgba(29,78,216,0.16),rgba(14,165,233,0.1));">
           <div class="app-card-top">
             <strong style="font-size:14px;">✨ 其他應用程式連結（可同程式綁定多連結）</strong>
             <span id="badge-custom-apps" class="app-badge">0 個連結</span>
@@ -382,16 +386,16 @@
             <button class="pill-btn active spring-btn" onclick="addAndScanCustomApp()">新增並讀取</button>
           </div>
           <div id="preview-custom-apps" style="display:flex;flex-direction:column;gap:8px;"></div>
-          <div id="preview-auto-prompts-wrap" class="hidden" style="margin-top:4px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.12);">
+          <div id="preview-auto-prompts-wrap" class="hidden" style="margin-top:4px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.16);">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-              <strong style="font-size:12px;color:#fbcfe8;">⚡ 已自動生成的提示詞指令（已同步至快捷標籤）</strong>
+              <strong style="font-size:12px;color:#dbeafe;">⚡ 已自動生成的提示詞指令（已同步至快捷標籤）</strong>
             </div>
             <div id="preview-auto-prompts" style="display:flex;flex-direction:column;gap:5px;"></div>
           </div>
         </div>
 
         <!-- Google 日曆（改採綁定多組連結讀取資料） -->
-        <div class="app-connect-card" style="border-color:rgba(244,114,182,0.42);background:linear-gradient(135deg,rgba(219,39,119,0.1),rgba(147,51,234,0.1));">
+        <div class="app-connect-card" style="border-color:rgba(59,130,246,0.38);background:linear-gradient(135deg,rgba(30,58,138,0.18),rgba(2,132,199,0.1));">
           <div class="app-card-top">
             <strong style="font-size:14px;">Google 日曆（綁定多組日曆連結讀取行程）</strong>
             <span id="badge-gcal" class="app-badge">0 組連結</span>
@@ -407,7 +411,7 @@
         </div>
 
         <!-- Google Maps 地圖連結與路線導航 -->
-        <div class="app-connect-card" style="border-color:rgba(244,114,182,0.34);background:linear-gradient(135deg,rgba(219,39,119,0.08),rgba(147,51,234,0.08));">
+        <div class="app-connect-card" style="border-color:rgba(59,130,246,0.32);background:linear-gradient(135deg,rgba(30,58,138,0.14),rgba(14,165,233,0.08));">
           <div class="app-card-top">
             <strong style="font-size:14px;">Google Maps（預設起點與多組地圖清單連結）</strong>
             <span id="badge-gmaps" class="app-badge">未連結</span>
@@ -508,7 +512,7 @@
         </div>
 
         <!-- 帳戶資料雲端同步中心 -->
-        <div class="app-connect-card" style="border-color:rgba(192,132,252,0.35);">
+        <div class="app-connect-card" style="border-color:rgba(96,165,250,0.35);">
           <div class="app-card-top">
             <strong style="font-size:14px;">帳號雲端同步與備份</strong>
             <span id="badge-cloud" class="app-badge">本機已同步</span>
@@ -539,9 +543,9 @@
       </div>
 
       <div class="apps-scroll">
-        <div class="app-connect-card" style="border-color:rgba(244,114,182,0.38);">
+        <div class="app-connect-card" style="border-color:rgba(59,130,246,0.38);">
           <div class="app-card-top">
-            <strong style="font-size:14px;color:#fbcfe8;">一、接收請求（待審核申請）</strong>
+            <strong style="font-size:14px;color:#dbeafe;">一、接收請求（待審核申請）</strong>
             <span id="admin-pending-count-tag" class="app-badge connected">0 筆待審</span>
           </div>
           <div class="app-desc">用戶於註冊頁面提交請求後顯示於此。同意後自動加入下方使用者清單並啟用權限；不同意則無法註冊。</div>
@@ -550,7 +554,7 @@
 
         <div class="app-connect-card">
           <div class="app-card-top">
-            <strong style="font-size:14px;color:#e9d5ff;">二、授予權限（已授權使用者清單）</strong>
+            <strong style="font-size:14px;color:#93c5fd;">二、授予權限（已授權使用者清單）</strong>
             <span id="admin-approved-count-tag" class="app-badge">0 位成員</span>
           </div>
           <div class="app-desc">若關閉某位使用者或管理員權限，該帳號將從應用程式內部資料庫刪除，須重新註冊並經同意後方可使用。</div>
@@ -571,15 +575,15 @@
 
     <div class="shared-pool-box">
       <div style="display:flex;align-items:center;justify-content:space-between;">
-        <strong style="font-size:12px;color:#e9d5ff;">帳號金鑰與同步狀態</strong>
-        <span id="mobile-shared-keys-status" style="font-size:11px;color:#f9a8d4;font-weight:600;">載入中...</span>
+        <strong style="font-size:12px;color:#dbeafe;">帳號金鑰與同步狀態</strong>
+        <span id="mobile-shared-keys-status" style="font-size:11px;color:#93c5fd;font-weight:600;">載入中...</span>
       </div>
       <div style="font-size:11px;color:var(--text-secondary);">首次輸入之金鑰與所有多連結資料已存入帳號並自動同步。</div>
     </div>
 
     <div id="mobile-admin-box" class="admin-panel-box hidden">
       <div style="display:flex;align-items:center;justify-content:space-between;">
-        <strong style="font-size:12px;color:#fbcfe8;">管理員新增金鑰（自動存入帳戶同步）</strong>
+        <strong style="font-size:12px;color:#dbeafe;">管理員新增金鑰（自動存入帳戶同步）</strong>
         <span class="role-pill admin-badge" style="font-size:10px;padding:2px 8px;">管理員</span>
       </div>
       <div class="key-box">
@@ -596,11 +600,11 @@
   </div>
 
   <!-- 依序載入拆分後的 JS 模組 -->
-  <script src="js/config.js?v=1216"></script>
-  <script src="js/refresh-120hz.js?v=1216"></script>
-  <script src="js/auth-sync.js?v=1216"></script>
-  <script src="js/tools-services.js?v=1216"></script>
-  <script src="js/ai-chat.js?v=1216"></script>
-  <script src="js/voice.js?v=1216"></script>
+  <script src="js/config.js?v=1217"></script>
+  <script src="js/refresh-120hz.js?v=1217"></script>
+  <script src="js/auth-sync.js?v=1217"></script>
+  <script src="js/tools-services.js?v=1217"></script>
+  <script src="js/ai-chat.js?v=1217"></script>
+  <script src="js/voice.js?v=1217"></script>
 </body>
 </html>
