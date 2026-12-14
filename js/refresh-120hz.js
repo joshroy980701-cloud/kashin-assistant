@@ -1,26 +1,10 @@
 /* =========================================================================
-   Kashin Assistant 120Hz 高更新率驅動引擎
+   Kashin Assistant 120Hz 高更新率與即時互動保護引擎
    ========================================================================= */
 (function initHighRefreshEngine() {
   'use strict';
 
-  /* 1. 全域 Passive Event Listener */
-  const PASSIVE_EVENTS = new Set(['touchstart', 'touchmove', 'wheel', 'mousewheel']);
-  const origAddEventListener = EventTarget.prototype.addEventListener;
-
-  EventTarget.prototype.addEventListener = function (type, listener, options) {
-    if (PASSIVE_EVENTS.has(type)) {
-      if (options === undefined || options === false) {
-        return origAddEventListener.call(this, type, listener, { passive: true });
-      }
-      if (typeof options === 'object' && options !== null && options.passive === undefined) {
-        return origAddEventListener.call(this, type, listener, { ...options, passive: true });
-      }
-    }
-    return origAddEventListener.call(this, type, listener, options);
-  };
-
-  /* 2. VSync 讀寫分離排程器 */
+  /* 1. VSync 讀寫分離排程器 */
   const readQueue = [];
   const writeQueue = [];
   let vsyncScheduled = false;
@@ -54,7 +38,7 @@
     }
   };
 
-  /* 3. 即時螢幕更新率偵測（60Hz / 90Hz / 120Hz+） */
+  /* 2. 即時螢幕更新率偵測（60Hz / 90Hz / 120Hz+） */
   window.DISPLAY_REFRESH_HZ = 60;
   window.FRAME_BUDGET_MS = 16.67;
 
@@ -101,7 +85,7 @@
     requestAnimationFrame(step);
   }
 
-  /* 4. 120Hz dt 物理阻尼串流捲動器 */
+  /* 3. 120Hz dt 物理阻尼串流捲動器 */
   function setup120HzChatScroller() {
     const chatEl = document.getElementById('chat');
     if (!chatEl) return;
@@ -190,70 +174,68 @@
     }
   }
 
-  /* 5. 合成器層級彈性按鈕回饋（動畫結束自動釋放 transform，避免樣式卡住） */
-  function setupCompositorSpringFeedback() {
-    let activeBtn = null;
+  /* 4. 彈窗與工具匣互斥管理＋強制即時圖層刷新（防止點擊無反應或堆積） */
+  function closeOtherOverlays(exceptIds = []) {
+    const keep = new Set(exceptIds);
+    const modalIds = ['all-features-modal', 'apps-modal', 'users-modal'];
+    modalIds.forEach(id => {
+      if (keep.has(id)) return;
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('open');
+    });
 
-    document.addEventListener('pointerdown', (e) => {
-      const btn = e.target.closest('.spring-btn, .circle-icon-btn, .send-icon-btn');
-      if (!btn || typeof btn.animate !== 'function') return;
-      activeBtn = btn;
-      btn.animate(
-        [
-          { transform: 'scale3d(1, 1, 1)' },
-          { transform: 'scale3d(0.96, 0.96, 1)' }
-        ],
-        { duration: 85, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
-      );
-    }, { passive: true });
+    if (!keep.has('bottom-drawer')) {
+      const drawer = document.getElementById('bottom-drawer');
+      const backdrop = document.getElementById('drawer-backdrop');
+      if (drawer) drawer.classList.remove('open');
+      if (backdrop) backdrop.classList.remove('open');
+    }
+  }
 
-    const releaseSpring = () => {
-      if (!activeBtn || typeof activeBtn.animate !== 'function') return;
-      const target = activeBtn;
-      activeBtn = null;
-      const anim = target.animate(
-        [
-          { transform: 'scale3d(0.96, 0.96, 1)' },
-          { transform: 'scale3d(1.015, 1.015, 1)', offset: 0.65 },
-          { transform: 'scale3d(1, 1, 1)' }
-        ],
-        { duration: 190, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-      );
-      anim.onfinish = () => {
-        try { anim.cancel(); } catch (e) {}
+  function revealOverlayImmediately(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove('hidden');
+    el.classList.add('open');
+    // 強制同步觸發版面與圖層計算，確保點擊當下立即繪製
+    void el.offsetHeight;
+  }
+
+  function setupModalAndDrawerGuard() {
+    if (window.__kashinOverlayGuardInstalled) return;
+    window.__kashinOverlayGuardInstalled = true;
+
+    const wrapOpenFn = (fnName, targetIds) => {
+      const orig = typeof window[fnName] === 'function' ? window[fnName] : null;
+      window[fnName] = function (...args) {
+        closeOtherOverlays(targetIds);
+        if (orig) orig.apply(this, args);
+        targetIds.forEach(revealOverlayImmediately);
       };
     };
 
-    document.addEventListener('pointerup', releaseSpring, { passive: true });
-    document.addEventListener('pointercancel', releaseSpring, { passive: true });
-  }
-
-  /* 6. 底部工具匣開關狀態保護 */
-  function setupDrawerStateGuard() {
-    const drawer = document.getElementById('bottom-drawer');
-    const backdrop = document.getElementById('drawer-backdrop');
-    if (!drawer) return;
-
-    const origOpenDrawer = typeof window.openDrawer === 'function' ? window.openDrawer : null;
-    const origCloseDrawer = typeof window.closeDrawer === 'function' ? window.closeDrawer : null;
-
-    window.openDrawer = function (...args) {
-      if (origOpenDrawer) origOpenDrawer.apply(this, args);
-      drawer.classList.remove('hidden');
-      drawer.classList.add('open');
-      if (backdrop) {
-        backdrop.classList.remove('hidden');
-        backdrop.classList.add('open');
-      }
+    const wrapCloseFn = (fnName, targetIds) => {
+      const orig = typeof window[fnName] === 'function' ? window[fnName] : null;
+      window[fnName] = function (...args) {
+        if (orig) orig.apply(this, args);
+        targetIds.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.classList.remove('open');
+        });
+      };
     };
 
-    window.closeDrawer = function (...args) {
-      if (origCloseDrawer) origCloseDrawer.apply(this, args);
-      drawer.classList.remove('open');
-      if (backdrop) {
-        backdrop.classList.remove('open');
-      }
-    };
+    wrapOpenFn('openAllFeaturesModal', ['all-features-modal']);
+    wrapCloseFn('closeAllFeaturesModal', ['all-features-modal']);
+
+    wrapOpenFn('openAppsModal', ['apps-modal']);
+    wrapCloseFn('closeAppsModal', ['apps-modal']);
+
+    wrapOpenFn('openUsersModal', ['users-modal']);
+    wrapCloseFn('closeUsersModal', ['users-modal']);
+
+    wrapOpenFn('openDrawer', ['bottom-drawer', 'drawer-backdrop']);
+    wrapCloseFn('closeDrawer', ['bottom-drawer', 'drawer-backdrop']);
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -265,8 +247,7 @@
   function boot120HzModules() {
     measureDisplayRefreshRate(24);
     setup120HzChatScroller();
-    setupCompositorSpringFeedback();
-    setupDrawerStateGuard();
+    setupModalAndDrawerGuard();
   }
 
   if (document.readyState === 'loading') {
@@ -274,4 +255,5 @@
   } else {
     boot120HzModules();
   }
+  window.addEventListener('load', setupModalAndDrawerGuard);
 })();
