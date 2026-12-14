@@ -1676,7 +1676,9 @@ function scheduleRefreshProfileBadges() {
 function openAllFeaturesModal() {
   const modal = document.getElementById('all-features-modal');
   if (!modal) return;
+  modal.classList.remove('hidden');
   modal.classList.add('open');
+  void modal.offsetHeight;
 
   const dtInput = document.getElementById('hub-cal-datetime');
   if (dtInput && !dtInput.value) {
@@ -1711,7 +1713,9 @@ function closeAllFeaturesModal() {
 function openAppsModal() {
   const modal = document.getElementById('apps-modal');
   if (!modal) return;
+  modal.classList.remove('hidden');
   modal.classList.add('open');
+  void modal.offsetHeight;
   refreshProfileBadges();
 }
 
