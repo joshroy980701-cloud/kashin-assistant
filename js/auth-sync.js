@@ -108,8 +108,8 @@ async function submitRegistrationRequest() {
 }
 
 async function recheckRegistrationStatus() {
-  await syncCloudKeysFromServer();
   const saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
+  await syncCloudKeysFromServer(saved?.email || '', true);
   if (!saved || !saved.email) return;
   const access = evaluateUserAccess(saved.email);
   if (access.allowed) {
@@ -242,20 +242,25 @@ async function revokeApprovedUser(email) {
 }
 
 /* =========================================================================
-   【金鑰與全帳號資料自動儲存與雲端同步】
+   【金鑰與全帳號資料自動儲存與雲端雙向合併同步】
    ========================================================================= */
 function getAccountVault(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return {};
   try {
-    return JSON.parse(localStorage.getItem('kashin_vault_' + email) || '{}');
+    return JSON.parse(localStorage.getItem('kashin_vault_' + clean) || '{}');
   } catch (e) {
     return {};
   }
 }
 
 function saveAccountVault(email, patch) {
-  const current = getAccountVault(email);
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return;
+  const current = getAccountVault(clean);
   const updated = { ...current, ...patch, updatedAt: Date.now() };
-  localStorage.setItem('kashin_vault_' + email, JSON.stringify(updated));
+  localStorage.setItem('kashin_vault_' + clean, JSON.stringify(updated));
+  if (typeof invalidateVaultCache === 'function') invalidateVaultCache(clean);
   scheduleAutoCloudSync();
 }
 
@@ -264,21 +269,19 @@ function scheduleAutoCloudSync() {
   if (!currentUser.email || !getCloudSyncUrl()) return;
   clearTimeout(syncDebounceTimer);
   syncDebounceTimer = setTimeout(() => {
-    syncFullAccountNow(true);
+    pushCurrentAccountToCloud(true);
   }, 1500);
 }
 
-async function syncFullAccountNow(silent) {
+async function pushCurrentAccountToCloud(silent) {
   const url = getCloudSyncUrl();
-  if (!url) {
-    if (!silent) showToast('目前使用本機帳號儲存（填入 GAS 網址可開啟雲端同步）');
-    return;
-  }
+  if (!url || !currentUser.email) return false;
   try {
-    const vault = getAccountVault(currentUser.email);
+    const cleanEmail = currentUser.email.toLowerCase();
+    const vault = getAccountVault(cleanEmail);
     const payload = {
       type: 'account_sync',
-      email: currentUser.email,
+      email: cleanEmail,
       vault,
       keys: getLocalGlobalKeys(),
       registry: getUserRegistryDB()
@@ -288,9 +291,39 @@ async function syncFullAccountNow(silent) {
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload)
     });
-    if (!silent) showToast('帳號資料、金鑰與對話記錄已同步至雲端');
+    return true;
   } catch (e) {
-    if (!silent) showToast('雲端同步連線失敗，資料已安全保留於本機帳戶');
+    return false;
+  }
+}
+
+async function syncFullAccountNow(silent) {
+  const url = getCloudSyncUrl();
+  if (!url) {
+    if (!silent) showToast('目前使用本機帳號儲存（填入 GAS 網址可開啟雲端同步）');
+    return;
+  }
+  const cloudBadge = document.getElementById('badge-cloud');
+  if (cloudBadge && !silent) cloudBadge.textContent = '同步中...';
+
+  // 1. 先從 Google 試算表拉取並合併遠端資料到本機
+  const pullOk = await syncCloudKeysFromServer(currentUser.email, true);
+  // 2. 再將合併後的完整資料回寫至試算表
+  const pushOk = await pushCurrentAccountToCloud(true);
+
+  if (cloudBadge) {
+    cloudBadge.textContent = (pullOk || pushOk) ? `已同步 ${formatTime()}` : '連線異常';
+    cloudBadge.classList.toggle('connected', pullOk || pushOk);
+  }
+
+  if (!silent) {
+    if (pullOk) {
+      showToast('已從雲端試算表讀取並雙向同步最新資料');
+    } else if (pushOk) {
+      showToast('已將本機帳號資料上傳至雲端試算表');
+    } else {
+      showToast('雲端同步連線失敗，請檢查 GAS 網址與部署權限');
+    }
   }
 }
 
@@ -358,10 +391,14 @@ function renderSharedKeysUI() {
   if (mStatus) mStatus.textContent = statusText;
 
   const isAdmin = currentUser.isAdmin;
-  document.getElementById('desktop-admin-box').classList.toggle('hidden', !isAdmin);
-  document.getElementById('mobile-admin-box').classList.toggle('hidden', !isAdmin);
-  document.getElementById('desktop-user-mgmt-btn').classList.toggle('hidden', !isAdmin);
-  document.getElementById('mobile-user-mgmt-btn').classList.toggle('hidden', !isAdmin);
+  const dAdmin = document.getElementById('desktop-admin-box');
+  const mAdmin = document.getElementById('mobile-admin-box');
+  const dMgmt = document.getElementById('desktop-user-mgmt-btn');
+  const mMgmt = document.getElementById('mobile-user-mgmt-btn');
+  if (dAdmin) dAdmin.classList.toggle('hidden', !isAdmin);
+  if (mAdmin) mAdmin.classList.toggle('hidden', !isAdmin);
+  if (dMgmt) dMgmt.classList.toggle('hidden', !isAdmin);
+  if (mMgmt) mMgmt.classList.toggle('hidden', !isAdmin);
   if (!isAdmin) return;
 
   updateAdminBadges();
@@ -392,8 +429,10 @@ function renderSharedKeysUI() {
     `;
   }).join('') : '<div style="font-size:11px;color:var(--text-secondary);">尚未填入共享金鑰，請在上方貼入。</div>';
 
-  document.getElementById('desktop-shared-keys-list').innerHTML = html;
-  document.getElementById('mobile-shared-keys-list').innerHTML = html;
+  const dList = document.getElementById('desktop-shared-keys-list');
+  const mList = document.getElementById('mobile-shared-keys-list');
+  if (dList) dList.innerHTML = html;
+  if (mList) mList.innerHTML = html;
 }
 
 async function addKeyToSharedPool(type, newKey) {
@@ -455,34 +494,210 @@ function fallbackCopyText(text) {
 
 function getCloudSyncUrl() {
   const localGas = (localStorage.getItem('kashin_global_cloud_url') || '').trim();
-  return SHARED_CLOUD_SYNC_URL.trim() || localGas;
+  const presetGas = (typeof SHARED_CLOUD_SYNC_URL === 'string' && SHARED_CLOUD_SYNC_URL.trim())
+    ? SHARED_CLOUD_SYNC_URL.trim()
+    : (typeof DEFAULT_GAS_CLOUD_URL === 'string' ? DEFAULT_GAS_CLOUD_URL.trim() : '');
+  return localGas || presetGas;
 }
 
-async function syncCloudKeysFromServer() {
-  const url = getCloudSyncUrl();
-  if (!url) return;
+function mergeVaultFromCloud(localVault, remoteVault) {
+  const local = localVault && typeof localVault === 'object' ? localVault : {};
+  const remote = remoteVault && typeof remoteVault === 'object' ? remoteVault : {};
+
+  // 1. 合併金鑰
+  const mergedKeys = {
+    gemini: Array.from(new Set([...(remote.keys?.gemini || []), ...(local.keys?.gemini || [])].filter(Boolean))),
+    groq: Array.from(new Set([...(remote.keys?.groq || []), ...(local.keys?.groq || [])].filter(Boolean)))
+  };
+
+  // 2. 合併自訂應用程式與多連結
+  const appMap = new Map();
+  [...(remote.customApps || []), ...(local.customApps || [])].forEach(app => {
+    if (!app || !app.name) return;
+    const key = app.name.trim().toLowerCase();
+    if (!appMap.has(key)) {
+      appMap.set(key, {
+        id: app.id || ('app-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5)),
+        name: app.name.trim(),
+        links: []
+      });
+    }
+    const target = appMap.get(key);
+    const links = Array.isArray(app.links) ? app.links : (app.url ? [{ id: 'lnk-' + Date.now(), label: '主連結', url: app.url }] : []);
+    links.forEach(lnk => {
+      if (lnk && lnk.url && !target.links.some(x => x.url === lnk.url)) {
+        target.links.push(lnk);
+      }
+    });
+  });
+
+  // 3. 合併內建平台多連結
+  const profileKeys = ['gcal', 'gmaps', 'spotify', 'youtube', 'instagram', 'threads'];
+  const mergedProfiles = {};
+  profileKeys.forEach(pk => {
+    const list = [];
+    const seen = new Set();
+    [...(remote.profiles?.[pk] || []), ...(local.profiles?.[pk] || [])].forEach(item => {
+      if (item && item.url && !seen.has(item.url)) {
+        seen.add(item.url);
+        list.push(item);
+      }
+    });
+    mergedProfiles[pk] = list;
+  });
+
+  // 4. 合併自動化提示詞
+  const promptSeen = new Set();
+  const mergedAutoPrompts = [];
+  [...(remote.autoPrompts || []), ...(local.autoPrompts || [])].forEach(ap => {
+    if (ap && ap.prompt && !promptSeen.has(ap.prompt)) {
+      promptSeen.add(ap.prompt);
+      mergedAutoPrompts.push(ap);
+    }
+  });
+
+  // 5. 合併地圖收藏地點
+  const placeSeen = new Set();
+  const mergedMapPlaces = [];
+  [...(remote.mapPlaces || []), ...(local.mapPlaces || [])].forEach(mp => {
+    if (mp && mp.name && !placeSeen.has(mp.name)) {
+      placeSeen.add(mp.name);
+      mergedMapPlaces.push(mp);
+    }
+  });
+
+  // 6. 合併綁定信箱
+  const emailSeen = new Set();
+  const mergedEmails = [];
+  [...(remote.boundEmails || []), ...(local.boundEmails || [])].forEach(em => {
+    if (em && em.email && !emailSeen.has(em.email.toLowerCase())) {
+      emailSeen.add(em.email.toLowerCase());
+      mergedEmails.push(em);
+    }
+  });
+
+  // 7. 合併對話紀錄（優先保留非歡迎訊息的雲端與本機紀錄）
+  const msgMap = new Map();
+  const remoteMsgs = Array.isArray(remote.chatMessages) ? remote.chatMessages : [];
+  const localMsgs = Array.isArray(local.chatMessages) ? local.chatMessages : [];
+  const allMsgs = remoteMsgs.length > 0
+    ? [...remoteMsgs, ...localMsgs.filter(m => !String(m.id || '').startsWith('welcome-'))]
+    : localMsgs;
+  allMsgs.forEach(m => {
+    if (m && m.id && !msgMap.has(m.id)) {
+      msgMap.set(m.id, m);
+    }
+  });
+
+  return {
+    ...local,
+    ...remote,
+    keys: mergedKeys,
+    customApps: Array.from(appMap.values()),
+    profiles: mergedProfiles,
+    autoPrompts: mergedAutoPrompts.slice(0, 24),
+    mapPlaces: mergedMapPlaces,
+    boundEmails: mergedEmails,
+    tasks: Array.from(new Set([...(remote.tasks || []), ...(local.tasks || [])])),
+    chatMessages: msgMap.size > 0 ? Array.from(msgMap.values()) : (local.chatMessages || []),
+    mapsConfig: (remote.mapsConfig && (remote.mapsConfig.defaultOrigin || remote.mapsConfig.linked))
+      ? { ...(local.mapsConfig || {}), ...remote.mapsConfig }
+      : (local.mapsConfig || remote.mapsConfig || { linked: false, defaultOrigin: '', gpsEnabled: false, lastCoords: null }),
+    weatherSchedule: remote.weatherSchedule || local.weatherSchedule,
+    updatedAt: Math.max(Number(remote.updatedAt || 0), Number(local.updatedAt || 0), Date.now())
+  };
+}
+
+async function syncCloudKeysFromServer(targetEmail = '', forceMerge = true) {
+  const baseUrl = getCloudSyncUrl();
+  if (!baseUrl) return false;
+
+  const activeEmail = String(targetEmail || currentUser.email || '').trim().toLowerCase();
+
   try {
-    const res = await fetch(url);
-    if (!res.ok) return;
-    const data = await res.json();
-    if (data && (Array.isArray(data.gemini) || Array.isArray(data.groq))) {
-      cloudSyncedKeys = {
-        gemini: Array.isArray(data.gemini) ? data.gemini : [],
-        groq: Array.isArray(data.groq) ? data.groq : []
-      };
+    const reqUrl = new URL(baseUrl);
+    reqUrl.searchParams.set('action', 'sync');
+    if (activeEmail) reqUrl.searchParams.set('email', activeEmail);
+    reqUrl.searchParams.set('_t', String(Date.now()));
+
+    const res = await fetch(reqUrl.toString(), { method: 'GET', cache: 'no-store' });
+    if (!res.ok) return false;
+
+    const rawJson = await res.json();
+    const data = (rawJson && rawJson.data && typeof rawJson.data === 'object') ? rawJson.data : rawJson;
+    if (!data || typeof data !== 'object') return false;
+
+    // 1. 同步共享金鑰
+    const remoteGemini = Array.isArray(data.gemini) ? data.gemini : (Array.isArray(data.keys?.gemini) ? data.keys.gemini : []);
+    const remoteGroq = Array.isArray(data.groq) ? data.groq : (Array.isArray(data.keys?.groq) ? data.keys.groq : []);
+    if (remoteGemini.length || remoteGroq.length || Array.isArray(data.gemini) || Array.isArray(data.groq)) {
+      cloudSyncedKeys = { gemini: remoteGemini, groq: remoteGroq };
+      const localGlobal = getLocalGlobalKeys();
+      localStorage.setItem('kashin_global_shared_keys', JSON.stringify({
+        gemini: Array.from(new Set([...remoteGemini, ...localGlobal.gemini])),
+        groq: Array.from(new Set([...remoteGroq, ...localGlobal.groq]))
+      }));
     }
-    if (data && data.registry && Array.isArray(data.registry.approved)) {
-      saveUserRegistryDB(data.registry);
+
+    // 2. 同步權限審核資料庫
+    let registryData = data.registry;
+    if (typeof registryData === 'string') {
+      try { registryData = JSON.parse(registryData); } catch (e) {}
     }
-    if (data && data.vaults && currentUser.email && data.vaults[currentUser.email]) {
-      const remoteVault = data.vaults[currentUser.email];
-      const localVault = getAccountVault(currentUser.email);
-      if ((remoteVault.updatedAt || 0) > (localVault.updatedAt || 0)) {
-        localStorage.setItem('kashin_vault_' + currentUser.email, JSON.stringify(remoteVault));
+    if (registryData && Array.isArray(registryData.approved)) {
+      saveUserRegistryDB(registryData);
+    }
+
+    // 3. 同步指定帳號的完整資料匣（支援大小寫不敏感比對與 JSON 字串解析）
+    let vaultsObj = data.vaults;
+    if (typeof vaultsObj === 'string') {
+      try { vaultsObj = JSON.parse(vaultsObj); } catch (e) {}
+    }
+
+    if (activeEmail) {
+      let remoteVault = null;
+      if (vaultsObj && typeof vaultsObj === 'object') {
+        const matchedKey = Object.keys(vaultsObj).find(k => k.trim().toLowerCase() === activeEmail);
+        if (matchedKey) remoteVault = vaultsObj[matchedKey];
+      } else if (data.vault && typeof data.vault === 'object') {
+        remoteVault = data.vault;
+      }
+
+      if (typeof remoteVault === 'string') {
+        try { remoteVault = JSON.parse(remoteVault); } catch (e) { remoteVault = null; }
+      }
+
+      if (remoteVault && typeof remoteVault === 'object') {
+        const localVault = getAccountVault(activeEmail);
+        const mergedVault = forceMerge
+          ? mergeVaultFromCloud(localVault, remoteVault)
+          : ((remoteVault.updatedAt || 0) >= (localVault.updatedAt || 0) ? remoteVault : localVault);
+
+        localStorage.setItem('kashin_vault_' + activeEmail, JSON.stringify(mergedVault));
+        if (mergedVault.profiles) {
+          localStorage.setItem('kashin_profiles_' + activeEmail, JSON.stringify(mergedVault.profiles));
+        }
+        if (typeof invalidateVaultCache === 'function') invalidateVaultCache(activeEmail);
+
+        // 若目前已進入主畫面，即時刷新對話、快捷指令與彈窗資料
+        if (currentUser.email && currentUser.email.toLowerCase() === activeEmail) {
+          if (Array.isArray(mergedVault.chatMessages) && mergedVault.chatMessages.length > 0) {
+            messagesState = mergedVault.chatMessages;
+            if (typeof renderMessages === 'function') renderMessages();
+          }
+          if (typeof renderQuickCommands === 'function') renderQuickCommands();
+          if (typeof scheduleRefreshProfileBadges === 'function') scheduleRefreshProfileBadges();
+          if (typeof renderMapTree === 'function') renderMapTree();
+          if (typeof renderHubEmails === 'function') renderHubEmails();
+        }
       }
     }
+
     renderSharedKeysUI();
-  } catch (e) {}
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 async function pushCloudSyncPayload(payload) {
@@ -512,14 +727,14 @@ function decodeJwtPayload(token) {
 async function handleGoogleCredentialResponse(response) {
   try {
     const profile = decodeJwtPayload(response.credential);
-    const email = String(profile.email || '').toLowerCase();
+    const email = String(profile.email || '').trim().toLowerCase();
     const name = profile.name || email.split('@')[0];
     const picture = profile.picture || '';
 
     const sessionData = { email, name, picture, exp: profile.exp || 0 };
     localStorage.setItem('kashin_google_session', JSON.stringify(sessionData));
 
-    await syncCloudKeysFromServer();
+    await syncCloudKeysFromServer(email, true);
     const access = evaluateUserAccess(email);
     if (!access.allowed) {
       showRegistrationScreen(sessionData);
@@ -562,13 +777,14 @@ window.onload = async function() {
   try {
     const saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
     if (saved && saved.email) {
-      await syncCloudKeysFromServer();
-      const access = evaluateUserAccess(saved.email);
+      const cleanEmail = String(saved.email).trim().toLowerCase();
+      await syncCloudKeysFromServer(cleanEmail, true);
+      const access = evaluateUserAccess(cleanEmail);
       if (!access.allowed) {
         showRegistrationScreen(saved);
         return;
       }
-      enterApp(saved.email, saved.name, saved.picture, access.isAdmin);
+      enterApp(cleanEmail, saved.name, saved.picture, access.isAdmin);
       return;
     }
   } catch (e) {}
@@ -583,12 +799,13 @@ function showAuth() {
 }
 
 async function enterApp(email, name, picture, isAdmin) {
-  currentUser = { email, name, picture, isAdmin };
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  currentUser = { email: cleanEmail, name, picture, isAdmin };
   authScreen.classList.add('hidden');
   registerScreen.classList.add('hidden');
   appScreen.classList.remove('hidden');
 
-  document.getElementById('header-username').textContent = name || email;
+  document.getElementById('header-username').textContent = name || cleanEmail;
 
   const setAvatar = (imgId, pulseId) => {
     const imgEl = document.getElementById(imgId);
@@ -613,9 +830,10 @@ async function enterApp(email, name, picture, isAdmin) {
   });
 
   renderSharedKeysUI();
+  if (typeof renderQuickCommands === 'function') renderQuickCommands();
   startWeatherNotificationLoop();
 
-  const vault = getAccountVault(email);
+  const vault = getAccountVault(cleanEmail);
   if (Array.isArray(vault.chatMessages) && vault.chatMessages.length > 0) {
     messagesState = vault.chatMessages;
   } else {
@@ -626,8 +844,8 @@ async function enterApp(email, name, picture, isAdmin) {
       id: 'welcome-' + Date.now(),
       role: 'bot',
       text: hasKey
-        ? `已連線（${email}），目前身分：${roleText}。可點擊左下角麥克風圖示進行語音輸入，或開啟「全功能中心」使用各項工具。`
-        : `歡迎 ${name}（${email}）！目前尚未設定 AI 金鑰，輸入 /addkey 貼上金鑰後將自動存入你的帳戶並同步。`,
+        ? `已連線（${cleanEmail}），目前身分：${roleText}。可點擊左下角麥克風圖示進行語音輸入，或開啟「全功能中心」使用各項工具。`
+        : `歡迎 ${name}（${cleanEmail}）！目前尚未設定 AI 金鑰，輸入 /addkey 貼上金鑰後將自動存入你的帳戶並同步。`,
       time: formatTime(),
       fav: false
     }];
@@ -642,7 +860,7 @@ async function enterApp(email, name, picture, isAdmin) {
       if (!isListening) toggleVoice(true);
     }, 300);
   } else {
-    showToast(`${roleText}已登入：${email}`);
+    showToast(`${roleText}已登入：${cleanEmail}`);
   }
 }
 
@@ -656,4 +874,4 @@ function logout() {
   showAuth();
   initGoogleSignIn();
   showToast('已登出 Google 帳號');
-      }
+}
