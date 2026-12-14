@@ -337,3 +337,34 @@ body.page-hidden *::after {
   box-shadow: none !important;
   outline: none !important;
 }
+/* 確保頂部功能列「連結應用程式」按鈕不被鄰近區塊遮擋且可立即點擊 */
+.feature-ribbon {
+  position: relative !important;
+  z-index: 80 !important;
+  pointer-events: auto !important;
+}
+
+#ribbon-apps-btn,
+.feature-ribbon .pill-btn {
+  position: relative !important;
+  z-index: 85 !important;
+  pointer-events: auto !important;
+  touch-action: manipulation !important;
+}
+
+/* 強制顯示連結應用程式彈窗與內部卡片 */
+#apps-modal.open {
+  display: flex !important;
+  z-index: 9999 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+#apps-modal.open .apps-modal-card {
+  display: flex !important;
+  opacity: 1 !important;
+  transform: none !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
