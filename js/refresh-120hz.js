@@ -1,8 +1,10 @@
 /* =========================================================================
-   Kashin Assistant 120Hz 高更新率與彈窗結構自動修復引擎
+   Kashin Assistant 120Hz 高更新率與萬用彈窗結構自動修復引擎
    ========================================================================= */
 (function initHighRefreshEngine() {
   'use strict';
+
+  const OVERLAY_SELECTOR = '.modal-overlay, .bottom-drawer, .drawer-backdrop, .context-menu-overlay, [id$="-modal"]';
 
   /* 1. VSync 讀寫分離排程器 */
   const readQueue = [];
@@ -174,92 +176,78 @@
     }
   }
 
-  /* 4. 自動修復誤嵌套的彈窗 DOM 結構，並強制單一視窗互斥開啟 */
+  /* 4. 萬用彈窗 DOM 抽離與單一視窗互斥保護（不限 ID 名稱） */
   function repairOverlayDomTree() {
     if (!document.body) return;
-    const overlayIds = [
-      'all-features-modal',
-      'apps-modal',
-      'users-modal',
-      'bottom-drawer',
-      'drawer-backdrop',
-      'context-menu',
-      'wake-tap-overlay',
-      'toast-container'
-    ];
-    overlayIds.forEach(id => {
-      const el = document.getElementById(id);
-      if (el && el.parentElement !== document.body) {
+    document.querySelectorAll(OVERLAY_SELECTOR).forEach(el => {
+      if (el.parentElement !== document.body) {
         document.body.appendChild(el);
       }
     });
   }
 
-  function closeOtherOverlays(exceptIds = []) {
+  function closeAllOverlaysExcept(keepSet) {
+    document.querySelectorAll(OVERLAY_SELECTOR).forEach(el => {
+      if (keepSet && keepSet.has(el)) return;
+      el.classList.remove('open');
+    });
+  }
+
+  function setupUniversalOverlayGuard() {
     repairOverlayDomTree();
-    const keep = new Set(exceptIds);
-    const modalIds = ['all-features-modal', 'apps-modal', 'users-modal'];
-    modalIds.forEach(id => {
-      if (keep.has(id)) return;
-      const el = document.getElementById(id);
-      if (el) el.classList.remove('open');
+    if (window.__kashinUniversalOverlayGuard) return;
+    window.__kashinUniversalOverlayGuard = true;
+
+    // 點擊頂部功能列任何按鈕前，先確保所有彈窗已移至 body 根層級並關閉舊視窗
+    document.addEventListener('click', (e) => {
+      const triggerBtn = e.target.closest('.top-bar button, .top-bar .pill-btn, .feature-ribbon button, .feature-ribbon .pill-btn');
+      if (!triggerBtn) return;
+      repairOverlayDomTree();
+      closeAllOverlaysExcept(null);
+    }, true);
+
+    // 監聽任何彈窗加上 .open 時，強制互斥並立即觸發圖層繪製
+    let handlingMutation = false;
+    const classObserver = new MutationObserver((mutations) => {
+      if (handlingMutation) return;
+      for (const m of mutations) {
+        const target = m.target;
+        if (!(target instanceof HTMLElement)) continue;
+        if (!target.matches(OVERLAY_SELECTOR)) continue;
+
+        if (target.classList.contains('open')) {
+          handlingMutation = true;
+          try {
+            if (target.parentElement !== document.body) {
+              document.body.appendChild(target);
+            }
+            target.classList.remove('hidden');
+            const keep = new Set([target]);
+            if (target.id === 'bottom-drawer') {
+              const bd = document.getElementById('drawer-backdrop');
+              if (bd) {
+                bd.classList.remove('hidden');
+                bd.classList.add('open');
+                keep.add(bd);
+              }
+            }
+            closeAllOverlaysExcept(keep);
+            void target.offsetHeight;
+          } finally {
+            handlingMutation = false;
+          }
+          break;
+        }
+      }
     });
 
-    if (!keep.has('bottom-drawer')) {
-      const drawer = document.getElementById('bottom-drawer');
-      const backdrop = document.getElementById('drawer-backdrop');
-      if (drawer) drawer.classList.remove('open');
-      if (backdrop) backdrop.classList.remove('open');
+    if (document.body) {
+      classObserver.observe(document.body, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class']
+      });
     }
-  }
-
-  function revealOverlayImmediately(id) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    if (el.parentElement !== document.body) {
-      document.body.appendChild(el);
-    }
-    el.classList.remove('hidden');
-    el.classList.add('open');
-    void el.offsetHeight;
-  }
-
-  function setupModalAndDrawerGuard() {
-    repairOverlayDomTree();
-    if (window.__kashinOverlayGuardInstalled) return;
-    window.__kashinOverlayGuardInstalled = true;
-
-    const wrapOpenFn = (fnName, targetIds) => {
-      const orig = typeof window[fnName] === 'function' ? window[fnName] : null;
-      window[fnName] = function (...args) {
-        closeOtherOverlays(targetIds);
-        if (orig) orig.apply(this, args);
-        targetIds.forEach(revealOverlayImmediately);
-      };
-    };
-
-    const wrapCloseFn = (fnName, targetIds) => {
-      const orig = typeof window[fnName] === 'function' ? window[fnName] : null;
-      window[fnName] = function (...args) {
-        if (orig) orig.apply(this, args);
-        targetIds.forEach(id => {
-          const el = document.getElementById(id);
-          if (el) el.classList.remove('open');
-        });
-      };
-    };
-
-    wrapOpenFn('openAllFeaturesModal', ['all-features-modal']);
-    wrapCloseFn('closeAllFeaturesModal', ['all-features-modal']);
-
-    wrapOpenFn('openAppsModal', ['apps-modal']);
-    wrapCloseFn('closeAppsModal', ['apps-modal']);
-
-    wrapOpenFn('openUsersModal', ['users-modal']);
-    wrapCloseFn('closeUsersModal', ['users-modal']);
-
-    wrapOpenFn('openDrawer', ['bottom-drawer', 'drawer-backdrop']);
-    wrapCloseFn('closeDrawer', ['bottom-drawer', 'drawer-backdrop']);
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -272,7 +260,7 @@
     repairOverlayDomTree();
     measureDisplayRefreshRate(24);
     setup120HzChatScroller();
-    setupModalAndDrawerGuard();
+    setupUniversalOverlayGuard();
   }
 
   if (document.readyState === 'loading') {
@@ -280,5 +268,5 @@
   } else {
     boot120HzModules();
   }
-  window.addEventListener('load', setupModalAndDrawerGuard);
+  window.addEventListener('load', setupUniversalOverlayGuard);
 })();
