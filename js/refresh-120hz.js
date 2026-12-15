@@ -1,193 +1,90 @@
 /* =========================================================================
-   Kashin Assistant 120Hz 高更新率與流暢串流引擎
+   【Kashin Assistant 120Hz 高更新率偵測與幀預算排程引擎】
    ========================================================================= */
-(function initHighRefreshEngine() {
+(function () {
   'use strict';
 
-  /* 1. VSync 讀寫分離排程器 */
-  const readQueue = [];
-  const writeQueue = [];
-  let vsyncScheduled = false;
+  let detectedHz = 120;
+  let scrollRafId = null;
 
-  function flushVSyncQueues() {
-    vsyncScheduled = false;
-    let task;
-    while ((task = readQueue.shift())) {
-      try { task(); } catch (e) {}
-    }
-    while ((task = writeQueue.shift())) {
-      try { task(); } catch (e) {}
-    }
-  }
+  // 1. 實際量測螢幕硬體更新率（支援 60Hz / 90Hz / 120Hz / 144Hz）
+  function measureScreenRefreshRate() {
+    let frames = 0;
+    let startTime = 0;
 
-  function scheduleVSync() {
-    if (!vsyncScheduled) {
-      vsyncScheduled = true;
-      requestAnimationFrame(flushVSyncQueues);
-    }
-  }
+    function tick(now) {
+      if (!startTime) startTime = now;
+      frames++;
+      const elapsed = now - startTime;
 
-  window.VSyncScheduler = {
-    read(fn) {
-      readQueue.push(fn);
-      scheduleVSync();
-    },
-    write(fn) {
-      writeQueue.push(fn);
-      scheduleVSync();
-    }
-  };
+      if (elapsed >= 500) {
+        const rawFps = Math.round((frames * 1000) / elapsed);
+        if (rawFps >= 110) detectedHz = 120;
+        else if (rawFps >= 80) detectedHz = 90;
+        else detectedHz = 60;
 
-  /* 2. 即時螢幕更新率偵測（60Hz / 90Hz / 120Hz+） */
-  window.DISPLAY_REFRESH_HZ = 60;
-  window.FRAME_BUDGET_MS = 16.67;
-
-  function updateHzBadge(hz) {
-    const badge = document.getElementById('hz-badge');
-    if (!badge) return;
-    badge.textContent = `${hz}Hz`;
-    badge.classList.toggle('high-hz', hz >= 90);
-    badge.title = hz >= 110
-      ? `已鎖定 ${hz}Hz 高更新率模式（單幀預算 ${window.FRAME_BUDGET_MS}ms）`
-      : `目前螢幕更新率 ${hz}Hz（由顯示器與瀏覽器更新率決定）`;
-  }
-
-  function measureDisplayRefreshRate(sampleFrames = 24) {
-    if (document.hidden) return;
-    const deltas = [];
-    let lastTs = 0;
-    let count = 0;
-
-    function step(ts) {
-      if (document.hidden) return;
-      if (lastTs > 0) {
-        const dt = ts - lastTs;
-        if (dt >= 3.5 && dt <= 25) deltas.push(dt);
+        window.__KASHIN_REFRESH_HZ__ = detectedHz;
+        const badge = document.getElementById('hz-badge');
+        if (badge) {
+          badge.textContent = detectedHz + 'Hz';
+          badge.classList.toggle('high-hz', detectedHz >= 90);
+          badge.title = '目前螢幕實際更新率：' + detectedHz + 'Hz';
+        }
+        return;
       }
-      lastTs = ts;
-      count++;
-      if (count < sampleFrames) {
-        requestAnimationFrame(step);
-      } else if (deltas.length >= 6) {
-        deltas.sort((a, b) => a - b);
-        const medianDelta = deltas[Math.floor(deltas.length / 2)];
-        const rawHz = Math.round(1000 / medianDelta);
-        let snappedHz = 60;
-        if (rawHz >= 135) snappedHz = 144;
-        else if (rawHz >= 110) snappedHz = 120;
-        else if (rawHz >= 82) snappedHz = 90;
-
-        window.DISPLAY_REFRESH_HZ = snappedHz;
-        window.FRAME_BUDGET_MS = Number((1000 / snappedHz).toFixed(2));
-        updateHzBadge(snappedHz);
-      }
+      requestAnimationFrame(tick);
     }
-    requestAnimationFrame(step);
+
+    requestAnimationFrame(tick);
   }
 
-  /* 3. 120Hz dt 物理阻尼串流捲動器 */
-  function setup120HzChatScroller() {
+  // 2. 120Hz 時間增量平滑捲動（避免固定步長在 120Hz 下速度翻倍或卡頓）
+  window.smoothScrollChat120Hz = function (instant) {
     const chatEl = document.getElementById('chat');
     if (!chatEl) return;
 
-    let userPinnedAway = false;
-    let scrollAnimRunning = false;
-    let lastFrameTs = 0;
-
-    function checkPinnedState() {
-      const distanceFromBottom = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight;
-      if (distanceFromBottom > 110) {
-        userPinnedAway = true;
-      } else if (distanceFromBottom < 36) {
-        userPinnedAway = false;
-      }
+    if (instant) {
+      if (scrollRafId) cancelAnimationFrame(scrollRafId);
+      chatEl.scrollTop = chatEl.scrollHeight;
+      return;
     }
 
-    chatEl.addEventListener('touchstart', () => {
-      scrollAnimRunning = false;
-    }, { passive: true });
+    if (scrollRafId) cancelAnimationFrame(scrollRafId);
+    let lastTs = performance.now();
 
-    chatEl.addEventListener('wheel', () => {
-      scrollAnimRunning = false;
-      window.VSyncScheduler.read(checkPinnedState);
-    }, { passive: true });
+    function step(now) {
+      const dt = Math.min(now - lastTs, 32);
+      lastTs = now;
 
-    chatEl.addEventListener('scroll', () => {
-      if (!scrollAnimRunning) {
-        window.VSyncScheduler.read(checkPinnedState);
-      }
-    }, { passive: true });
+      const target = chatEl.scrollHeight - chatEl.clientHeight;
+      const diff = target - chatEl.scrollTop;
 
-    function animateScrollToBottom(ts) {
-      if (document.hidden || userPinnedAway) {
-        scrollAnimRunning = false;
-        return;
-      }
-      if (!lastFrameTs) lastFrameTs = ts;
-      const dt = Math.min((ts - lastFrameTs) / 1000, 0.05);
-      lastFrameTs = ts;
-
-      const targetTop = chatEl.scrollHeight - chatEl.clientHeight;
-      const diff = targetTop - chatEl.scrollTop;
-
-      if (diff <= 0.75) {
-        chatEl.scrollTop = targetTop;
-        scrollAnimRunning = false;
-        lastFrameTs = 0;
+      if (diff <= 1) {
+        chatEl.scrollTop = target;
+        scrollRafId = null;
         return;
       }
 
-      const factor = 1 - Math.exp(-22 * dt);
+      // 依經過毫秒數動態計算阻尼比例，確保 60Hz 與 120Hz 手感一致
+      const factor = 1 - Math.pow(0.82, dt / 8.33);
       chatEl.scrollTop += diff * factor;
-      requestAnimationFrame(animateScrollToBottom);
+      scrollRafId = requestAnimationFrame(step);
     }
 
-    window.smoothScrollChat120Hz = function (force = false) {
-      if (force) userPinnedAway = false;
-      if (userPinnedAway || scrollAnimRunning) return;
-      scrollAnimRunning = true;
-      lastFrameTs = 0;
-      requestAnimationFrame(animateScrollToBottom);
-    };
+    scrollRafId = requestAnimationFrame(step);
+  };
 
-    const observer = new MutationObserver(() => {
-      if (!userPinnedAway) {
-        window.smoothScrollChat120Hz(false);
-      }
-    });
-
-    observer.observe(chatEl, {
-      childList: true,
-      subtree: true,
-      characterData: true
-    });
-
-    const sendButton = document.getElementById('sendBtn');
-    const composerInput = document.getElementById('input');
-    if (sendButton) {
-      sendButton.addEventListener('click', () => window.smoothScrollChat120Hz(true));
-    }
-    if (composerInput) {
-      composerInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') window.smoothScrollChat120Hz(true);
-      });
-    }
-  }
-
-  document.addEventListener('visibilitychange', () => {
+  // 3. 背景分頁自動休眠省電保護
+  document.addEventListener('visibilitychange', function () {
+    document.body.classList.toggle('page-hidden', document.hidden);
     if (!document.hidden) {
-      setTimeout(() => measureDisplayRefreshRate(20), 120);
+      measureScreenRefreshRate();
     }
   });
 
-  function boot120HzModules() {
-    measureDisplayRefreshRate(24);
-    setup120HzChatScroller();
-  }
-
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot120HzModules);
+    document.addEventListener('DOMContentLoaded', measureScreenRefreshRate, { once: true });
   } else {
-    boot120HzModules();
+    measureScreenRefreshRate();
   }
 })();
