@@ -450,4 +450,25 @@
     scanAndExecuteAiAppTags();
   }, 600);
 })();
-      
+  // 以單次事件委派取代每秒輪詢，待機零 CPU 消耗
+  document.addEventListener('DOMContentLoaded', bindComposerInterceptor, { once: true });
+  document.addEventListener('focusin', function (e) {
+    if (e.target && (e.target.id === 'chat-input' || e.target.classList.contains('composer-input'))) {
+      bindComposerInterceptor();
+    }
+  }, { passive: true });
+
+  // 僅在對話列表 DOM 實際新增節點時才檢查一次 AI 動作標記
+  const chatContainer = document.getElementById('chat');
+  if (chatContainer && typeof MutationObserver === 'function') {
+    let scanScheduled = false;
+    const observer = new MutationObserver(function () {
+      if (scanScheduled) return;
+      scanScheduled = true;
+      requestAnimationFrame(function () {
+        scanScheduled = false;
+        scanAndExecuteAiAppTags();
+      });
+    });
+    observer.observe(chatContainer, { childList: true });
+  }
