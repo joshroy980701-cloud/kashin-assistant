@@ -11,8 +11,8 @@
   <title>Kashin Assistant</title>
   <link rel="icon" type="image/png" href="4893.png">
   <link rel="apple-touch-icon" href="4893.png">
-  <link rel="stylesheet" href="css/style.css?v=1246">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1246">
+  <link rel="stylesheet" href="css/style.css?v=1247">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1247">
   <style>
     @media (max-width: 768px) {
       #app-screen,
@@ -27,7 +27,14 @@
       .modal-overlay.open .apps-modal-card {
         margin-top: max(42px, env(safe-area-inset-top, 42px)) !important;
         max-height: calc(100dvh - 58px) !important;
+        display: flex !important;
+        flex-direction: column !important;
       }
+    }
+    .apps-modal-body {
+      padding-top: 14px !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch !important;
     }
     .composer-bar .composer-input,
     #input.composer-input,
@@ -70,7 +77,7 @@
     <div class="auth-card waterfall-item">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h1 class="auth-title">Kashin Assistant</h1>
-      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1246）</p>
+      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1247）</p>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
@@ -107,7 +114,7 @@
           <span id="user-name" class="user-name-text">使用者</span>
         </div>
         <span id="hz-badge" class="status-pill hz-pill">120Hz</span>
-        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1246</span>
+        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1247</span>
         <span id="role-badge" class="status-pill role-pill">● 管理員</span>
         <div class="top-right-actions">
           <button type="button" class="pill-btn spring-btn" onclick="startNewTopic()">+ 新話題</button>
@@ -291,7 +298,7 @@
     </div>
   </div>
 
-  <!-- 6. 使用者管理與金鑰池彈窗（內建逐一驗證與清除失效金鑰） -->
+  <!-- 6. 使用者管理與金鑰池彈窗 -->
   <div id="admin-users-modal" class="modal-overlay hidden" onclick="closeAdminUsersModal(event)">
     <div class="apps-modal-card" onclick="event.stopPropagation()">
       <div class="modal-header">
@@ -306,9 +313,9 @@
               <path d="m21 2-9.6 9.6"></path>
               <path d="m15.5 7.5 3 3L22 7l-3-3"></path>
             </svg>
-            <span>新增 Gemini / Groq API 金鑰（請勿貼入公開 GitHub）</span>
+            <span>新增 Gemini / Groq API 金鑰（自動匹配最新可用模型）</span>
           </div>
-          <input id="admin-key-input" type="text" class="flat-input" placeholder="貼上新的 AIzaSy... 或 gsk_... 金鑰" autocomplete="off">
+          <input id="admin-key-input" type="text" class="flat-input" placeholder="貼上 AIzaSy... 或 gsk_... 金鑰" autocomplete="off">
           <div class="inline-btn-group">
             <button type="button" class="pill-btn compact-pill primary-btn" onclick="addAdminApiKey()">新增並自動檢測</button>
             <button type="button" class="pill-btn compact-pill" onclick="testAllApiKeys()">一鍵檢測全部金鑰</button>
@@ -489,15 +496,15 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1246"></script>
-  <script src="js/refresh-120hz.js?v=1246"></script>
-  <script src="js/auth-sync.js?v=1246"></script>
-  <script src="js/tools-services.js?v=1246"></script>
-  <script src="js/app-launcher.js?v=1246"></script>
-  <script src="js/ai-chat.js?v=1246"></script>
-  <script src="js/voice.js?v=1246"></script>
+  <script src="js/config.js?v=1247"></script>
+  <script src="js/refresh-120hz.js?v=1247"></script>
+  <script src="js/auth-sync.js?v=1247"></script>
+  <script src="js/tools-services.js?v=1247"></script>
+  <script src="js/app-launcher.js?v=1247"></script>
+  <script src="js/ai-chat.js?v=1247"></script>
+  <script src="js/voice.js?v=1247"></script>
 
-  <!-- 全功能統一整合引擎（v1246：內建逐一金鑰檢測、清除作廢金鑰、解除舊快取） -->
+  <!-- 全功能統一整合引擎（v1247：支援 gemini-3.8-flash 與動態自動探索最新可用模型） -->
   <script>
     (function () {
       'use strict';
@@ -523,6 +530,8 @@
         groqKeys: [],
         removedKeys: [],
         keyStatuses: {},
+        discoveredGeminiModels: null,
+        discoveredGroqModels: null,
         boundApps: [],
         savedPlaces: [],
         approvedUsers: [],
@@ -885,11 +894,87 @@
       window.saveAccountVault = function () { return window.pushCloudVault(false); };
 
       /* =====================================================================
+         動態模型自動探索引擎（永遠抓取官方最新可用模型，避免 404 下架錯誤）
+         ===================================================================== */
+      async function getGeminiCandidateModels(apiKey) {
+        var priorityDefaults = ['gemini-3.8-flash', 'gemini-3.0-flash', 'gemini-2.5-flash'];
+        if (Array.isArray(state.discoveredGeminiModels) && state.discoveredGeminiModels.length > 0) {
+          return state.discoveredGeminiModels;
+        }
+        try {
+          var resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(apiKey));
+          var data = await resp.json();
+          if (resp.ok && data && Array.isArray(data.models)) {
+            var validFlash = [];
+            var validOther = [];
+            for (var i = 0; i < data.models.length; i++) {
+              var m = data.models[i];
+              var methods = m.supportedGenerationMethods || [];
+              if (methods.indexOf('generateContent') === -1) continue;
+              var id = String(m.name || '').replace(/^models\//, '');
+              if (!id || /embedding|imagen|veo|tts|robotics|aqa|bison/i.test(id)) continue;
+              if (/flash/i.test(id)) validFlash.push(id);
+              else validOther.push(id);
+            }
+            validFlash.sort().reverse();
+            var merged = [];
+            priorityDefaults.forEach(function (p) {
+              if (validFlash.indexOf(p) !== -1 && merged.indexOf(p) === -1) merged.push(p);
+            });
+            validFlash.forEach(function (v) {
+              if (merged.indexOf(v) === -1) merged.push(v);
+            });
+            validOther.forEach(function (o) {
+              if (merged.indexOf(o) === -1) merged.push(o);
+            });
+            if (merged.length > 0) {
+              state.discoveredGeminiModels = merged.slice(0, 6);
+              return state.discoveredGeminiModels;
+            }
+          }
+        } catch (e) {}
+        return priorityDefaults;
+      }
+
+      async function getGroqCandidateModels(apiKey) {
+        var priorityDefaults = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+        if (Array.isArray(state.discoveredGroqModels) && state.discoveredGroqModels.length > 0) {
+          return state.discoveredGroqModels;
+        }
+        try {
+          var resp = await fetch('https://api.groq.com/openai/v1/models', {
+            headers: { 'Authorization': 'Bearer ' + apiKey }
+          });
+          var data = await resp.json();
+          if (resp.ok && data && Array.isArray(data.data)) {
+            var activeIds = [];
+            for (var i = 0; i < data.data.length; i++) {
+              var id = String(data.data[i].id || '');
+              if (!id || /whisper|orpheus|guard|tts|audio/i.test(id)) continue;
+              activeIds.push(id);
+            }
+            var merged = [];
+            priorityDefaults.forEach(function (p) {
+              if (activeIds.indexOf(p) !== -1 && merged.indexOf(p) === -1) merged.push(p);
+            });
+            activeIds.forEach(function (a) {
+              if (merged.indexOf(a) === -1) merged.push(a);
+            });
+            if (merged.length > 0) {
+              state.discoveredGroqModels = merged.slice(0, 5);
+              return state.discoveredGroqModels;
+            }
+          }
+        } catch (e) {}
+        return priorityDefaults;
+      }
+
+      /* =====================================================================
          單把與全部 API 金鑰即時檢測引擎
          ===================================================================== */
       async function probeSingleKey(type, keyStr) {
         if (type === 'Gemini') {
-          var models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+          var models = await getGeminiCandidateModels(keyStr);
           var lastErr = '';
           for (var i = 0; i < models.length; i++) {
             try {
@@ -901,7 +986,7 @@
               });
               var json = await resp.json();
               if (resp.ok && json && json.candidates && json.candidates.length > 0) {
-                return { ok: true, msg: '✅ 有效可用（' + models[i] + '）' };
+                return { ok: true, model: models[i], msg: '✅ 有效可用（已自動匹配：' + models[i] + '）' };
               }
               var code = (json && json.error && json.error.code) ? json.error.code : resp.status;
               var msg = (json && json.error && json.error.message) ? json.error.message : 'HTTP ' + resp.status;
@@ -913,40 +998,46 @@
           }
           return { ok: false, msg: '❌ 失效：' + lastErr };
         } else {
-          try {
-            var gResp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + keyStr
-              },
-              body: JSON.stringify({
-                model: 'llama-3.3-70b-versatile',
-                max_tokens: 5,
-                messages: [{ role: 'user', content: 'hi' }]
-              })
-            });
-            var gJson = await gResp.json();
-            if (gResp.ok && gJson && gJson.choices && gJson.choices.length > 0) {
-              return { ok: true, msg: '✅ 有效可用（Groq Llama 3.3）' };
+          var gModels = await getGroqCandidateModels(keyStr);
+          var gLastErr = '';
+          for (var j = 0; j < gModels.length; j++) {
+            try {
+              var gResp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': 'Bearer ' + keyStr
+                },
+                body: JSON.stringify({
+                  model: gModels[j],
+                  max_tokens: 8,
+                  messages: [{ role: 'user', content: 'hi' }]
+                })
+              });
+              var gJson = await gResp.json();
+              if (gResp.ok && gJson && gJson.choices && gJson.choices.length > 0) {
+                return { ok: true, model: gModels[j], msg: '✅ 有效可用（已自動匹配：' + gModels[j] + '）' };
+              }
+              var gMsg = (gJson && gJson.error && gJson.error.message) ? gJson.error.message : 'HTTP ' + gResp.status;
+              gLastErr = '[' + gResp.status + '] ' + gMsg;
+              if (gResp.status === 401 || gResp.status === 403) break;
+            } catch (e) {
+              gLastErr = '網路錯誤：' + String(e && e.message ? e.message : e);
             }
-            var gMsg = (gJson && gJson.error && gJson.error.message) ? gJson.error.message : 'HTTP ' + gResp.status;
-            return { ok: false, msg: '❌ 失效：[' + gResp.status + '] ' + gMsg };
-          } catch (e) {
-            return { ok: false, msg: '❌ 網路錯誤：' + String(e && e.message ? e.message : e) };
           }
+          return { ok: false, msg: '❌ 失效：' + gLastErr };
         }
       }
 
       window.testSingleApiKey = async function (type, idx) {
         var keyStr = type === 'Groq' ? state.groqKeys[idx] : state.geminiKeys[idx];
         if (!keyStr) return;
-        state.keyStatuses[keyStr] = { testing: true, msg: '⏳ 正在向伺服器驗證金鑰...' };
+        state.keyStatuses[keyStr] = { testing: true, msg: '⏳ 正在自動匹配最新模型並驗證金鑰...' };
         renderAllListsAndChat();
         var result = await probeSingleKey(type, keyStr);
         state.keyStatuses[keyStr] = result;
         renderAllListsAndChat();
-        window.showToast(result.ok ? '該組 ' + type + ' 金鑰驗證通過！' : '該組 ' + type + ' 金鑰已失效');
+        window.showToast(result.ok ? '該組 ' + type + ' 金鑰驗證通過！' : '該組 ' + type + ' 金鑰驗證失敗');
       };
 
       window.testAllApiKeys = async function () {
@@ -956,7 +1047,7 @@
           window.showToast('目前沒有可檢測的金鑰');
           return;
         }
-        window.showToast('正在逐一檢測 ' + total + ' 組金鑰...');
+        window.showToast('正在自動匹配最新模型並檢測 ' + total + ' 組金鑰...');
         for (var i = 0; i < state.geminiKeys.length; i++) {
           var gk = state.geminiKeys[i];
           state.keyStatuses[gk] = { testing: true, msg: '⏳ 檢測中...' };
@@ -995,7 +1086,7 @@
           return true;
         });
         if (removedCount === 0) {
-          window.showToast('請先點「一鍵檢測全部金鑰」標記失效金鑰，或直接點單筆「移除」');
+          window.showToast('目前沒有標記為失效的金鑰');
           return;
         }
         saveRemovedKeys();
@@ -1108,7 +1199,7 @@
           var allKeys = state.geminiKeys.map(function (k, i) { return { type: 'Gemini', key: k, idx: i }; })
             .concat(state.groqKeys.map(function (k, i) { return { type: 'Groq', key: k, idx: i }; }));
           if (allKeys.length === 0) {
-            keysListEl.innerHTML = '<div class="section-desc">目前共有 0 組有效金鑰。請至 Google AI Studio 申請新金鑰後貼於上方新增。</div>';
+            keysListEl.innerHTML = '<div class="section-desc">目前共有 0 組金鑰。請貼上 AIzaSy... 或 gsk_... 後點擊新增。</div>';
           } else {
             keysListEl.innerHTML = allKeys.map(function (item) {
               var masked = item.key.slice(0, 6) + '••••••' + item.key.slice(-4);
@@ -1401,14 +1492,14 @@
       };
 
       /* =====================================================================
-         AI 呼叫引擎（v1246）
+         AI 呼叫引擎（v1247：動態自動探索可用模型，優先 gemini-3.8-flash）
          ===================================================================== */
       async function callAiModel(userText, attachments) {
         harvestAllAvailableKeys();
 
         var totalKeys = state.geminiKeys.length + state.groqKeys.length;
         if (totalKeys === 0) {
-          return '目前有效金鑰為 0 組。請點擊上方「使用者管理」貼上新申請的 AIzaSy... 或 gsk_... 金鑰並按新增。';
+          return '目前有效金鑰為 0 組。請點擊上方「使用者管理」貼上 AIzaSy... 或 gsk_... 金鑰並按新增。';
         }
 
         var sysPrompt = (typeof SYSTEM_PROMPT !== 'undefined' && SYSTEM_PROMPT)
@@ -1448,10 +1539,10 @@
             }
           }
 
-          var geminiModels = ['gemini-2.5-flash', 'gemini-2.0-flash'];
           for (var k = 0; k < state.geminiKeys.length; k++) {
             var apiKey = state.geminiKeys[k];
             var keyTag = 'Gemini #' + (k + 1) + ' (' + apiKey.slice(0, 6) + '..' + apiKey.slice(-4) + ')';
+            var geminiModels = await getGeminiCandidateModels(apiKey);
             for (var m = 0; m < geminiModels.length; m++) {
               var modelName = geminiModels[m];
               try {
@@ -1468,16 +1559,18 @@
                 if (!resp.ok || (json && json.error)) {
                   var errCode = (json && json.error && json.error.code) ? json.error.code : resp.status;
                   var errMsg = (json && json.error && json.error.message) ? json.error.message : 'HTTP ' + resp.status;
-                  errorLogs.push(keyTag + ' [' + errCode + ']: ' + errMsg);
-                  state.keyStatuses[apiKey] = { ok: false, msg: '❌ 失效：[' + errCode + '] ' + errMsg };
-                  if (errCode === 400 || errCode === 403) break;
+                  errorLogs.push(keyTag + ' [' + modelName + '][' + errCode + ']: ' + errMsg);
+                  if (errCode === 400 || errCode === 403) {
+                    state.keyStatuses[apiKey] = { ok: false, msg: '❌ 失效：[' + errCode + '] ' + errMsg };
+                    break;
+                  }
                   continue;
                 }
                 var reply = json && json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts
                   ? json.candidates[0].content.parts.map(function (p) { return p.text || ''; }).join('')
                   : '';
                 if (reply) {
-                  state.keyStatuses[apiKey] = { ok: true, msg: '✅ 有效可用（' + modelName + '）' };
+                  state.keyStatuses[apiKey] = { ok: true, model: modelName, msg: '✅ 有效可用（' + modelName + '）' };
                   return reply.replace(/\*\*/g, '').replace(/^\* /gm, '• ');
                 }
               } catch (e) {
@@ -1491,42 +1584,49 @@
           for (var g = 0; g < state.groqKeys.length; g++) {
             var gKey = state.groqKeys[g];
             var gTag = 'Groq #' + (g + 1) + ' (' + gKey.slice(0, 7) + '..' + gKey.slice(-4) + ')';
-            try {
-              var gResp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': 'Bearer ' + gKey
-                },
-                body: JSON.stringify({
-                  model: 'llama-3.3-70b-versatile',
-                  messages: [
-                    { role: 'system', content: sysPrompt },
-                    { role: 'user', content: userText || '你好' }
-                  ]
-                })
-              });
-              var gJson = await gResp.json();
-              if (!gResp.ok || (gJson && gJson.error)) {
-                var gMsg = (gJson && gJson.error && gJson.error.message) ? gJson.error.message : 'HTTP ' + gResp.status;
-                errorLogs.push(gTag + ' [' + gResp.status + ']: ' + gMsg);
-                state.keyStatuses[gKey] = { ok: false, msg: '❌ 失效：[' + gResp.status + '] ' + gMsg };
-                continue;
+            var groqModels = await getGroqCandidateModels(gKey);
+            for (var gm = 0; gm < groqModels.length; gm++) {
+              var gModelName = groqModels[gm];
+              try {
+                var gResp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + gKey
+                  },
+                  body: JSON.stringify({
+                    model: gModelName,
+                    messages: [
+                      { role: 'system', content: sysPrompt },
+                      { role: 'user', content: userText || '你好' }
+                    ]
+                  })
+                });
+                var gJson = await gResp.json();
+                if (!gResp.ok || (gJson && gJson.error)) {
+                  var gMsg = (gJson && gJson.error && gJson.error.message) ? gJson.error.message : 'HTTP ' + gResp.status;
+                  errorLogs.push(gTag + ' [' + gModelName + '][' + gResp.status + ']: ' + gMsg);
+                  if (gResp.status === 401 || gResp.status === 403) {
+                    state.keyStatuses[gKey] = { ok: false, msg: '❌ 失效：[' + gResp.status + '] ' + gMsg };
+                    break;
+                  }
+                  continue;
+                }
+                var gReply = gJson && gJson.choices && gJson.choices[0] && gJson.choices[0].message
+                  ? gJson.choices[0].message.content
+                  : '';
+                if (gReply) {
+                  state.keyStatuses[gKey] = { ok: true, model: gModelName, msg: '✅ 有效可用（' + gModelName + '）' };
+                  return gReply.replace(/\*\*/g, '').replace(/^\* /gm, '• ');
+                }
+              } catch (e) {
+                errorLogs.push(gTag + ' 網路例外: ' + String(e && e.message ? e.message : e));
               }
-              var gReply = gJson && gJson.choices && gJson.choices[0] && gJson.choices[0].message
-                ? gJson.choices[0].message.content
-                : '';
-              if (gReply) {
-                state.keyStatuses[gKey] = { ok: true, msg: '✅ 有效可用（Groq Llama 3.3）' };
-                return gReply.replace(/\*\*/g, '').replace(/^\* /gm, '• ');
-              }
-            } catch (e) {
-              errorLogs.push(gTag + ' 網路例外: ' + String(e && e.message ? e.message : e));
             }
           }
         }
 
-        return '已偵測到 ' + totalKeys + ' 組 API 金鑰，但全部呼叫失敗：\n' + errorLogs.join('\n') + '\n\n請點擊「使用者管理 → 清除失效金鑰」，並貼上新申請的金鑰（勿存入公開 GitHub）。';
+        return '已偵測到 ' + totalKeys + ' 組 API 金鑰，但呼叫失敗：\n' + errorLogs.join('\n');
       }
 
       window.handleUnifiedSendMessage = async function () {
@@ -1829,7 +1929,7 @@
       window.menuActionCopyDiag = function () {
         harvestAllAvailableKeys();
         var totalKeys = state.geminiKeys.length + state.groqKeys.length;
-        var info = 'Kashin Assistant v1246 | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 對話: ' + state.messages.length + ' | 金鑰: ' + totalKeys + ' | 連結: ' + state.boundApps.length + ' | 地點: ' + state.savedPlaces.length;
+        var info = 'Kashin Assistant v1247 | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 對話: ' + state.messages.length + ' | 金鑰: ' + totalKeys + ' | 連結: ' + state.boundApps.length + ' | 地點: ' + state.savedPlaces.length;
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(info).catch(function () {});
         window.showToast('已複製完整同步統計與狀態資訊');
         closeAvatarMenu();
