@@ -11,8 +11,8 @@
   <title>Kashin Assistant</title>
   <link rel="icon" type="image/png" href="4893.png">
   <link rel="apple-touch-icon" href="4893.png">
-  <link rel="stylesheet" href="css/style.css?v=1248">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1248">
+  <link rel="stylesheet" href="css/style.css?v=1249">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1249">
   <style>
     @media (max-width: 768px) {
       #app-screen,
@@ -37,7 +37,27 @@
       -webkit-overflow-scrolling: touch !important;
     }
 
-    /* 修正底部輸入膠囊與輸入框對齊、防折行裁切、自動增高 */
+    /* 強制確保所有彈窗內按鈕與快捷指令可點擊（解除 waterfall-item 隱藏與 SVG 遮擋） */
+    .modal-overlay.open .modal-section-card,
+    .modal-overlay.open .waterfall-item,
+    .modal-overlay.open .quick-grid,
+    .modal-overlay.open .quick-grid button,
+    .modal-overlay.open button,
+    .bottom-drawer.open button {
+      opacity: 1 !important;
+      transform: none !important;
+      pointer-events: auto !important;
+      touch-action: manipulation !important;
+      cursor: pointer !important;
+    }
+    .modal-overlay button svg,
+    .modal-overlay button span,
+    .bottom-drawer button svg,
+    .bottom-drawer button span {
+      pointer-events: none !important;
+    }
+
+    /* 底部輸入膠囊與輸入框對齊、防折行裁切、自動增高 */
     .composer-shell {
       padding: 8px 12px max(12px, env(safe-area-inset-bottom, 12px)) !important;
       box-sizing: border-box !important;
@@ -171,7 +191,7 @@
     <div class="auth-card waterfall-item">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h1 class="auth-title">Kashin Assistant</h1>
-      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1248）</p>
+      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1249）</p>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
@@ -208,7 +228,7 @@
           <span id="user-name" class="user-name-text">使用者</span>
         </div>
         <span id="hz-badge" class="status-pill hz-pill">120Hz</span>
-        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1248</span>
+        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1249</span>
         <span id="role-badge" class="status-pill role-pill">● 管理員</span>
         <div class="top-right-actions">
           <button type="button" class="pill-btn spring-btn" onclick="startNewTopic()">+ 新話題</button>
@@ -218,7 +238,7 @@
 
       <!-- 第二列：主要功能快捷列 -->
       <div class="top-bar-row feature-ribbon">
-        <button type="button" class="pill-btn primary-btn spring-btn" onclick="openFeaturesModal()">全功能中心</button>
+        <button type="button" class="pill-btn primary-btn spring-btn" onclick="openFeaturesModal(event)">全功能中心</button>
         <button id="ribbon-apps-btn" type="button" class="pill-btn spring-btn" onclick="forceOpenAppsModal(event)">連結應用程式</button>
         <button id="admin-users-btn" type="button" class="pill-btn spring-btn" onclick="openAdminUsersModal()">使用者管理</button>
         <button id="ribbon-tools-btn" type="button" class="pill-btn spring-btn" onclick="openToolsDrawer()">工具匣</button>
@@ -231,7 +251,7 @@
         <button type="button" class="pill-btn spring-btn" data-filter="starred" onclick="setChatFilter('starred', this)">長按/雙擊收藏</button>
       </div>
 
-      <!-- 第四列：即時關鍵字搜尋（邊框版放大鏡圖示） -->
+      <!-- 第四列：即時關鍵字搜尋 -->
       <div class="top-bar-row filter-search-row">
         <div class="search-input-wrap">
           <svg class="ui-icon search-lead-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -305,7 +325,7 @@
         <button type="button" class="pill-btn compact-pill" onclick="closeAppsModal()">關閉</button>
       </div>
       <div class="apps-modal-body">
-        <div class="modal-section-card waterfall-item">
+        <div class="modal-section-card">
           <div class="section-title icon-label-row">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
@@ -321,7 +341,7 @@
           </div>
         </div>
 
-        <div class="modal-section-card waterfall-item">
+        <div class="modal-section-card">
           <div class="section-title icon-label-row">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="9"></circle>
@@ -335,7 +355,7 @@
           <button type="button" class="pill-btn primary-btn full-width-btn" onclick="addCustomBoundApp()">新增並儲存連結</button>
         </div>
 
-        <div class="modal-section-card waterfall-item">
+        <div class="modal-section-card">
           <div class="section-title icon-label-row">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path>
@@ -356,7 +376,7 @@
         <button type="button" class="pill-btn compact-pill" onclick="closeFeaturesModal()">關閉</button>
       </div>
       <div class="apps-modal-body">
-        <div class="modal-section-card waterfall-item">
+        <div class="modal-section-card">
           <div class="section-title icon-label-row">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="9"></circle>
@@ -373,7 +393,7 @@
           </div>
         </div>
 
-        <div class="modal-section-card waterfall-item">
+        <div class="modal-section-card">
           <div class="section-title icon-label-row">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
               <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
@@ -381,20 +401,20 @@
             <span>一鍵快捷指令</span>
           </div>
           <div class="quick-grid">
-            <button type="button" class="pill-btn icon-label-row" onclick="closeFeaturesModal(); triggerPresetPrompt('查詢目前所在地的即時天氣與降雨機率')">
+            <button type="button" class="pill-btn icon-label-row" data-quick-cmd="weather" onclick="executeQuickCommand('weather')">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
               </svg>
               <span>即時天氣查詢</span>
             </button>
-            <button type="button" class="pill-btn icon-label-row" onclick="closeFeaturesModal(); triggerPresetPrompt('讀取我所有已綁定 Google 日曆的近期行程')">
+            <button type="button" class="pill-btn icon-label-row" data-quick-cmd="calendar" onclick="executeQuickCommand('calendar')">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="3" y="4" width="18" height="18" rx="2"></rect>
                 <path d="M16 2v4M8 2v4M3 10h18"></path>
               </svg>
               <span>讀取綁定日曆</span>
             </button>
-            <button type="button" class="pill-btn icon-label-row" onclick="closeFeaturesModal(); triggerPresetPrompt('打開 Spotify 播放專注輕音樂')">
+            <button type="button" class="pill-btn icon-label-row" data-quick-cmd="spotify" onclick="executeQuickCommand('spotify')">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M9 18V5l12-2v13"></path>
                 <circle cx="6" cy="18" r="3"></circle>
@@ -402,7 +422,7 @@
               </svg>
               <span>開啟 Spotify</span>
             </button>
-            <button type="button" class="pill-btn icon-label-row" onclick="closeFeaturesModal(); triggerPresetPrompt('列出我目前所有已收藏的地圖地點分類')">
+            <button type="button" class="pill-btn icon-label-row" data-quick-cmd="places" onclick="executeQuickCommand('places')">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z"></path>
                 <circle cx="12" cy="11" r="2.2"></circle>
@@ -423,7 +443,7 @@
         <button type="button" class="pill-btn compact-pill" onclick="closeAdminUsersModal()">關閉</button>
       </div>
       <div class="apps-modal-body">
-        <div class="modal-section-card waterfall-item">
+        <div class="modal-section-card">
           <div class="section-title icon-label-row">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="7.5" cy="15.5" r="4.5"></circle>
@@ -440,7 +460,7 @@
           </div>
           <div id="admin-keys-list" class="bound-apps-list"></div>
         </div>
-        <div class="modal-section-card waterfall-item">
+        <div class="modal-section-card">
           <div class="section-title icon-label-row">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
@@ -482,7 +502,7 @@
       <div class="modal-section-card tool-item">
         <div class="section-title">讀取已綁定 Google 日曆行程</div>
         <div class="section-desc">自動解析所有綁定的 Google 日曆連結行程</div>
-        <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); triggerPresetPrompt('讀取我所有已綁定 Google 日曆的近期行程')">立即讀取</button>
+        <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); executeQuickCommand('calendar')">立即讀取</button>
       </div>
     </div>
   </aside>
@@ -613,15 +633,15 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1248"></script>
-  <script src="js/refresh-120hz.js?v=1248"></script>
-  <script src="js/auth-sync.js?v=1248"></script>
-  <script src="js/tools-services.js?v=1248"></script>
-  <script src="js/app-launcher.js?v=1248"></script>
-  <script src="js/ai-chat.js?v=1248"></script>
-  <script src="js/voice.js?v=1248"></script>
+  <script src="js/config.js?v=1249"></script>
+  <script src="js/refresh-120hz.js?v=1249"></script>
+  <script src="js/auth-sync.js?v=1249"></script>
+  <script src="js/tools-services.js?v=1249"></script>
+  <script src="js/app-launcher.js?v=1249"></script>
+  <script src="js/ai-chat.js?v=1249"></script>
+  <script src="js/voice.js?v=1249"></script>
 
-  <!-- 全功能統一整合引擎（v1248：12秒逾時保護防卡死、長按操作選單、輸入框自動增高） -->
+  <!-- 全功能統一整合引擎（v1249：修復全功能中心快捷指令點擊、內建即時天氣/Spotify/日曆/收藏清單原生動作） -->
   <script>
     (function () {
       'use strict';
@@ -660,9 +680,6 @@
         contextMsgIndex: -1
       };
 
-      /* =====================================================================
-         輸入框高度自動調整
-         ===================================================================== */
       window.autoResizeComposerInput = function () {
         var el = document.getElementById('input');
         if (!el) return;
@@ -673,9 +690,6 @@
         }
       };
 
-      /* =====================================================================
-         帶 12 秒逾時保護的 Fetch 工具（徹底解決卡在「正在處理與分析中...」）
-         ===================================================================== */
       async function fetchWithTimeout(url, options, timeoutMs) {
         var ms = timeoutMs || 12000;
         var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -927,6 +941,14 @@
             mergeVaultIntoState(JSON.parse(raw), null);
           } catch (e) {}
         }
+        try {
+          var legacyPlaces = JSON.parse(localStorage.getItem('kashin_saved_places') || '[]');
+          if (Array.isArray(legacyPlaces) && legacyPlaces.length > 0) {
+            state.savedPlaces = mergeUniqueItems(state.savedPlaces, legacyPlaces, function (p) {
+              return String(p.name || '').trim() + '|' + String(p.address || '').trim();
+            });
+          }
+        } catch (e) {}
         harvestAllAvailableKeys();
         window.messagesState = state.messages;
         renderAllListsAndChat();
@@ -1050,7 +1072,203 @@
       window.saveAccountVault = function () { return window.pushCloudVault(false); };
 
       /* =====================================================================
-         動態模型自動探索引擎（排除圖片/語音專用模型，只保留純文字快速模型）
+         全功能中心「一鍵快捷指令」原生執行引擎（v1249）
+         ===================================================================== */
+      function weatherCodeToText(code) {
+        var map = {
+          0: '晴朗無雲', 1: '大致晴朗', 2: '局部多雲', 3: '陰天',
+          45: '有霧', 48: '濃霧', 51: '毛毛雨', 53: '中度毛毛雨', 55: '密集毛毛雨',
+          61: '小雨', 63: '中雨', 65: '大雨', 80: '短暫陣雨', 81: '陣雨', 82: '強陣雨',
+          95: '雷陣雨', 96: '雷陣雨伴隨冰雹'
+        };
+        return map[code] || '多雲時晴';
+      }
+
+      function getCurrentCoords() {
+        return new Promise(function (resolve) {
+          if (!navigator.geolocation) {
+            resolve({ lat: 23.0206, lon: 120.2575, label: '臺南市永康區（預設座標）' });
+            return;
+          }
+          navigator.geolocation.getCurrentPosition(
+            function (pos) {
+              resolve({
+                lat: pos.coords.latitude,
+                lon: pos.coords.longitude,
+                label: '目前 GPS 定位（' + pos.coords.latitude.toFixed(4) + ', ' + pos.coords.longitude.toFixed(4) + '）'
+              });
+            },
+            function () {
+              resolve({ lat: 23.0206, lon: 120.2575, label: '臺南市永康區（未取得 GPS 權限，已切換預設位置）' });
+            },
+            { enableHighAccuracy: false, timeout: 4500, maximumAge: 180000 }
+          );
+        });
+      }
+
+      async function runWeatherQuickCmd() {
+        var coords = await getCurrentCoords();
+        var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + coords.lat
+          + '&longitude=' + coords.lon
+          + '&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m'
+          + '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+          + '&timezone=auto';
+        var resp = await fetchWithTimeout(url, {}, 10000);
+        var data = await resp.json();
+        if (!resp.ok || !data || !data.current) {
+          throw new Error('氣象伺服器暫時無回應');
+        }
+        var c = data.current;
+        var d = data.daily || {};
+        var maxT = Array.isArray(d.temperature_2m_max) ? d.temperature_2m_max[0] : '-';
+        var minT = Array.isArray(d.temperature_2m_min) ? d.temperature_2m_min[0] : '-';
+        var maxRain = Array.isArray(d.precipitation_probability_max) ? d.precipitation_probability_max[0] : (c.precipitation_probability || 0);
+
+        return '【即時天氣與降雨預報】\n'
+          + '• 查詢位置：' + coords.label + '\n'
+          + '• 目前天氣：' + weatherCodeToText(c.weather_code) + '\n'
+          + '• 目前氣溫：' + c.temperature_2m + '°C（體感 ' + c.apparent_temperature + '°C）\n'
+          + '• 今日高低溫：' + minT + '°C ～ ' + maxT + '°C\n'
+          + '• 降雨機率：' + maxRain + '%\n'
+          + '• 相對濕度：' + c.relative_humidity_2m + '%｜風速：' + c.wind_speed_10m + ' km/h';
+      }
+
+      function runCalendarQuickCmd() {
+        var calendars = state.boundApps.filter(function (a) {
+          var str = (String(a.name || '') + ' ' + String(a.label || '') + ' ' + String(a.url || '')).toLowerCase();
+          return str.indexOf('calendar') !== -1 || str.indexOf('日曆') !== -1 || str.indexOf('行事曆') !== -1 || str.indexOf('.ics') !== -1;
+        });
+
+        if (calendars.length === 0) {
+          return '【已綁定 Google 日曆清單】\n'
+            + '目前尚未綁定任何 Google 日曆連結。\n\n'
+            + '請點擊上方「連結應用程式」，將您的 Google 日曆網址（https://calendar.google.com/...）新增儲存後，即可在此一鍵開啟與讀取。';
+        }
+
+        var lines = calendars.map(function (c, i) {
+          return (i + 1) + '. ' + (c.name || 'Google 日曆') + (c.label ? '（' + c.label + '）' : '') + '\n   連結：' + c.url;
+        });
+        return '【已綁定 Google 日曆清單（共 ' + calendars.length + ' 組）】\n'
+          + lines.join('\n')
+          + '\n\n點擊上方任一連結即可直接檢視最新行程。';
+      }
+
+      function runSpotifyQuickCmd() {
+        var spotifyApps = state.boundApps.filter(function (a) {
+          var str = (String(a.name || '') + ' ' + String(a.label || '') + ' ' + String(a.url || '')).toLowerCase();
+          return str.indexOf('spotify') !== -1;
+        });
+
+        var targetUrl = spotifyApps.length > 0 && spotifyApps[0].url
+          ? spotifyApps[0].url
+          : 'https://open.spotify.com/';
+
+        try {
+          window.open(targetUrl, '_blank', 'noopener,noreferrer');
+        } catch (e) {}
+
+        if (spotifyApps.length > 0) {
+          var listStr = spotifyApps.map(function (s, idx) {
+            return (idx + 1) + '. ' + s.name + (s.label ? '（' + s.label + '）' : '') + '：' + s.url;
+          }).join('\n');
+          return '【已啟動 Spotify 綁定連結】\n' + listStr + '\n\n若瀏覽器未自動跳轉，請直接點擊上方連結開啟播放。';
+        }
+        return '【已啟動 Spotify 播放器】\n'
+          + '開啟網址：' + targetUrl + '\n\n'
+          + '提示：您也可以到「連結應用程式」新增常用的 Spotify 歌單連結，下次點擊將直接開啟指定歌單。';
+      }
+
+      function runPlacesQuickCmd() {
+        if (!Array.isArray(state.savedPlaces) || state.savedPlaces.length === 0) {
+          return '【地圖收藏清單】\n'
+            + '目前尚未儲存任何地圖地點。\n\n'
+            + '您可以直接在對話框輸入「幫我把 住家 設為 臺南市永康區...」或輸入目的地名稱進行導航。';
+        }
+
+        var grouped = {};
+        state.savedPlaces.forEach(function (p) {
+          var cat = String(p.category || p.tag || '一般收藏').trim();
+          if (!grouped[cat]) grouped[cat] = [];
+          grouped[cat].push(p);
+        });
+
+        var out = ['【地圖收藏清單（共 ' + state.savedPlaces.length + ' 筆）】'];
+        Object.keys(grouped).forEach(function (cat) {
+          out.push('\n分類：' + cat);
+          grouped[cat].forEach(function (p, i) {
+            var q = encodeURIComponent((p.name || '') + ' ' + (p.address || ''));
+            out.push((i + 1) + '. ' + (p.name || '未命名地點') + (p.address ? '（' + p.address + '）' : '')
+              + '\n   導航：https://www.google.com/maps/search/?api=1&query=' + q);
+          });
+        });
+        return out.join('\n');
+      }
+
+      var lastQuickCmdStamp = 0;
+
+      window.executeQuickCommand = async function (cmdType) {
+        var now = Date.now();
+        if (now - lastQuickCmdStamp < 350) return;
+        lastQuickCmdStamp = now;
+
+        window.closeFeaturesModal();
+        window.closeToolsDrawer();
+        state.isSending = false;
+
+        var labelMap = {
+          weather: '查詢目前所在地的即時天氣與降雨機率',
+          calendar: '讀取我所有已綁定 Google 日曆的近期行程',
+          spotify: '打開 Spotify 播放專注輕音樂',
+          places: '列出我目前所有已收藏的地圖地點分類'
+        };
+        var userLabel = labelMap[cmdType] || String(cmdType || '');
+
+        state.messages.push({
+          role: 'user',
+          content: userLabel,
+          timestamp: Date.now()
+        });
+
+        var replyIdx = state.messages.length;
+        state.messages.push({
+          role: 'assistant',
+          content: '正在執行快捷指令...',
+          timestamp: Date.now()
+        });
+        renderChatMessages();
+
+        try {
+          var resultText = '';
+          if (cmdType === 'weather') {
+            resultText = await runWeatherQuickCmd();
+          } else if (cmdType === 'calendar') {
+            resultText = runCalendarQuickCmd();
+          } else if (cmdType === 'spotify') {
+            resultText = runSpotifyQuickCmd();
+          } else if (cmdType === 'places') {
+            resultText = runPlacesQuickCmd();
+          } else {
+            resultText = await callAiModel(userLabel, []);
+          }
+          state.messages[replyIdx] = {
+            role: 'assistant',
+            content: resultText,
+            timestamp: Date.now()
+          };
+        } catch (err) {
+          state.messages[replyIdx] = {
+            role: 'assistant',
+            content: '快捷指令執行失敗：' + String(err && err.message ? err.message : err),
+            timestamp: Date.now()
+          };
+        }
+
+        renderChatMessages();
+        window.pushCloudVault(false);
+      };
+
+      /* =====================================================================
+         動態模型自動探索引擎
          ===================================================================== */
       async function getGeminiCandidateModels(apiKey) {
         var priorityDefaults = ['gemini-3.8-flash', 'gemini-3.0-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
@@ -1119,9 +1337,6 @@
         return priorityDefaults;
       }
 
-      /* =====================================================================
-         單把與全部 API 金鑰即時檢測引擎（附 12 秒逾時保護）
-         ===================================================================== */
       async function probeSingleKey(type, keyStr) {
         if (type === 'Gemini') {
           var models = await getGeminiCandidateModels(keyStr);
@@ -1441,7 +1656,9 @@
           } else if (item.imageCount && item.imageCount > 0) {
             imgsHtml += '<div class="star-tag">[雲端同步紀錄：附帶 ' + item.imageCount + ' 張圖片]</div>';
           }
-          var safeText = escapeHtml(item.content || '').replace(/\n/g, '<br>');
+          var safeText = escapeHtml(item.content || '')
+            .replace(/(https?:\/\/[^\s<）)」』】]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" style="color:#60a5fa;text-decoration:underline;word-break:break-all;">$1</a>')
+            .replace(/\n/g, '<br>');
           html += '<div class="msg-row ' + roleClass + '">'
             + '<div class="msg-bubble"'
             + ' ontouchstart="handleMsgTouchStart(event,' + idx + ')"'
@@ -1780,7 +1997,7 @@
       };
 
       /* =====================================================================
-         AI 呼叫引擎（v1248：即時顯示進度 + 12 秒逾時保護，絕不卡死）
+         AI 呼叫引擎
          ===================================================================== */
       async function callAiModel(userText, attachments, onProgress) {
         harvestAllAvailableKeys();
@@ -1981,6 +2198,7 @@
       window.sendMessage = window.handleUnifiedSendMessage;
 
       window.startNewTopic = function () {
+        state.isSending = false;
         var inputEl = document.getElementById('input');
         if (inputEl) {
           inputEl.value = '';
@@ -2122,7 +2340,8 @@
         if (modal) { modal.classList.remove('open'); modal.style.display = 'none'; }
       };
 
-      window.openFeaturesModal = function () {
+      window.openFeaturesModal = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
         var modal = document.getElementById('features-modal');
         if (modal) { modal.classList.remove('hidden'); modal.classList.add('open'); modal.style.display = 'flex'; }
       };
@@ -2160,6 +2379,7 @@
       };
 
       window.triggerPresetPrompt = function (promptText) {
+        state.isSending = false;
         var inputEl = document.getElementById('input');
         if (!inputEl) return;
         inputEl.value = promptText;
@@ -2173,7 +2393,7 @@
           window.showToast('請輸入目的地名稱或地址');
           return;
         }
-        closeFeaturesModal();
+        window.closeFeaturesModal();
         var modeLabel = mode === 'walking' ? '步行' : (mode === 'transit' ? '大眾運輸' : '開車最短距離');
         var prompt = origin.trim()
           ? '請規劃從「' + origin.trim() + '」到「' + dest.trim() + '」的' + modeLabel + '路線（比對最短距離與最快時間並附轉彎路名）'
@@ -2236,7 +2456,7 @@
       window.menuActionCopyDiag = function () {
         harvestAllAvailableKeys();
         var totalKeys = state.geminiKeys.length + state.groqKeys.length;
-        var info = 'Kashin Assistant v1248 | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 對話: ' + state.messages.length + ' | 金鑰: ' + totalKeys + ' | 連結: ' + state.boundApps.length + ' | 地點: ' + state.savedPlaces.length;
+        var info = 'Kashin Assistant v1249 | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 對話: ' + state.messages.length + ' | 金鑰: ' + totalKeys + ' | 連結: ' + state.boundApps.length + ' | 地點: ' + state.savedPlaces.length;
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(info).catch(function () {});
         window.showToast('已複製完整同步統計與狀態資訊');
         closeAvatarMenu();
@@ -2299,6 +2519,18 @@
         getGasUrl();
         harvestAllAvailableKeys();
         window.autoResizeComposerInput();
+
+        var featuresModal = document.getElementById('features-modal');
+        if (featuresModal) {
+          featuresModal.addEventListener('click', function (ev) {
+            var btn = ev.target && ev.target.closest ? ev.target.closest('[data-quick-cmd]') : null;
+            if (btn) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              window.executeQuickCommand(btn.getAttribute('data-quick-cmd'));
+            }
+          });
+        }
 
         var inputEl = document.getElementById('input');
         if (inputEl) {
