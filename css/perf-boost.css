@@ -12,7 +12,6 @@
   --accent-indigo: #4f46e5;
 }
 
-/* 1. 全域低功耗重置：全面停用毛玻璃濾鏡與高耗能陰影 */
 *,
 *::before,
 *::after {
@@ -40,7 +39,6 @@ body {
   display: none !important;
 }
 
-/* 全域統一邊框版線條圖示樣式（無填色、1.8px 圓角筆觸） */
 .ui-icon {
   width: 17px;
   height: 17px;
@@ -65,7 +63,6 @@ body {
   gap: 8px;
 }
 
-/* 2. 登入與審核畫面 */
 .screen-container {
   position: fixed;
   inset: 0;
@@ -122,7 +119,6 @@ body {
   justify-content: center;
 }
 
-/* 3. 主工作區與前鏡頭安全間距 */
 .main-workspace {
   display: flex;
   flex-direction: column;
@@ -228,13 +224,11 @@ body {
   display: none;
 }
 
-/* 第二列四顆按鈕微調內距，確保手機螢幕完整顯示不裁切 */
 .feature-ribbon .pill-btn {
   padding: 7px 10px !important;
   font-size: 12.5px !important;
 }
 
-/* 4. 全域按鈕統一為「平面漸層實心按鈕」（無邊框、無陰影） */
 .pill-btn,
 .spring-btn,
 .circle-icon-btn,
@@ -259,7 +253,6 @@ button {
 
 .pill-btn.active,
 .primary-btn,
-#ribbon-apps-btn,
 #send-btn {
   background-image: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%) !important;
   background-color: #2563eb !important;
@@ -306,7 +299,6 @@ button {
   justify-content: center;
 }
 
-/* 5. 搜尋列（含邊框版放大鏡圖示）與純色平面輸入框 */
 .search-input-wrap {
   position: relative;
   width: 100%;
@@ -352,7 +344,7 @@ button {
   color: #64748b;
 }
 
-/* 6. 120Hz 零卡頓對話捲動區 */
+/* 對話區與空狀態提示 */
 .chat-container {
   flex: 1;
   overflow-y: auto;
@@ -366,6 +358,15 @@ button {
   gap: 12px;
   will-change: scroll-position;
   transform: translateZ(0);
+}
+
+.empty-chat-hint {
+  margin: auto;
+  text-align: center;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
+  max-width: 280px;
 }
 
 .msg-row {
@@ -404,7 +405,88 @@ button {
   border-bottom-left-radius: 4px;
 }
 
-/* 7. 底部輸入膠囊工具列 */
+.star-tag {
+  display: inline-block;
+  font-size: 11px;
+  color: #fbbf24;
+  margin-bottom: 4px;
+}
+
+.msg-images-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.msg-attached-img {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+/* 複數圖片與檔案預覽列 */
+.attachment-preview-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 4px 8px;
+  scrollbar-width: none;
+}
+
+.attachment-preview-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.preview-thumb-card {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background-color: #131c31;
+}
+
+.preview-thumb-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.preview-file-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 26px 8px 10px;
+  border-radius: 12px;
+  background-color: #131c31;
+  color: #e2e8f0;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.preview-remove-btn {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px !important;
+  height: 20px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  background-image: linear-gradient(135deg, #dc2626 0%, #991b1b 100%) !important;
+  color: #ffffff !important;
+  font-size: 13px !important;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 底部輸入膠囊工具列 */
 .composer-shell {
   flex-shrink: 0;
   padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
@@ -416,7 +498,7 @@ button {
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
-  border-radius: 999px;
+  border-radius: 26px;
   background-image: linear-gradient(180deg, #131c31 0%, #0e1525 100%);
 }
 
@@ -449,17 +531,18 @@ button {
   box-shadow: none !important;
   color: #f8fafc !important;
   font-size: 14px;
-  line-height: 1.4;
+  line-height: 1.45;
   resize: none;
   padding: 6px 4px;
-  max-height: 110px;
+  max-height: 96px;
+  overflow-y: auto;
 }
 
 .composer-input::placeholder {
   color: #64748b;
 }
 
-/* 8. 彈窗與快捷工具抽屜 */
+/* 彈窗與清單列樣式 */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -548,6 +631,39 @@ button {
   gap: 8px;
 }
 
+.list-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: #090e1a;
+}
+
+.list-item-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.list-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list-item-sub {
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 底部工具匣抽屜 */
 .drawer-backdrop {
   position: fixed;
   inset: 0;
@@ -587,7 +703,7 @@ button {
   pointer-events: auto !important;
 }
 
-/* 9. 頭像點擊彈出選單與設定／刪除帳號 */
+/* 頭像點擊彈出選單與設定／刪除帳號 */
 .avatar-menu-overlay {
   position: fixed;
   inset: 0;
@@ -795,7 +911,6 @@ button {
   gap: 8px;
 }
 
-/* 10. 由下往上瀑布進場動畫（純 GPU transform + opacity，低功耗設計） */
 @keyframes kashinWaterfallRise {
   0% {
     opacity: 0;
@@ -838,18 +953,16 @@ body:not(.low-power-static) .tool-item:nth-child(4) { animation-delay: 0.11s; }
 body:not(.low-power-static) .waterfall-item:nth-child(5) { animation-delay: 0.14s; }
 body:not(.low-power-static) .waterfall-item:nth-child(6) { animation-delay: 0.17s; }
 
-/* 滑動與省電狀態保護 */
 body.is-scrolling .msg-row,
 body.low-power-static * {
   animation: none !important;
   transition: none !important;
 }
 
-/* 輕量提示氣泡 */
 .toast-banner {
   position: fixed;
   left: 50%;
-  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
   transform: translate3d(-50%, 14px, 0);
   background-image: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
   color: #f8fafc;
