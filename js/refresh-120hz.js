@@ -1,13 +1,45 @@
 /* =========================================================================
-   【Kashin Assistant 120Hz 高更新率偵測與幀預算排程引擎】
+   【Kashin Assistant 120Hz 滿幀捲動保護與觸控零延遲引擎】
    ========================================================================= */
 (function () {
   'use strict';
 
-  let detectedHz = 120;
-  let scrollRafId = null;
+  // 1. 強制將全域 touchstart / touchmove / wheel 升級為 passive: true，消除觸控跟手延遲
+  const origAddEventListener = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = function (type, listener, options) {
+    if (type === 'touchstart' || type === 'touchmove' || type === 'wheel') {
+      if (typeof options === 'boolean') {
+        options = { capture: options, passive: true };
+      } else if (typeof options === 'object' && options !== null) {
+        if (options.passive === undefined) {
+          options = Object.assign({}, options, { passive: true });
+        }
+      } else {
+        options = { passive: true };
+      }
+    }
+    return origAddEventListener.call(this, type, listener, options);
+  };
 
-  // 1. 實際量測螢幕硬體更新率（支援 60Hz / 90Hz / 120Hz / 144Hz）
+  // 2. 偵測手指滑動狀態：捲動期間暫停非必要背景排程，避免主執行緒掉幀
+  let scrollIdleTimer = null;
+  function markScrollingActive() {
+    if (!window.__KASHIN_IS_SCROLLING__) {
+      window.__KASHIN_IS_SCROLLING__ = true;
+      document.body.classList.add('is-scrolling');
+    }
+    clearTimeout(scrollIdleTimer);
+    scrollIdleTimer = setTimeout(function () {
+      window.__KASHIN_IS_SCROLLING__ = false;
+      document.body.classList.remove('is-scrolling');
+    }, 180);
+  }
+
+  window.addEventListener('touchmove', markScrollingActive, { passive: true, capture: true });
+  window.addEventListener('scroll', markScrollingActive, { passive: true, capture: true });
+
+  // 3. 實際量測螢幕更新率並顯示於頂部徽章
+  let detectedHz = 120;
   function measureScreenRefreshRate() {
     let frames = 0;
     let startTime = 0;
@@ -28,58 +60,47 @@
         if (badge) {
           badge.textContent = detectedHz + 'Hz';
           badge.classList.toggle('high-hz', detectedHz >= 90);
-          badge.title = '目前螢幕實際更新率：' + detectedHz + 'Hz';
         }
         return;
       }
       requestAnimationFrame(tick);
     }
-
     requestAnimationFrame(tick);
   }
 
-  // 2. 120Hz 時間增量平滑捲動（避免固定步長在 120Hz 下速度翻倍或卡頓）
+  // 4. 時間增量平滑捲動（確保 60Hz 與 120Hz 阻尼一致）
+  let scrollRafId = null;
   window.smoothScrollChat120Hz = function (instant) {
     const chatEl = document.getElementById('chat');
     if (!chatEl) return;
-
     if (instant) {
       if (scrollRafId) cancelAnimationFrame(scrollRafId);
       chatEl.scrollTop = chatEl.scrollHeight;
       return;
     }
-
     if (scrollRafId) cancelAnimationFrame(scrollRafId);
     let lastTs = performance.now();
 
     function step(now) {
       const dt = Math.min(now - lastTs, 32);
       lastTs = now;
-
       const target = chatEl.scrollHeight - chatEl.clientHeight;
       const diff = target - chatEl.scrollTop;
-
       if (diff <= 1) {
         chatEl.scrollTop = target;
         scrollRafId = null;
         return;
       }
-
-      // 依經過毫秒數動態計算阻尼比例，確保 60Hz 與 120Hz 手感一致
       const factor = 1 - Math.pow(0.82, dt / 8.33);
       chatEl.scrollTop += diff * factor;
       scrollRafId = requestAnimationFrame(step);
     }
-
     scrollRafId = requestAnimationFrame(step);
   };
 
-  // 3. 背景分頁自動休眠省電保護
   document.addEventListener('visibilitychange', function () {
     document.body.classList.toggle('page-hidden', document.hidden);
-    if (!document.hidden) {
-      measureScreenRefreshRate();
-    }
+    if (!document.hidden) measureScreenRefreshRate();
   });
 
   if (document.readyState === 'loading') {
