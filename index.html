@@ -11,8 +11,8 @@
   <title>Kashin Assistant</title>
   <link rel="icon" type="image/png" href="4893.png">
   <link rel="apple-touch-icon" href="4893.png">
-  <link rel="stylesheet" href="css/style.css?v=1252">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1252">
+  <link rel="stylesheet" href="css/style.css?v=1253">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1253">
   <style>
     @media (max-width: 768px) {
       #app-screen,
@@ -268,7 +268,7 @@
     <div class="auth-card waterfall-item">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h1 class="auth-title">Kashin Assistant</h1>
-      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1252）</p>
+      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1253）</p>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
@@ -305,7 +305,7 @@
           <span id="user-name" class="user-name-text">使用者</span>
         </div>
         <span id="hz-badge" class="status-pill hz-pill">120Hz</span>
-        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1252</span>
+        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1253</span>
         <span id="role-badge" class="status-pill role-pill">● 管理員</span>
         <div class="top-right-actions">
           <button type="button" class="pill-btn spring-btn" onclick="startNewTopic()">+ 新話題</button>
@@ -411,7 +411,7 @@
             </svg>
             <span>搜尋歌名、藝人、專輯或已儲存 Spotify 歌單</span>
           </div>
-          <div class="section-desc">自動比對「連結應用程式」儲存的 Spotify 歌單與線上曲目，支援直接試聽、一鍵播放與項目代號點播。</div>
+          <div class="section-desc">自動比對「連結應用程式」儲存的 Spotify 歌單與線上曲目，點擊播放直接開啟 Spotify 應用程式（未安裝自動跳轉 Google Play 下載）。</div>
           <input id="spotify-query-input" type="text" class="flat-input" placeholder="例如：跑步歌單、晴天、周杰倫、葉惠美..." autocomplete="off">
           <div class="inline-btn-group">
             <button type="button" class="pill-btn primary-btn" style="flex:1;" onclick="submitSpotifyModalSearch()">搜尋曲目與歌單</button>
@@ -455,7 +455,7 @@
             <span>新增應用程式或網頁連結</span>
           </div>
           <input id="custom-app-name" type="text" class="flat-input" placeholder="應用程式名稱（例：Spotify、Notion、Google 日曆）">
-          <input id="custom-app-url" type="url" class="flat-input" placeholder="網址（https://...）">
+          <input id="custom-app-url" type="url" class="flat-input" placeholder="網址（https://... 或 spotify:...）">
           <input id="custom-app-label" type="text" class="flat-input" placeholder="連結備註標籤（例：工作行事曆、跑步歌單）">
           <button type="button" class="pill-btn primary-btn full-width-btn" onclick="addCustomBoundApp()">新增並儲存連結</button>
         </div>
@@ -591,7 +591,7 @@
     <div class="drawer-body">
       <div class="modal-section-card tool-item">
         <div class="section-title">Spotify 選歌點歌與已儲存歌單</div>
-        <div class="section-desc">搜尋歌名／藝人／專輯或已綁定 Spotify 歌單，支援試聽、一鍵播放與項目代號點播</div>
+        <div class="section-desc">直接喚起 Spotify 應用程式播放（未下載自動跳轉 Google Play 安裝）</div>
         <div class="inline-btn-group">
           <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeToolsDrawer(); openSpotifySearchModal()">開始選歌</button>
           <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); executeSpotifySongSearch('我的歌單')">已儲存歌單</button>
@@ -746,15 +746,15 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1252"></script>
-  <script src="js/refresh-120hz.js?v=1252"></script>
-  <script src="js/auth-sync.js?v=1252"></script>
-  <script src="js/tools-services.js?v=1252"></script>
-  <script src="js/app-launcher.js?v=1252"></script>
-  <script src="js/ai-chat.js?v=1252"></script>
-  <script src="js/voice.js?v=1252"></script>
+  <script src="js/config.js?v=1253"></script>
+  <script src="js/refresh-120hz.js?v=1253"></script>
+  <script src="js/auth-sync.js?v=1253"></script>
+  <script src="js/tools-services.js?v=1253"></script>
+  <script src="js/app-launcher.js?v=1253"></script>
+  <script src="js/ai-chat.js?v=1253"></script>
+  <script src="js/voice.js?v=1253"></script>
 
-  <!-- 全功能統一整合引擎（v1252：點歌功能同步支援搜尋並點播「連結應用程式」儲存的 Spotify 歌單） -->
+  <!-- 全功能統一整合引擎（v1253：點擊播放直接喚起 Spotify App，未安裝自動導入 Google Play 下載頁） -->
   <script>
     (function () {
       'use strict';
@@ -770,6 +770,7 @@
         'AKfycbxvcoBGIL4-qsd4VlHWg6ocMCoNH-fcpGCGaS_ChaEO1bn6M2NmpFcIQ8cch3Ynj-r1',
         'AKfycbzNUS4eN_wNzolnBvu8trlbANKxuwdyRfbXS94Rdp1E4FGp4F9yjzupxQ7fepUVCjtT'
       ];
+      var SPOTIFY_GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=com.spotify.music';
 
       var OUTLINE_MIC_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><path d="M12 17v4M8 21h8"></path></svg>';
       var OUTLINE_STOP_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>';
@@ -792,6 +793,117 @@
         searchQuery: '',
         isSending: false,
         contextMsgIndex: -1
+      };
+
+      /* =====================================================================
+         Spotify 原生應用程式喚起引擎（未安裝自動導入 Google Play 下載頁）
+         ===================================================================== */
+      function buildSpotifyDeepLinks(rawUrl) {
+        var clean = String(rawUrl || '').trim();
+        var host = 'open.spotify.com';
+        var pathAndQuery = '/search/';
+
+        if (/^spotify:/i.test(clean)) {
+          // 支援 spotify:playlist:xxx、spotify:track:xxx、spotify:search:xxx 等 URI
+          var parts = clean.replace(/^spotify:\/?\/?/i, '').split(':');
+          if (parts.length >= 2) {
+            var entity = parts[0];
+            var rest = parts.slice(1).join(':');
+            pathAndQuery = '/' + encodeURIComponent(entity) + '/' + (entity === 'search' ? encodeURIComponent(decodeURIComponent(rest)) : rest);
+          } else if (parts[0]) {
+            pathAndQuery = '/' + parts[0];
+          }
+        } else {
+          try {
+            var parsed = new URL(clean);
+            host = parsed.host || 'open.spotify.com';
+            pathAndQuery = (parsed.pathname || '/') + (parsed.search || '');
+          } catch (e) {
+            pathAndQuery = '/search/' + encodeURIComponent(clean);
+          }
+        }
+
+        var normalizedPath = pathAndQuery.replace(/^\/+/, '');
+        var spotifySchemeUrl = 'spotify://' + normalizedPath;
+        var androidIntentUrl = 'intent://' + host + '/' + normalizedPath
+          + '#Intent;scheme=https;package=com.spotify.music;'
+          + 'S.browser_fallback_url=' + encodeURIComponent(SPOTIFY_GOOGLE_PLAY_URL) + ';end';
+
+        return {
+          androidIntentUrl: androidIntentUrl,
+          spotifySchemeUrl: spotifySchemeUrl,
+          playStoreUrl: SPOTIFY_GOOGLE_PLAY_URL
+        };
+      }
+
+      window.openSpotifyAppWithFallback = function (rawUrl, label) {
+        var links = buildSpotifyDeepLinks(rawUrl);
+        var isAndroid = /android/i.test(navigator.userAgent || '');
+
+        if (label) {
+          window.showToast('正在開啟 Spotify 應用程式：' + label);
+        }
+
+        if (isAndroid) {
+          // Android 透過 intent:// 直接啟動 com.spotify.music App；未安裝時自動由系統導入 Google Play 下載頁
+          try {
+            window.location.href = links.androidIntentUrl;
+          } catch (err) {
+            window.location.href = links.playStoreUrl;
+          }
+          return;
+        }
+
+        // 非 Android 環境：優先嘗試喚起桌面/行動端 Spotify App（spotify://），逾時未切換則導入 Google Play 下載頁
+        var appOpened = false;
+        var cleanupListeners = function () {
+          document.removeEventListener('visibilitychange', onVisibilityChange);
+          window.removeEventListener('pagehide', onPageHide);
+          window.removeEventListener('blur', onWindowBlur);
+        };
+        var onVisibilityChange = function () {
+          if (document.hidden) {
+            appOpened = true;
+            cleanupListeners();
+          }
+        };
+        var onPageHide = function () {
+          appOpened = true;
+          cleanupListeners();
+        };
+        var onWindowBlur = function () {
+          appOpened = true;
+          cleanupListeners();
+        };
+
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        window.addEventListener('pagehide', onPageHide);
+        window.addEventListener('blur', onWindowBlur);
+
+        try {
+          window.location.href = links.spotifySchemeUrl;
+        } catch (e) {}
+
+        setTimeout(function () {
+          cleanupListeners();
+          if (!appOpened && !document.hidden) {
+            window.showToast('未偵測到 Spotify 應用程式，正在導入 Google Play 下載介面...');
+            window.location.href = links.playStoreUrl;
+          }
+        }, 1400);
+      };
+
+      window.handleInlineSpotifyLinkClick = function (e, href) {
+        if (!href) return true;
+        if (/(?:open\.spotify\.com|spotify\.link|^spotify:)/i.test(href)) {
+          if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+          window.openSpotifyAppWithFallback(href, '');
+          return false;
+        }
+        return true;
       };
 
       /* =====================================================================
@@ -822,7 +934,7 @@
         var msg = state.messages[msgIdx];
         var track = msg && Array.isArray(msg.tracks) ? msg.tracks[trackIdx] : null;
         if (!track || !track.previewUrl) {
-          window.showToast('此首歌曲暫無試聽音檔，請直接點擊「播放」前往 Spotify');
+          window.showToast('此首歌曲暫無試聽音檔，請直接點擊「播放」開啟 Spotify 應用程式');
           return;
         }
 
@@ -848,7 +960,7 @@
             activePreviewKey = '';
             previewAudio = null;
             renderChatMessages();
-            window.showToast('試聽音檔載入失敗，請改點「播放」前往 Spotify');
+            window.showToast('試聽音檔載入失敗，請改點「播放」開啟 Spotify 應用程式');
           };
 
           var playPromise = previewAudio.play();
@@ -878,14 +990,10 @@
         var track = msg && Array.isArray(msg.tracks) ? msg.tracks[trackIdx] : null;
         if (!track || !track.spotifyUrl) return;
 
-        try {
-          window.open(track.spotifyUrl, '_blank', 'noopener,noreferrer');
-        } catch (err) {}
-        if (track.isPlaylist) {
-          window.showToast('正在開啟 Spotify 歌單：' + track.trackName);
-        } else {
-          window.showToast('正在開啟 Spotify：' + track.trackName + ' — ' + track.artistName);
-        }
+        var label = track.isPlaylist
+          ? ('歌單「' + track.trackName + '」')
+          : (track.trackName + ' — ' + track.artistName);
+        window.openSpotifyAppWithFallback(track.spotifyUrl, label);
       };
 
       window.autoResizeComposerInput = function () {
@@ -1280,7 +1388,7 @@
       window.saveAccountVault = function () { return window.pushCloudVault(false); };
 
       /* =====================================================================
-         Spotify 選歌點歌、已儲存歌單檢索、直接試聽／播放與項目代號點播（v1252）
+         Spotify 選歌點歌、已儲存歌單檢索、直接試聽／播放與項目代號點播
          ===================================================================== */
       function isGenericPlaylistListQuery(kw) {
         var clean = String(kw || '').trim().toLowerCase();
@@ -1309,13 +1417,14 @@
         return matched.map(function (app) {
           var displayTitle = String(app.label || '').trim() || String(app.name || 'Spotify 歌單').trim();
           var appCategory = String(app.name || 'Spotify').trim();
+          var rawAppUrl = String(app.url || '').trim();
           return {
             isPlaylist: true,
             trackName: displayTitle,
             artistName: appCategory + '（連結應用程式已儲存）',
             albumName: '',
             previewUrl: '',
-            spotifyUrl: normalizeUrl(app.url)
+            spotifyUrl: /^spotify:/i.test(rawAppUrl) ? rawAppUrl : normalizeUrl(rawAppUrl)
           };
         });
       }
@@ -1391,7 +1500,6 @@
         });
         renderChatMessages();
 
-        // 若為純查詢已儲存歌單，直接回傳清單不需再打外部歌曲 API
         if (playlistOnly) {
           if (savedPlaylists.length === 0) {
             state.pendingSpotifyResults = [];
@@ -1399,7 +1507,7 @@
               role: 'assistant',
               content: '【已儲存 Spotify 歌單清單】\n'
                 + '目前在「連結應用程式」中尚未儲存任何 Spotify 歌單連結。\n\n'
-                + '請點擊上方「連結應用程式」，輸入名稱「Spotify」、貼上歌單網址（https://open.spotify.com/playlist/...）並填寫備註標籤（例如：跑步歌單），儲存後即可在此直接搜尋並點播！',
+                + '請點擊上方「連結應用程式」，輸入名稱「Spotify」、貼上歌單網址（https://open.spotify.com/playlist/...）並填寫備註標籤（例如：跑步歌單），儲存後即可在此直接搜尋並喚起 Spotify 應用程式播放！',
               timestamp: Date.now()
             };
           } else {
@@ -1411,13 +1519,13 @@
             state.messages[replyIdx] = {
               role: 'assistant',
               content: '【已儲存 Spotify 歌單（共 ' + indexedPlaylists.length + ' 組）】\n'
-                + '可直接點擊歌單後方的「▶ 播放歌單」，或在輸入框填入項目代號（1 ~ ' + indexedPlaylists.length + '）點播：',
+                + '點擊「▶ 播放歌單」或輸入項目代號（1 ~ ' + indexedPlaylists.length + '）直接開啟 Spotify 應用程式（未下載自動導入 Google Play）：',
               tracks: indexedPlaylists,
               timestamp: Date.now()
             };
             var inputEl = document.getElementById('input');
             if (inputEl) {
-              inputEl.placeholder = '請輸入項目代號（1 ~ ' + indexedPlaylists.length + '）播放歌單...';
+              inputEl.placeholder = '請輸入項目代號（1 ~ ' + indexedPlaylists.length + '）開啟 Spotify 歌單...';
             }
           }
           renderChatMessages();
@@ -1425,7 +1533,6 @@
           return;
         }
 
-        // 一般關鍵字搜尋：同時整合「符合的已儲存歌單」＋「線上單曲搜尋結果」
         try {
           var rawTracks = [];
           var twUrl = 'https://itunes.apple.com/search?term=' + encodeURIComponent(cleanKw) + '&media=music&entity=song&limit=15&country=TW';
@@ -1491,7 +1598,7 @@
             state.messages[replyIdx] = {
               role: 'assistant',
               content: '【Spotify 搜尋結果：「' + cleanKw + '」】\n'
-                + '未找到完全相符的歌單或曲目，您可以直接點擊下方連結前往 Spotify 搜尋：\n'
+                + '未找到完全相符的歌單或曲目，點擊下方連結可直接喚起 Spotify 應用程式搜尋：\n'
                 + fallbackUrl,
               timestamp: Date.now()
             };
@@ -1504,14 +1611,14 @@
             state.messages[replyIdx] = {
               role: 'assistant',
               content: headerNote
-                + '可直接點擊後方按鈕播放／試聽，或在輸入框填入項目代號（1 ~ ' + topResults.length + '）點播：',
+                + '點擊播放直接開啟 Spotify 應用程式（未下載自動導入 Google Play），或輸入項目代號（1 ~ ' + topResults.length + '）：',
               tracks: topResults,
               timestamp: Date.now()
             };
 
             var mainInput = document.getElementById('input');
             if (mainInput) {
-              mainInput.placeholder = '請輸入項目代號（1 ~ ' + topResults.length + '）選擇歌單或歌曲...';
+              mainInput.placeholder = '請輸入項目代號（1 ~ ' + topResults.length + '）開啟 Spotify 播放...';
             }
           }
         } catch (err) {
@@ -1524,7 +1631,7 @@
             state.messages[replyIdx] = {
               role: 'assistant',
               content: '【已為您找到符合「' + cleanKw + '」的已儲存歌單】\n'
-                + '點擊「▶ 播放歌單」或輸入項目代號（1 ~ ' + fallbackPlaylists.length + '）即可開啟：',
+                + '點擊「▶ 播放歌單」或輸入項目代號（1 ~ ' + fallbackPlaylists.length + '）開啟 Spotify 應用程式：',
               tracks: fallbackPlaylists,
               timestamp: Date.now()
             };
@@ -1533,7 +1640,7 @@
             state.messages[replyIdx] = {
               role: 'assistant',
               content: '搜尋歌曲時發生連線異常：' + String(err && err.message ? err.message : err)
-                + '\n您也可以直接開啟 Spotify 搜尋：https://open.spotify.com/search/' + encodeURIComponent(cleanKw),
+                + '\n點擊連結開啟 Spotify 應用程式搜尋：https://open.spotify.com/search/' + encodeURIComponent(cleanKw),
               timestamp: Date.now()
             };
           }
@@ -1575,36 +1682,35 @@
           inputEl.placeholder = '輸入指令、歌名或「我的歌單」...';
         }
 
-        try {
-          window.open(selected.spotifyUrl, '_blank', 'noopener,noreferrer');
-        } catch (e) {}
+        var displayLabel = selected.isPlaylist
+          ? ('歌單「' + selected.trackName + '」')
+          : (selected.trackName + ' — ' + selected.artistName);
 
         if (selected.isPlaylist) {
           state.messages.push({
             role: 'assistant',
-            content: '【已選擇項目代號 ' + selected.code + '，正在開啟已儲存的 Spotify 歌單】\n'
+            content: '【已選擇項目代號 ' + selected.code + '，正在喚起 Spotify 應用程式播放歌單】\n'
               + '• 歌單名稱：' + selected.trackName + '\n'
               + '• 來源分類：' + selected.artistName + '\n'
-              + '• 歌單連結：' + selected.spotifyUrl + '\n\n'
-              + '（若需切換其他項目，可繼續輸入代號 1～' + list.length + '；或輸入「我的歌單」檢視全部歌單）',
+              + '• 若裝置未安裝 Spotify，將自動導入 Google Play 下載介面。',
             timestamp: Date.now()
           });
         } else {
           var albumLine = selected.albumName ? '\n• 收錄專輯：' + selected.albumName : '';
           state.messages.push({
             role: 'assistant',
-            content: '【已選擇項目代號 ' + selected.code + '，正在開啟 Spotify 播放】\n'
+            content: '【已選擇項目代號 ' + selected.code + '，正在喚起 Spotify 應用程式】\n'
               + '• 歌曲名稱：' + selected.trackName + '\n'
               + '• 演唱藝人：' + selected.artistName
               + albumLine + '\n'
-              + '• Spotify 播放連結：' + selected.spotifyUrl + '\n\n'
-              + '（若需改聽同列表其他版本，可繼續輸入代號 1～' + list.length + '；或輸入「點歌 + 歌名」搜尋新曲目）',
+              + '• 若裝置未安裝 Spotify，將自動導入 Google Play 下載介面。',
             timestamp: Date.now()
           });
         }
 
         renderChatMessages();
         window.pushCloudVault(false);
+        window.openSpotifyAppWithFallback(selected.spotifyUrl, displayLabel);
       }
 
       /* =====================================================================
@@ -2183,7 +2289,7 @@
           }
 
           var safeText = escapeHtml(item.content || '')
-            .replace(/(https?:\/\/[^\s<）)」』】]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" style="color:#60a5fa;text-decoration:underline;word-break:break-all;">$1</a>')
+            .replace(/(https?:\/\/[^\s<）)」』】]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" onclick="return handleInlineSpotifyLinkClick(event, this.href)" style="color:#60a5fa;text-decoration:underline;word-break:break-all;">$1</a>')
             .replace(/\n/g, '<br>');
 
           var tracksHtml = '';
@@ -2245,7 +2351,7 @@
                 + '<div class="list-item-info"><div class="list-item-title">' + safeName + (safeLabel ? '（' + safeLabel + '）' : '') + '</div>'
                 + '<div class="list-item-sub">' + safeUrl + '</div></div>'
                 + '<div class="inline-btn-group">'
-                + '<a href="' + safeUrl + '" target="_blank" rel="noopener noreferrer" class="pill-btn compact-pill primary-btn" style="text-decoration:none;">開啟</a>'
+                + '<a href="' + safeUrl + '" target="_blank" rel="noopener noreferrer" onclick="return handleInlineSpotifyLinkClick(event, this.href)" class="pill-btn compact-pill primary-btn" style="text-decoration:none;">開啟</a>'
                 + '<button type="button" class="pill-btn compact-pill danger-btn" onclick="removeBoundApp(' + idx + ')">刪除</button>'
                 + '</div></div>';
             }).join('');
@@ -2314,8 +2420,8 @@
           window.showToast('請輸入應用程式名稱與網址');
           return;
         }
-        if (!/^https?:\/\//i.test(url.trim())) {
-          window.showToast('網址必須以 http:// 或 https:// 開頭');
+        if (!/^(?:https?:\/\/|spotify:)/i.test(url.trim())) {
+          window.showToast('網址必須以 http://、https:// 或 spotify: 開頭');
           return;
         }
         state.boundApps.push({ name: name.trim(), url: url.trim(), label: label.trim() });
@@ -3062,7 +3168,7 @@
       window.menuActionCopyDiag = function () {
         harvestAllAvailableKeys();
         var totalKeys = state.geminiKeys.length + state.groqKeys.length;
-        var info = 'Kashin Assistant v1252 | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 對話: ' + state.messages.length + ' | 金鑰: ' + totalKeys + ' | 連結: ' + state.boundApps.length + ' | 地點: ' + state.savedPlaces.length;
+        var info = 'Kashin Assistant v1253 | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 對話: ' + state.messages.length + ' | 金鑰: ' + totalKeys + ' | 連結: ' + state.boundApps.length + ' | 地點: ' + state.savedPlaces.length;
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(info).catch(function () {});
         window.showToast('已複製完整同步統計與狀態資訊');
         closeAvatarMenu();
