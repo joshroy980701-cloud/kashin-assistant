@@ -5,11 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="theme-color" content="#070b14">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <title>Kashin Assistant</title>
   <link rel="icon" type="image/png" href="4893.png">
   <link rel="apple-touch-icon" href="4893.png">
-  <link rel="stylesheet" href="css/style.css?v=1245">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1245">
+  <link rel="stylesheet" href="css/style.css?v=1246">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1246">
   <style>
     @media (max-width: 768px) {
       #app-screen,
@@ -46,6 +49,17 @@
       justify-content: center;
       width: 100%;
     }
+    .key-status-ok {
+      color: #4ade80;
+      font-size: 12px;
+      margin-top: 3px;
+    }
+    .key-status-err {
+      color: #f87171;
+      font-size: 12px;
+      margin-top: 3px;
+      word-break: break-all;
+    }
   </style>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -56,7 +70,7 @@
     <div class="auth-card waterfall-item">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h1 class="auth-title">Kashin Assistant</h1>
-      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步</p>
+      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1246）</p>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
@@ -86,13 +100,14 @@
   <!-- 3. 主工作區畫面 -->
   <div id="app-screen" class="main-workspace hidden">
     <header class="top-bar">
-      <!-- 第一列：頭像、更新率、身分、+ 新話題、刪對話 -->
+      <!-- 第一列：頭像、更新率、版本號、身分、+ 新話題、刪對話 -->
       <div class="top-bar-row identity-row">
         <div id="avatar-trigger-area" class="avatar-trigger-area" onclick="openAvatarMenu(event)" title="點擊開啟個人選單與設定">
           <img id="user-avatar" src="4893.png" alt="頭像" class="user-avatar">
           <span id="user-name" class="user-name-text">使用者</span>
         </div>
         <span id="hz-badge" class="status-pill hz-pill">120Hz</span>
+        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1246</span>
         <span id="role-badge" class="status-pill role-pill">● 管理員</span>
         <div class="top-right-actions">
           <button type="button" class="pill-btn spring-btn" onclick="startNewTopic()">+ 新話題</button>
@@ -276,7 +291,7 @@
     </div>
   </div>
 
-  <!-- 6. 使用者管理與金鑰池彈窗 -->
+  <!-- 6. 使用者管理與金鑰池彈窗（內建逐一驗證與清除失效金鑰） -->
   <div id="admin-users-modal" class="modal-overlay hidden" onclick="closeAdminUsersModal(event)">
     <div class="apps-modal-card" onclick="event.stopPropagation()">
       <div class="modal-header">
@@ -291,10 +306,14 @@
               <path d="m21 2-9.6 9.6"></path>
               <path d="m15.5 7.5 3 3L22 7l-3-3"></path>
             </svg>
-            <span>新增 Gemini / Groq API 金鑰</span>
+            <span>新增 Gemini / Groq API 金鑰（請勿貼入公開 GitHub）</span>
           </div>
-          <input id="admin-key-input" type="password" class="flat-input" placeholder="貼上 AIzaSy... 或 gsk_...">
-          <button type="button" class="pill-btn primary-btn full-width-btn" onclick="addAdminApiKey()">新增並同步金鑰</button>
+          <input id="admin-key-input" type="text" class="flat-input" placeholder="貼上新的 AIzaSy... 或 gsk_... 金鑰" autocomplete="off">
+          <div class="inline-btn-group">
+            <button type="button" class="pill-btn compact-pill primary-btn" onclick="addAdminApiKey()">新增並自動檢測</button>
+            <button type="button" class="pill-btn compact-pill" onclick="testAllApiKeys()">一鍵檢測全部金鑰</button>
+            <button type="button" class="pill-btn compact-pill danger-btn" onclick="purgeInvalidApiKeys()">清除失效金鑰</button>
+          </div>
           <div id="admin-keys-list" class="bound-apps-list"></div>
         </div>
         <div class="modal-section-card waterfall-item">
@@ -470,18 +489,24 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1245"></script>
-  <script src="js/refresh-120hz.js?v=1245"></script>
-  <script src="js/auth-sync.js?v=1245"></script>
-  <script src="js/tools-services.js?v=1245"></script>
-  <script src="js/app-launcher.js?v=1245"></script>
-  <script src="js/ai-chat.js?v=1245"></script>
-  <script src="js/voice.js?v=1245"></script>
+  <script src="js/config.js?v=1246"></script>
+  <script src="js/refresh-120hz.js?v=1246"></script>
+  <script src="js/auth-sync.js?v=1246"></script>
+  <script src="js/tools-services.js?v=1246"></script>
+  <script src="js/app-launcher.js?v=1246"></script>
+  <script src="js/ai-chat.js?v=1246"></script>
+  <script src="js/voice.js?v=1246"></script>
 
-  <!-- 全功能統一整合引擎（獨立錯誤診斷、移除金鑰持久化黑名單、無損聯集合併） -->
+  <!-- 全功能統一整合引擎（v1246：內建逐一金鑰檢測、清除作廢金鑰、解除舊快取） -->
   <script>
     (function () {
       'use strict';
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          for (var i = 0; i < regs.length; i++) { regs[i].unregister(); }
+        }).catch(function () {});
+      }
 
       var LATEST_GAS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyCQLDBwKijl_E_fvIVwjLZLWcSKQGjxX0NtsyhXgOgOsGwi2wmyBrgeZSxm5suEqmO/exec';
       var RETIRED_GAS_TOKENS = [
@@ -497,6 +522,7 @@
         geminiKeys: [],
         groqKeys: [],
         removedKeys: [],
+        keyStatuses: {},
         boundApps: [],
         savedPlaces: [],
         approvedUsers: [],
@@ -858,6 +884,126 @@
       window.syncAccountWithCloud = window.pullCloudVaultAndRender;
       window.saveAccountVault = function () { return window.pushCloudVault(false); };
 
+      /* =====================================================================
+         單把與全部 API 金鑰即時檢測引擎
+         ===================================================================== */
+      async function probeSingleKey(type, keyStr) {
+        if (type === 'Gemini') {
+          var models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+          var lastErr = '';
+          for (var i = 0; i < models.length; i++) {
+            try {
+              var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent?key=' + encodeURIComponent(keyStr);
+              var resp = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'hi' }] }] })
+              });
+              var json = await resp.json();
+              if (resp.ok && json && json.candidates && json.candidates.length > 0) {
+                return { ok: true, msg: '✅ 有效可用（' + models[i] + '）' };
+              }
+              var code = (json && json.error && json.error.code) ? json.error.code : resp.status;
+              var msg = (json && json.error && json.error.message) ? json.error.message : 'HTTP ' + resp.status;
+              lastErr = '[' + code + '] ' + msg;
+              if (code === 400 || code === 403) break;
+            } catch (e) {
+              lastErr = '網路錯誤：' + String(e && e.message ? e.message : e);
+            }
+          }
+          return { ok: false, msg: '❌ 失效：' + lastErr };
+        } else {
+          try {
+            var gResp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + keyStr
+              },
+              body: JSON.stringify({
+                model: 'llama-3.3-70b-versatile',
+                max_tokens: 5,
+                messages: [{ role: 'user', content: 'hi' }]
+              })
+            });
+            var gJson = await gResp.json();
+            if (gResp.ok && gJson && gJson.choices && gJson.choices.length > 0) {
+              return { ok: true, msg: '✅ 有效可用（Groq Llama 3.3）' };
+            }
+            var gMsg = (gJson && gJson.error && gJson.error.message) ? gJson.error.message : 'HTTP ' + gResp.status;
+            return { ok: false, msg: '❌ 失效：[' + gResp.status + '] ' + gMsg };
+          } catch (e) {
+            return { ok: false, msg: '❌ 網路錯誤：' + String(e && e.message ? e.message : e) };
+          }
+        }
+      }
+
+      window.testSingleApiKey = async function (type, idx) {
+        var keyStr = type === 'Groq' ? state.groqKeys[idx] : state.geminiKeys[idx];
+        if (!keyStr) return;
+        state.keyStatuses[keyStr] = { testing: true, msg: '⏳ 正在向伺服器驗證金鑰...' };
+        renderAllListsAndChat();
+        var result = await probeSingleKey(type, keyStr);
+        state.keyStatuses[keyStr] = result;
+        renderAllListsAndChat();
+        window.showToast(result.ok ? '該組 ' + type + ' 金鑰驗證通過！' : '該組 ' + type + ' 金鑰已失效');
+      };
+
+      window.testAllApiKeys = async function () {
+        harvestAllAvailableKeys();
+        var total = state.geminiKeys.length + state.groqKeys.length;
+        if (total === 0) {
+          window.showToast('目前沒有可檢測的金鑰');
+          return;
+        }
+        window.showToast('正在逐一檢測 ' + total + ' 組金鑰...');
+        for (var i = 0; i < state.geminiKeys.length; i++) {
+          var gk = state.geminiKeys[i];
+          state.keyStatuses[gk] = { testing: true, msg: '⏳ 檢測中...' };
+          renderAllListsAndChat();
+          state.keyStatuses[gk] = await probeSingleKey('Gemini', gk);
+          renderAllListsAndChat();
+        }
+        for (var j = 0; j < state.groqKeys.length; j++) {
+          var qk = state.groqKeys[j];
+          state.keyStatuses[qk] = { testing: true, msg: '⏳ 檢測中...' };
+          renderAllListsAndChat();
+          state.keyStatuses[qk] = await probeSingleKey('Groq', qk);
+          renderAllListsAndChat();
+        }
+        window.showToast('全部金鑰檢測完成');
+      };
+
+      window.purgeInvalidApiKeys = function () {
+        var removedCount = 0;
+        state.geminiKeys = state.geminiKeys.filter(function (k) {
+          var st = state.keyStatuses[k];
+          if (st && st.ok === false) {
+            if (state.removedKeys.indexOf(k) === -1) state.removedKeys.push(k);
+            removedCount++;
+            return false;
+          }
+          return true;
+        });
+        state.groqKeys = state.groqKeys.filter(function (k) {
+          var st = state.keyStatuses[k];
+          if (st && st.ok === false) {
+            if (state.removedKeys.indexOf(k) === -1) state.removedKeys.push(k);
+            removedCount++;
+            return false;
+          }
+          return true;
+        });
+        if (removedCount === 0) {
+          window.showToast('請先點「一鍵檢測全部金鑰」標記失效金鑰，或直接點單筆「移除」');
+          return;
+        }
+        saveRemovedKeys();
+        renderAllListsAndChat();
+        window.pushCloudVault(false);
+        window.showToast('已永久清除 ' + removedCount + ' 組失效金鑰');
+      };
+
       window.setChatFilter = function (filterMode, btnEl) {
         state.activeFilter = filterMode || 'all';
         var btns = document.querySelectorAll('.filter-row .pill-btn');
@@ -962,15 +1108,23 @@
           var allKeys = state.geminiKeys.map(function (k, i) { return { type: 'Gemini', key: k, idx: i }; })
             .concat(state.groqKeys.map(function (k, i) { return { type: 'Groq', key: k, idx: i }; }));
           if (allKeys.length === 0) {
-            keysListEl.innerHTML = '<div class="section-desc">目前偵測到 0 組有效金鑰（請貼上 AIzaSy... 或 gsk_... 後點擊新增）。</div>';
+            keysListEl.innerHTML = '<div class="section-desc">目前共有 0 組有效金鑰。請至 Google AI Studio 申請新金鑰後貼於上方新增。</div>';
           } else {
             keysListEl.innerHTML = allKeys.map(function (item) {
               var masked = item.key.slice(0, 6) + '••••••' + item.key.slice(-4);
+              var st = state.keyStatuses[item.key];
+              var statusHtml = '';
+              if (st) {
+                var cls = st.ok ? 'key-status-ok' : 'key-status-err';
+                statusHtml = '<div class="' + cls + '">' + escapeHtml(st.msg) + '</div>';
+              }
               return '<div class="list-item-row">'
-                + '<div class="list-item-info"><div class="list-item-title">' + item.type + ' API 金鑰（已載入）</div>'
-                + '<div class="list-item-sub">' + escapeHtml(masked) + '</div></div>'
+                + '<div class="list-item-info"><div class="list-item-title">' + item.type + ' API 金鑰</div>'
+                + '<div class="list-item-sub">' + escapeHtml(masked) + '</div>' + statusHtml + '</div>'
+                + '<div class="inline-btn-group">'
+                + '<button type="button" class="pill-btn compact-pill" onclick="testSingleApiKey(\'' + item.type + '\',' + item.idx + ')">測試</button>'
                 + '<button type="button" class="pill-btn compact-pill danger-btn" onclick="removeAdminApiKey(\'' + item.type + '\',' + item.idx + ')">移除</button>'
-                + '</div>';
+                + '</div></div>';
             }).join('');
           }
         }
@@ -1031,7 +1185,7 @@
         window.showToast('已移除該筆連結');
       };
 
-      window.addAdminApiKey = function () {
+      window.addAdminApiKey = async function () {
         var input = document.getElementById('admin-key-input');
         var rawVal = input ? String(input.value || '').trim() : '';
         if (!rawVal) {
@@ -1039,7 +1193,7 @@
           return;
         }
         var parts = rawVal.split(/[\s,;]+/);
-        var added = 0;
+        var addedList = [];
         parts.forEach(function (k) {
           var clean = k.trim();
           if (!clean) return;
@@ -1050,20 +1204,27 @@
           }
           if (clean.indexOf('gsk_') === 0 && state.groqKeys.indexOf(clean) === -1) {
             state.groqKeys.push(clean);
-            added++;
+            addedList.push({ type: 'Groq', key: clean });
           } else if (clean.indexOf('AIza') === 0 && state.geminiKeys.indexOf(clean) === -1) {
             state.geminiKeys.push(clean);
-            added++;
+            addedList.push({ type: 'Gemini', key: clean });
           }
         });
-        if (added === 0) {
+        if (addedList.length === 0) {
           window.showToast('未識別到有效的新金鑰（需以 AIza 或 gsk_ 開頭）');
           return;
         }
         input.value = '';
         renderAllListsAndChat();
         window.pushCloudVault(false);
-        window.showToast('已新增 ' + added + ' 組 API 金鑰並同步至雲端');
+        window.showToast('已新增 ' + addedList.length + ' 組金鑰，正在自動驗證...');
+        for (var i = 0; i < addedList.length; i++) {
+          var item = addedList[i];
+          state.keyStatuses[item.key] = { testing: true, msg: '⏳ 自動驗證中...' };
+          renderAllListsAndChat();
+          state.keyStatuses[item.key] = await probeSingleKey(item.type, item.key);
+          renderAllListsAndChat();
+        }
       };
 
       window.removeAdminApiKey = function (type, idx) {
@@ -1240,14 +1401,14 @@
       };
 
       /* =====================================================================
-         AI 呼叫引擎：逐一記錄每組金鑰真實錯誤碼（不再互相覆蓋）
+         AI 呼叫引擎（v1246）
          ===================================================================== */
       async function callAiModel(userText, attachments) {
         harvestAllAvailableKeys();
 
         var totalKeys = state.geminiKeys.length + state.groqKeys.length;
         if (totalKeys === 0) {
-          return '目前有效金鑰為 0 組。請點擊上方「使用者管理」貼上新的 AIzaSy... 或 gsk_... 金鑰並按新增。';
+          return '目前有效金鑰為 0 組。請點擊上方「使用者管理」貼上新申請的 AIzaSy... 或 gsk_... 金鑰並按新增。';
         }
 
         var sysPrompt = (typeof SYSTEM_PROMPT !== 'undefined' && SYSTEM_PROMPT)
@@ -1308,6 +1469,7 @@
                   var errCode = (json && json.error && json.error.code) ? json.error.code : resp.status;
                   var errMsg = (json && json.error && json.error.message) ? json.error.message : 'HTTP ' + resp.status;
                   errorLogs.push(keyTag + ' [' + errCode + ']: ' + errMsg);
+                  state.keyStatuses[apiKey] = { ok: false, msg: '❌ 失效：[' + errCode + '] ' + errMsg };
                   if (errCode === 400 || errCode === 403) break;
                   continue;
                 }
@@ -1315,6 +1477,7 @@
                   ? json.candidates[0].content.parts.map(function (p) { return p.text || ''; }).join('')
                   : '';
                 if (reply) {
+                  state.keyStatuses[apiKey] = { ok: true, msg: '✅ 有效可用（' + modelName + '）' };
                   return reply.replace(/\*\*/g, '').replace(/^\* /gm, '• ');
                 }
               } catch (e) {
@@ -1347,12 +1510,14 @@
               if (!gResp.ok || (gJson && gJson.error)) {
                 var gMsg = (gJson && gJson.error && gJson.error.message) ? gJson.error.message : 'HTTP ' + gResp.status;
                 errorLogs.push(gTag + ' [' + gResp.status + ']: ' + gMsg);
+                state.keyStatuses[gKey] = { ok: false, msg: '❌ 失效：[' + gResp.status + '] ' + gMsg };
                 continue;
               }
               var gReply = gJson && gJson.choices && gJson.choices[0] && gJson.choices[0].message
                 ? gJson.choices[0].message.content
                 : '';
               if (gReply) {
+                state.keyStatuses[gKey] = { ok: true, msg: '✅ 有效可用（Groq Llama 3.3）' };
                 return gReply.replace(/\*\*/g, '').replace(/^\* /gm, '• ');
               }
             } catch (e) {
@@ -1361,7 +1526,7 @@
           }
         }
 
-        return '已偵測到 ' + totalKeys + ' 組 API 金鑰，但全部呼叫失敗：\n' + errorLogs.join('\n');
+        return '已偵測到 ' + totalKeys + ' 組 API 金鑰，但全部呼叫失敗：\n' + errorLogs.join('\n') + '\n\n請點擊「使用者管理 → 清除失效金鑰」，並貼上新申請的金鑰（勿存入公開 GitHub）。';
       }
 
       window.handleUnifiedSendMessage = async function () {
@@ -1664,7 +1829,7 @@
       window.menuActionCopyDiag = function () {
         harvestAllAvailableKeys();
         var totalKeys = state.geminiKeys.length + state.groqKeys.length;
-        var info = 'Kashin Assistant | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 對話: ' + state.messages.length + ' | 金鑰: ' + totalKeys + ' | 連結: ' + state.boundApps.length + ' | 地點: ' + state.savedPlaces.length;
+        var info = 'Kashin Assistant v1246 | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 對話: ' + state.messages.length + ' | 金鑰: ' + totalKeys + ' | 連結: ' + state.boundApps.length + ' | 地點: ' + state.savedPlaces.length;
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(info).catch(function () {});
         window.showToast('已複製完整同步統計與狀態資訊');
         closeAvatarMenu();
