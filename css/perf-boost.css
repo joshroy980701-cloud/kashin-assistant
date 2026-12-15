@@ -486,3 +486,129 @@ body.is-scrolling .msg-bubble {
   transition: none !important;
   animation: none !important;
 }
+/* =========================================================================
+   【平面漸層實心按鈕 × 低運算消耗 × 由下往上瀑布動畫】
+   ========================================================================= */
+
+/* 1. 全域按鈕重置為「平面漸層實心」：無邊框、無陰影、無濾鏡 */
+.pill-btn,
+.spring-btn,
+.circle-icon-btn,
+#send-btn,
+.send-btn,
+.primary-btn,
+.action-btn,
+.mode-btn,
+.top-bar button,
+.feature-ribbon button,
+.apps-modal-card button,
+.bottom-drawer button {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-image: linear-gradient(135deg, #1e293b 0%, #131c31 100%) !important;
+  background-color: #182238 !important;
+  color: #f1f5f9 !important;
+  font-weight: 500;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease !important;
+  will-change: auto;
+}
+
+/* 2. 啟用中／主要操作按鈕：亮藍紫實心漸層 */
+.pill-btn.active,
+.mode-btn.active,
+.primary-btn,
+#ribbon-apps-btn,
+#send-btn,
+.send-btn {
+  background-image: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%) !important;
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+/* 3. 登出／移除／危險操作按鈕：深緋紅實心漸層 */
+.danger-btn,
+.logout-btn,
+button[onclick*="logout"],
+button[onclick*="remove"],
+button[onclick*="delete"] {
+  background-image: linear-gradient(135deg, #991b1b 0%, #7f1d1d 100%) !important;
+  background-color: #881337 !important;
+  color: #ffe4e6 !important;
+}
+
+/* 4. 輕量化觸控按壓回饋（僅縮放 GPU 圖層） */
+.pill-btn:active,
+.spring-btn:active,
+.circle-icon-btn:active,
+#send-btn:active,
+.send-btn:active,
+.primary-btn:active {
+  transform: scale3d(0.95, 0.95, 1) !important;
+  opacity: 0.9;
+}
+
+/* 5. 由下往上瀑布流進場動畫（純 transform + opacity，結束自動釋放圖層） */
+@keyframes kashinWaterfallRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.top-bar .pill-btn,
+.feature-ribbon .pill-btn,
+.filter-row .pill-btn,
+.msg-row,
+.apps-modal-card .app-card,
+.bottom-drawer .tool-item,
+.bottom-drawer .quick-card {
+  animation: kashinWaterfallRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* 依序錯開延遲時間，形成由下往上的瀑布層次感 */
+.feature-ribbon .pill-btn:nth-child(1),
+.filter-row .pill-btn:nth-child(1),
+.bottom-drawer .tool-item:nth-child(1),
+.apps-modal-card .app-card:nth-child(1) { animation-delay: 0.02s; }
+
+.feature-ribbon .pill-btn:nth-child(2),
+.filter-row .pill-btn:nth-child(2),
+.bottom-drawer .tool-item:nth-child(2),
+.apps-modal-card .app-card:nth-child(2) { animation-delay: 0.05s; }
+
+.feature-ribbon .pill-btn:nth-child(3),
+.filter-row .pill-btn:nth-child(3),
+.bottom-drawer .tool-item:nth-child(3),
+.apps-modal-card .app-card:nth-child(3) { animation-delay: 0.08s; }
+
+.feature-ribbon .pill-btn:nth-child(4),
+.filter-row .pill-btn:nth-child(4),
+.bottom-drawer .tool-item:nth-child(4),
+.apps-modal-card .app-card:nth-child(4) { animation-delay: 0.11s; }
+
+.feature-ribbon .pill-btn:nth-child(5),
+.bottom-drawer .tool-item:nth-child(5),
+.apps-modal-card .app-card:nth-child(5) { animation-delay: 0.14s; }
+
+.bottom-drawer .tool-item:nth-child(n+6),
+.apps-modal-card .app-card:nth-child(n+6) { animation-delay: 0.17s; }
+
+/* 6. 省電保護：手指快速滑動或系統開啟減少動態效果時，自動停用進場動畫 */
+body.is-scrolling .msg-row {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
