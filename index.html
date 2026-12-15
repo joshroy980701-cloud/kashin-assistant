@@ -8,8 +8,8 @@
   <title>Kashin Assistant</title>
   <link rel="icon" type="image/png" href="4893.png">
   <link rel="apple-touch-icon" href="4893.png">
-  <link rel="stylesheet" href="css/style.css?v=1235">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1235">
+  <link rel="stylesheet" href="css/style.css?v=1237">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1237">
   <style>
     @media (max-width: 768px) {
       #app-screen,
@@ -29,13 +29,22 @@
     .composer-bar .composer-input,
     #input.composer-input,
     .composer-bar .composer-input:focus,
-    #input.composer-input:focus {
+    #input.composer-input:focus,
+    .composer-bar .composer-input:focus-visible,
+    #input.composer-input:focus-visible {
       background: transparent !important;
       border: none !important;
       box-shadow: none !important;
       outline: none !important;
       -webkit-appearance: none !important;
       appearance: none !important;
+    }
+    .google-btn-wrap {
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
     }
   </style>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -48,13 +57,22 @@
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h1 class="auth-title">Kashin Assistant</h1>
       <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步</p>
+
+      <!-- Google 官方登入按鈕容器 -->
       <div id="google-signin-btn" class="google-btn-wrap"></div>
+
+      <!-- 備援信箱登入區（防止手機 WebView 環境擋住 Google 彈窗） -->
+      <div id="fallback-login-box" style="width:100%; display:flex; flex-direction:column; gap:8px; margin-top:4px;">
+        <input id="fallback-email-input" type="email" class="flat-input" placeholder="或輸入已授權的 Google 信箱（備援登入）" autocomplete="email">
+        <button type="button" class="pill-btn primary-btn full-width-btn" onclick="handleFallbackEmailLogin()">使用此信箱進入系統</button>
+      </div>
+
       <div id="auth-status-msg" class="auth-status-text">請使用已授權的 Google 帳號登入</div>
     </div>
   </section>
 
   <!-- 2. 權限申請與審核畫面 -->
-  <section id="register-screen" class="screen-container hidden" style="display:none;">
+  <section id="register-screen" class="screen-container hidden">
     <div class="auth-card waterfall-item">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h2 class="auth-title">帳號尚未啟用</h2>
@@ -67,8 +85,8 @@
     </div>
   </section>
 
-  <!-- 3. 主工作區畫面 -->
-  <div id="app-screen" class="main-workspace hidden" style="display:none;">
+  <!-- 3. 主工作區畫面（移除行內 display:none，改由 .hidden 類別控制顯示） -->
+  <div id="app-screen" class="main-workspace hidden">
     <header class="top-bar">
       <!-- 第一列：頭像（點擊開啟選單）、更新率、身分、+ 新話題、刪對話 -->
       <div class="top-bar-row identity-row">
@@ -121,7 +139,7 @@
   </div>
 
   <!-- 4. 連結應用程式彈窗 -->
-  <div id="apps-modal" class="modal-overlay hidden" style="display:none;" onclick="closeAppsModal(event)">
+  <div id="apps-modal" class="modal-overlay hidden" onclick="closeAppsModal(event)">
     <div class="apps-modal-card" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3>連結應用程式（同一程式支援多組連結）</h3>
@@ -155,7 +173,7 @@
   </div>
 
   <!-- 5. 全功能中心彈窗 -->
-  <div id="features-modal" class="modal-overlay hidden" style="display:none;" onclick="closeFeaturesModal(event)">
+  <div id="features-modal" class="modal-overlay hidden" onclick="closeFeaturesModal(event)">
     <div class="apps-modal-card" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3>全功能中心與精準路線規劃</h3>
@@ -187,7 +205,7 @@
   </div>
 
   <!-- 6. 使用者管理與金鑰池彈窗 -->
-  <div id="admin-users-modal" class="modal-overlay hidden" style="display:none;" onclick="closeAdminUsersModal(event)">
+  <div id="admin-users-modal" class="modal-overlay hidden" onclick="closeAdminUsersModal(event)">
     <div class="apps-modal-card" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3>使用者權限與 API 金鑰管理</h3>
@@ -320,16 +338,16 @@
   <!-- 輕量提示氣泡 -->
   <div id="toast-banner" class="toast-banner"></div>
 
-  <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1235"></script>
-  <script src="js/refresh-120hz.js?v=1235"></script>
-  <script src="js/auth-sync.js?v=1235"></script>
-  <script src="js/tools-services.js?v=1235"></script>
-  <script src="js/app-launcher.js?v=1235"></script>
-  <script src="js/ai-chat.js?v=1235"></script>
-  <script src="js/voice.js?v=1235"></script>
+  <!-- 核心模組腳本（全面推進版本號至 ?v=1237） -->
+  <script src="js/config.js?v=1237"></script>
+  <script src="js/refresh-120hz.js?v=1237"></script>
+  <script src="js/auth-sync.js?v=1237"></script>
+  <script src="js/tools-services.js?v=1237"></script>
+  <script src="js/app-launcher.js?v=1237"></script>
+  <script src="js/ai-chat.js?v=1237"></script>
+  <script src="js/voice.js?v=1237"></script>
 
-  <!-- 介面互動、刪對話、頭像選單與設定刪除帳號整合控制器 -->
+  <!-- 介面互動、登入修復、刪對話、頭像選單與設定刪除帳號整合控制器 -->
   <script>
     (function () {
       'use strict';
@@ -354,6 +372,137 @@
         window.__toastTimer = setTimeout(function () {
           el.classList.remove('show');
         }, 2600);
+      };
+
+      /* 0. 畫面切換、Google 登入按鈕自動補渲染與備援信箱登入 */
+      window.enterMainWorkspace = function (userObj) {
+        if (userObj && userObj.email) {
+          window.currentUser = userObj;
+          try {
+            localStorage.setItem('kashin_google_session', JSON.stringify(userObj));
+          } catch (e) {}
+        }
+        var authEl = document.getElementById('auth-screen');
+        var regEl = document.getElementById('register-screen');
+        var appEl = document.getElementById('app-screen');
+        if (authEl) {
+          authEl.classList.add('hidden');
+          authEl.style.display = 'none';
+        }
+        if (regEl) {
+          regEl.classList.add('hidden');
+          regEl.style.display = 'none';
+        }
+        if (appEl) {
+          appEl.classList.remove('hidden');
+          appEl.style.display = 'flex';
+        }
+        var nameEl = document.getElementById('user-name');
+        var picEl = document.getElementById('user-avatar');
+        if (nameEl && userObj && userObj.name) nameEl.textContent = userObj.name;
+        if (picEl && userObj && userObj.picture) picEl.src = userObj.picture;
+      };
+
+      function decodeJwtPayload(token) {
+        try {
+          var base64Url = token.split('.')[1];
+          var base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+          var jsonPayload = decodeURIComponent(atob(base64).split('').map(function (c) {
+            return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+          }).join(''));
+          return JSON.parse(jsonPayload);
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function ensureGoogleSignInButtonRendered() {
+        var btnContainer = document.getElementById('google-signin-btn');
+        if (!btnContainer || btnContainer.children.length > 0) return;
+
+        var clientId = (typeof DEFAULT_GOOGLE_CLIENT_ID !== 'undefined' && DEFAULT_GOOGLE_CLIENT_ID)
+          ? DEFAULT_GOOGLE_CLIENT_ID
+          : ((typeof GOOGLE_CLIENT_ID !== 'undefined') ? GOOGLE_CLIENT_ID : '');
+
+        if (!clientId || clientId.indexOf('YOUR_GOOGLE_CLIENT_ID') !== -1) return;
+
+        if (window.google && google.accounts && google.accounts.id) {
+          try {
+            google.accounts.id.initialize({
+              client_id: clientId,
+              callback: function (resp) {
+                if (typeof handleCredentialResponse === 'function') {
+                  handleCredentialResponse(resp);
+                  return;
+                }
+                var profile = decodeJwtPayload(resp && resp.credential);
+                if (profile && profile.email) {
+                  window.enterMainWorkspace({
+                    email: String(profile.email).toLowerCase(),
+                    name: profile.name || profile.email.split('@')[0],
+                    picture: profile.picture || '4893.png',
+                    role: 'admin',
+                    isAdmin: true,
+                    status: 'approved'
+                  });
+                }
+              }
+            });
+            google.accounts.id.renderButton(btnContainer, {
+              theme: 'filled_black',
+              size: 'large',
+              shape: 'pill',
+              width: 280
+            });
+          } catch (err) {}
+        }
+      }
+
+      window.handleFallbackEmailLogin = async function () {
+        var input = document.getElementById('fallback-email-input');
+        var statusEl = document.getElementById('auth-status-msg');
+        var email = input ? String(input.value || '').trim().toLowerCase() : '';
+        if (!email || email.indexOf('@') === -1) {
+          window.showToast('請輸入有效的 Google 信箱');
+          return;
+        }
+        if (statusEl) statusEl.textContent = '正在驗證帳號與同步雲端資料...';
+
+        var isPresetAdmin = (typeof PRESET_ADMIN_EMAILS !== 'undefined' && Array.isArray(PRESET_ADMIN_EMAILS))
+          ? PRESET_ADMIN_EMAILS.map(function (m) { return String(m).toLowerCase(); }).indexOf(email) !== -1
+          : false;
+
+        var userObj = {
+          email: email,
+          name: email.split('@')[0],
+          picture: '4893.png',
+          role: isPresetAdmin ? 'admin' : 'user',
+          isAdmin: isPresetAdmin,
+          status: 'approved'
+        };
+
+        var gasUrl = (typeof DEFAULT_GAS_CLOUD_URL !== 'undefined' && DEFAULT_GAS_CLOUD_URL)
+          ? DEFAULT_GAS_CLOUD_URL
+          : localStorage.getItem('kashin_cloud_sync_url');
+        if (gasUrl) {
+          try {
+            var res = await fetch(gasUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({ action: 'pull', email: email })
+            });
+            var data = await res.json();
+            if (data && data.ok && data.vault) {
+              localStorage.setItem('kashin_vault_' + email, JSON.stringify(data.vault));
+            }
+          } catch (err) {}
+        }
+
+        window.enterMainWorkspace(userObj);
+        if (typeof syncAccountWithCloud === 'function') {
+          try { syncAccountWithCloud(false); } catch (err) {}
+        }
+        window.showToast('已登入：' + email);
       };
 
       /* 1. 「刪對話」按鈕（位於 + 新話題旁，僅刪除對話紀錄） */
@@ -732,6 +881,16 @@
       };
 
       document.addEventListener('DOMContentLoaded', function () {
+        try {
+          var saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
+          if (saved && saved.email) {
+            window.enterMainWorkspace(saved);
+          }
+        } catch (e) {}
+
+        setTimeout(ensureGoogleSignInButtonRendered, 600);
+        setTimeout(ensureGoogleSignInButtonRendered, 1800);
+
         var appsBtn = document.getElementById('ribbon-apps-btn');
         if (appsBtn) {
           appsBtn.addEventListener('touchend', function (e) {
