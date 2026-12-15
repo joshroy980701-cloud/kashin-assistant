@@ -2,10 +2,11 @@
    Kashin Assistant - 核心組態與系統提示詞設定（含 GAS 網址自動遷移）
    ========================================================================= */
 
-// 1. Google OAuth 2.0 用戶端 ID（請填入你的 Google Cloud Console Client ID）
-const DEFAULT_GOOGLE_CLIENT_ID = 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com';
+// 1. Google OAuth 2.0 用戶端 ID
+const DEFAULT_GOOGLE_CLIENT_ID = '193754663600-o6t3t00fesfg440vkmv9676piququ0kr.apps.googleusercontent.com';
+const GOOGLE_CLIENT_ID = DEFAULT_GOOGLE_CLIENT_ID;
 
-// 2. 預設核心管理員信箱清單（全小寫）
+// 2. 預設核心管理員信箱清單（全小寫，可依需要填入你的 Gmail）
 const PRESET_ADMIN_EMAILS = [
   // 'your.admin@gmail.com'
 ];
@@ -14,7 +15,7 @@ const PRESET_ADMIN_EMAILS = [
 const DEFAULT_GAS_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbxvcoBGIL4-qsd4VlHWg6ocMCoNH-fcpGCGaS_ChaEO1bn6M2NmpFcIQ8cch3Ynj-r1/exec';
 const SHARED_CLOUD_SYNC_URL = DEFAULT_GAS_CLOUD_URL;
 
-// 4. 預設共享 API 金鑰池（為避免公開儲存庫外洩金鑰，預設留空，請於 App「使用者管理」新增並雲端同步）
+// 4. 預設共享 API 金鑰池（不在公開儲存庫放明文金鑰，請於 App「使用者管理」新增並雲端同步）
 const SHARED_GEMINI_KEYS = [];
 const SHARED_GROQ_KEYS = [];
 
