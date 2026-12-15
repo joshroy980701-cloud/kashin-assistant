@@ -109,3 +109,12 @@
     measureScreenRefreshRate();
   }
 })();
+  // 為動態新增的對話氣泡與清單項目自動指派由下往上的瀑布錯開延遲
+  window.applyWaterfallCascade = function (container) {
+    if (!container || window.__KASHIN_IS_SCROLLING__) return;
+    const items = container.querySelectorAll('.pill-btn, .app-card, .tool-item');
+    const maxCount = Math.min(items.length, 8);
+    for (let i = 0; i < maxCount; i++) {
+      items[i].style.animationDelay = (i * 28) + 'ms';
+    }
+  };
