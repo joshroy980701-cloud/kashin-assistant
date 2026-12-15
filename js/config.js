@@ -12,7 +12,7 @@ const PRESET_ADMIN_EMAILS = [
 ];
 
 // 預設 Google Apps Script 雲端同步網址
-const DEFAULT_GAS_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbzNUS4eN_wNzolnBvu8trlbANKxuwdyRfbXS94Rdp1E4FGp4F9yjzupxQ7fepUVCjtT/exec';
+const DEFAULT_GAS_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbyCQLDBwKijl_E_fvIVwjLZLWcSKQGjxX0NtsyhXgOgOsGwi2wmyBrgeZSxm5suEqmO/exec';
 const GAS_CLOUD_URL = DEFAULT_GAS_CLOUD_URL;
 
 // 4. 預設共享 API 金鑰池（不在公開儲存庫放明文金鑰，請於 App「使用者管理」新增並雲端同步）
