@@ -2449,3 +2449,11 @@ window.saveProfileLink = async function (appId) {
   }
   if (typeof refreshProfileBadges === 'function') refreshProfileBadges();
 };
+window.isSafeExternalUrl = function (rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch (e) {
+    return false;
+  }
+};
