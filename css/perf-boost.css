@@ -407,10 +407,39 @@ body.page-hidden *::after {
   box-shadow: inset 0 1px 0 rgba(148, 163, 184, 0.1) !important;
 }
 
-/* 4. 彈窗與側邊抽屜使用 GPU 位移合成 */
+/* 4. 彈窗與工具匣抽屜 GPU 位移合成（修正工具匣收合狀態被覆蓋導致關不掉的問題） */
 .apps-modal-card,
-.bottom-drawer,
 .context-menu-sheet {
   will-change: transform;
   transform: translate3d(0, 0, 0);
+}
+
+.bottom-drawer:not(.open):not(.active),
+#tools-drawer:not(.open):not(.active) {
+  transform: translate3d(0, 110%, 0) !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.bottom-drawer.open,
+.bottom-drawer.active,
+#tools-drawer.open,
+#tools-drawer.active {
+  transform: translate3d(0, 0, 0) !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+.drawer-backdrop:not(.open):not(.active),
+#drawer-backdrop:not(.open):not(.active) {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.bottom-drawer .pill-btn,
+#tools-drawer .pill-btn {
+  position: relative;
+  z-index: 10;
+  pointer-events: auto !important;
 }
