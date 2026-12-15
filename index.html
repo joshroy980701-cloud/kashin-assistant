@@ -664,86 +664,143 @@
 </script>
 <script>
   (function () {
-    function locateQuickToolsDrawer(fromBtn) {
-      let cur = fromBtn ? fromBtn.parentElement : null;
-      let fallback = null;
-      while (cur && cur !== document.body && cur !== document.documentElement) {
-        if (cur.id === 'app-screen' || cur.classList.contains('main-workspace') || cur.classList.contains('top-bar')) {
+    var lastActionTs = 0;
+
+    function findQuickToolsContainer(startEl) {
+      var el = startEl;
+      var bestMatch = null;
+      while (el && el !== document.body && el !== document.documentElement) {
+        if (el.id === 'app-screen' || el.classList.contains('main-workspace') || el.classList.contains('top-bar')) {
           break;
         }
-        if ((cur.textContent || '').includes('快捷工具與自動化指令')) {
-          fallback = cur;
-          const tagInfo = ((cur.id || '') + ' ' + (cur.className || '')).toLowerCase();
-          if (/drawer|sheet|modal|panel|overlay/.test(tagInfo)) {
-            return cur;
+        var txt = el.textContent || '';
+        if (txt.indexOf('快捷工具與自動化指令') !== -1) {
+          bestMatch = el;
+          var idAndClass = ((el.id || '') + ' ' + (el.className || '')).toLowerCase();
+          if (/drawer|sheet|modal|panel|overlay|popup|card/.test(idAndClass)) {
+            return el;
           }
         }
-        cur = cur.parentElement;
+        el = el.parentElement;
       }
-      return fallback;
+      return bestMatch;
     }
 
-    function hideQuickToolsDrawer(drawer) {
-      if (!drawer) return;
-      if (!drawer.dataset.origDisplay) {
-        const computed = window.getComputedStyle(drawer).display;
-        drawer.dataset.origDisplay = (computed && computed !== 'none') ? computed : 'flex';
-      }
-      drawer.classList.remove('open', 'active');
-      drawer.classList.add('hidden');
-      drawer.style.setProperty('display', 'none', 'important');
-      drawer.style.setProperty('transform', 'translate3d(0, 110%, 0)', 'important');
-      drawer.style.setProperty('visibility', 'hidden', 'important');
-      drawer.style.setProperty('pointer-events', 'none', 'important');
-      window.__kashinQuickToolsDrawer = drawer;
-
-      document.querySelectorAll('.drawer-backdrop, #drawer-backdrop, .modal-backdrop').forEach(function (bg) {
-        bg.classList.remove('open', 'active');
-        bg.style.setProperty('display', 'none', 'important');
-      });
-    }
-
-    function showQuickToolsDrawer(drawer) {
-      const target = drawer || window.__kashinQuickToolsDrawer;
-      if (!target) return;
-      target.classList.remove('hidden');
-      target.classList.add('open');
-      target.style.setProperty('display', target.dataset.origDisplay || 'flex', 'important');
-      target.style.setProperty('transform', 'translate3d(0, 0, 0)', 'important');
-      target.style.setProperty('visibility', 'visible', 'important');
-      target.style.setProperty('pointer-events', 'auto', 'important');
-    }
-
-    function handleDrawerTap(e) {
-      const btn = e.target && e.target.closest ? e.target.closest('button, [role="button"], .pill-btn') : null;
-      if (!btn) return;
-      const label = (btn.textContent || '').trim();
-
-      // 1. 點擊「快捷工具與自動化指令」內的「關閉」按鈕
-      if (label === '關閉') {
-        const drawer = locateQuickToolsDrawer(btn);
-        if (drawer) {
-          e.preventDefault();
-          e.stopPropagation();
-          hideQuickToolsDrawer(drawer);
-          return;
+    function forceHideQuickTools(targetEl) {
+      var container = targetEl || window.__qtContainer;
+      if (!container) {
+        var all = document.querySelectorAll('div, section, aside');
+        for (var i = 0; i < all.length; i++) {
+          var node = all[i];
+          if (node.id === 'app-screen' || node.classList.contains('main-workspace')) continue;
+          if ((node.textContent || '').indexOf('快捷工具與自動化指令') !== -1) {
+            var tagInfo = ((node.id || '') + ' ' + (node.className || '')).toLowerCase();
+            if (/drawer|sheet|modal|panel|overlay/.test(tagInfo)) {
+              container = node;
+              break;
+            }
+          }
         }
       }
 
-      // 2. 點擊頂部功能列的「工具匣」按鈕重新開啟
-      if (label === '工具匣') {
-        const existing = window.__kashinQuickToolsDrawer || document.getElementById('tools-drawer') || document.querySelector('.bottom-drawer');
-        if (existing && existing.style.display === 'none') {
-          e.preventDefault();
-          e.stopPropagation();
-          showQuickToolsDrawer(existing);
+      if (container) {
+        window.__qtContainer = container;
+        if (!container.dataset.qtOrigDisplay) {
+          var disp = window.getComputedStyle(container).display;
+          container.dataset.qtOrigDisplay = (disp && disp !== 'none') ? disp : 'flex';
         }
+        container.classList.remove('open', 'active');
+        container.classList.add('hidden');
+        container.style.setProperty('display', 'none', 'important');
+        container.style.setProperty('visibility', 'hidden', 'important');
+        container.style.setProperty('pointer-events', 'none', 'important');
+
+        var parent = container.parentElement;
+        if (parent && parent !== document.body && parent.id !== 'app-screen' && !parent.classList.contains('main-workspace')) {
+          var pInfo = ((parent.id || '') + ' ' + (parent.className || '')).toLowerCase();
+          if (/overlay|backdrop|modal|drawer/.test(pInfo)) {
+            window.__qtOuterOverlay = parent;
+            parent.classList.remove('open', 'active');
+            parent.style.setProperty('display', 'none', 'important');
+          }
+        }
+      }
+
+      var backdrops = document.querySelectorAll('.drawer-backdrop, #drawer-backdrop, .modal-backdrop');
+      for (var j = 0; j < backdrops.length; j++) {
+        backdrops[j].classList.remove('open', 'active');
+        backdrops[j].style.setProperty('display', 'none', 'important');
       }
     }
 
-    // 同時監聽觸控結束與點擊事件（捕獲階段），避免被 Android WebView 滑動手勢吃掉
-    document.addEventListener('touchend', handleDrawerTap, { capture: true, passive: false });
-    document.addEventListener('click', handleDrawerTap, true);
+    function forceShowQuickTools() {
+      if (window.__qtOuterOverlay) {
+        window.__qtOuterOverlay.classList.remove('hidden');
+        window.__qtOuterOverlay.classList.add('open');
+        window.__qtOuterOverlay.style.setProperty('display', 'flex', 'important');
+        window.__qtOuterOverlay.style.setProperty('z-index', '9998', 'important');
+      }
+      var container = window.__qtContainer || document.getElementById('tools-drawer') || document.querySelector('.bottom-drawer');
+      if (container) {
+        window.__qtContainer = container;
+        container.classList.remove('hidden');
+        container.classList.add('open');
+        container.style.setProperty('display', container.dataset.qtOrigDisplay || 'flex', 'important');
+        container.style.setProperty('transform', 'translate3d(0, 0, 0)', 'important');
+        container.style.setProperty('visibility', 'visible', 'important');
+        container.style.setProperty('pointer-events', 'auto', 'important');
+        container.style.setProperty('z-index', '9999', 'important');
+      }
+    }
+
+    window.closeToolsDrawer = function () { forceHideQuickTools(); };
+    window.openToolsDrawer = function () { forceShowQuickTools(); };
+
+    function onGlobalTap(e) {
+      var now = Date.now();
+      if (now - lastActionTs < 250) return;
+
+      var target = e.target;
+      if (!target || !target.textContent) return;
+
+      var checkEl = target;
+      for (var depth = 0; depth < 3 && checkEl && checkEl !== document.body; depth++) {
+        var text = (checkEl.textContent || '').trim();
+        if (text === '關閉' || text === '✕' || text === '×') {
+          var box = findQuickToolsContainer(checkEl);
+          if (box) {
+            lastActionTs = now;
+            e.preventDefault();
+            e.stopPropagation();
+            forceHideQuickTools(box);
+            return;
+          }
+        }
+        if (text === '工具匣') {
+          var existing = window.__qtContainer || document.getElementById('tools-drawer') || document.querySelector('.bottom-drawer');
+          if (existing && (existing.style.display === 'none' || existing.classList.contains('hidden'))) {
+            lastActionTs = now;
+            e.preventDefault();
+            e.stopPropagation();
+            forceShowQuickTools();
+            return;
+          }
+        }
+        checkEl = checkEl.parentElement;
+      }
+    }
+
+    document.addEventListener('touchend', onGlobalTap, { capture: true, passive: false });
+    document.addEventListener('click', onGlobalTap, true);
+
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        var drawer = document.getElementById('tools-drawer') || document.querySelector('.bottom-drawer');
+        if (drawer && !drawer.classList.contains('open')) {
+          forceHideQuickTools(drawer);
+        }
+      }, 300);
+    });
   })();
 </script>
 </body>
