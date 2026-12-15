@@ -1,808 +1,748 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#040812">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#070b14">
   <title>Kashin Assistant</title>
-  <link rel="icon" type="image/png" href="4893.png?v=1224">
-  <link rel="shortcut icon" type="image/png" href="4893.png?v=1224">
-  <link rel="apple-touch-icon" href="4893.png?v=1224">
-  <link rel="stylesheet" href="css/style.css?v=1232">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1232">
+  <link rel="icon" type="image/png" href="4893.png">
+  <link rel="apple-touch-icon" href="4893.png">
+  <link rel="stylesheet" href="css/style.css?v=1235">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1235">
+  <style>
+    @media (max-width: 768px) {
+      #app-screen,
+      #auth-screen,
+      #register-screen {
+        padding-top: max(42px, calc(env(safe-area-inset-top, 0px) + 18px)) !important;
+        box-sizing: border-box !important;
+      }
+      .main-workspace .top-bar {
+        margin-top: 6px !important;
+      }
+      .modal-overlay.open .apps-modal-card {
+        margin-top: max(42px, env(safe-area-inset-top, 42px)) !important;
+        max-height: calc(100dvh - 58px) !important;
+      }
+    }
+    .composer-bar .composer-input,
+    #input.composer-input,
+    .composer-bar .composer-input:focus,
+    #input.composer-input:focus {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      outline: none !important;
+      -webkit-appearance: none !important;
+      appearance: none !important;
+    }
+  </style>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 
-  <div id="toast-container"></div>
-
-  <!-- 外部喚醒手勢確認遮罩 -->
-  <div id="wake-tap-overlay" class="hidden" onclick="confirmWakeTap(event)">
-    <div class="wake-orb-ring">
-      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="9" y="2" width="6" height="11" rx="3"></rect>
-        <path d="M5 10a7 7 0 0 0 14 0"></path>
-        <line x1="12" y1="19" x2="12" y2="22"></line>
-        <line x1="8" y1="22" x2="16" y2="22"></line>
-      </svg>
-    </div>
-    <div style="font-size:18px;font-weight:700;">已透過 Hello KA 喚醒</div>
-    <div style="font-size:13px;color:var(--text-secondary);max-width:280px;line-height:1.5;">輕點螢幕任意處立即啟動麥克風收音</div>
-    <button class="pill-btn danger spring-btn" style="margin-top:8px;" onclick="event.stopPropagation();dismissWakeOverlay();">取消</button>
-  </div>
-
-  <!-- Google 帳號登入畫面 -->
-  <div id="auth-screen">
-    <div class="auth-card obsidian-panel stagger-item" style="--stagger-idx: 0;">
-      <div class="brand-orb">
-        <img src="4893.png" alt="Kashin Assistant" decoding="async" fetchpriority="high">
-      </div>
-      <div class="brand-title">Kashin Assistant</div>
-      <div class="brand-sub">使用 Google 帳號登入（支援跨裝置帳號同步與權限審核）</div>
-
+  <!-- 1. 登入畫面 -->
+  <section id="auth-screen" class="screen-container">
+    <div class="auth-card waterfall-item">
+      <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
+      <h1 class="auth-title">Kashin Assistant</h1>
+      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步</p>
       <div id="google-signin-btn" class="google-btn-wrap"></div>
+      <div id="auth-status-msg" class="auth-status-text">請使用已授權的 Google 帳號登入</div>
+    </div>
+  </section>
 
-      <div id="auth-msg" style="margin-top:4px;font-size:12px;color:#fca5a5;min-height:16px;"></div>
-      <div class="auth-hint">
-        依權限規範：預設僅限管理員直接進入；<br>
-        新使用者登入後可送出註冊申請，經管理員核准後方可啟用。
+  <!-- 2. 權限申請與審核畫面 -->
+  <section id="register-screen" class="screen-container hidden" style="display:none;">
+    <div class="auth-card waterfall-item">
+      <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
+      <h2 class="auth-title">帳號尚未啟用</h2>
+      <p id="register-user-info" class="auth-subtitle">您的帳號尚未列入管理員核准名單</p>
+      <input id="register-reason-input" type="text" class="flat-input" placeholder="請輸入申請備註（選填）">
+      <div class="auth-actions">
+        <button type="button" class="pill-btn primary-btn" onclick="submitAccessRequest()">送出啟用申請</button>
+        <button type="button" class="pill-btn danger-btn" onclick="logoutUser()">切換其他帳號</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. 主工作區畫面 -->
+  <div id="app-screen" class="main-workspace hidden" style="display:none;">
+    <header class="top-bar">
+      <!-- 第一列：頭像（點擊開啟選單）、更新率、身分、+ 新話題、刪對話 -->
+      <div class="top-bar-row identity-row">
+        <div id="avatar-trigger-area" class="avatar-trigger-area" onclick="openAvatarMenu(event)" title="點擊開啟個人選單與設定">
+          <img id="user-avatar" src="4893.png" alt="頭像" class="user-avatar">
+          <span id="user-name" class="user-name-text">使用者</span>
+        </div>
+        <span id="hz-badge" class="status-pill hz-pill">120Hz</span>
+        <span id="role-badge" class="status-pill role-pill">● 管理員</span>
+        <div class="top-right-actions">
+          <button type="button" class="pill-btn spring-btn" onclick="startNewTopic()">+ 新話題</button>
+          <button id="clear-chat-only-btn" type="button" class="pill-btn spring-btn" onclick="handleClearChatOnly(event)">刪對話</button>
+        </div>
+      </div>
+
+      <!-- 第二列：主要功能快捷列 -->
+      <div class="top-bar-row feature-ribbon">
+        <button type="button" class="pill-btn primary-btn spring-btn" onclick="openFeaturesModal()">全功能中心</button>
+        <button id="ribbon-apps-btn" type="button" class="pill-btn spring-btn" onclick="forceOpenAppsModal(event)">連結應用程式</button>
+        <button id="admin-users-btn" type="button" class="pill-btn spring-btn" onclick="openAdminUsersModal()">使用者管理</button>
+        <button id="ribbon-tools-btn" type="button" class="pill-btn spring-btn" onclick="openToolsDrawer()">工具匣</button>
+      </div>
+
+      <!-- 第三列：對話篩選列 -->
+      <div class="top-bar-row filter-row">
+        <button type="button" class="pill-btn active spring-btn" onclick="setChatFilter('all', this)">全部對話</button>
+        <button type="button" class="pill-btn spring-btn" onclick="setChatFilter('assistant', this)">助理回覆</button>
+        <button type="button" class="pill-btn spring-btn" onclick="setChatFilter('starred', this)">長按/雙擊收藏</button>
+      </div>
+
+      <!-- 第四列：即時關鍵字搜尋 -->
+      <div class="top-bar-row filter-search-row">
+        <input id="chat-search-input" type="search" class="search-pill-input" placeholder="🔍 即時篩選對話內容（長按訊息可編輯或刪除）..." oninput="filterChatMessages(this.value)">
+      </div>
+    </header>
+
+    <!-- 對話訊息捲動區 -->
+    <main id="chat" class="chat-container"></main>
+
+    <!-- 底部輸入膠囊工具列（無內部框線） -->
+    <footer class="composer-shell">
+      <div class="composer-bar">
+        <input id="file-upload-input" type="file" accept="image/*,.pdf,.txt,.csv,.json" style="display:none;" onchange="handleFileSelected(event)">
+        <button type="button" class="circle-icon-btn spring-btn" onclick="triggerAttachmentUpload()" title="附加檔案">+</button>
+        <button id="voice-btn" type="button" class="circle-icon-btn spring-btn" onclick="toggleVoiceInput()" title="語音輸入">🎤</button>
+        <textarea id="input" class="composer-input" rows="1" placeholder="延續對話追問、輸入指令，或..."></textarea>
+        <button id="send-btn" type="button" class="circle-icon-btn primary-btn spring-btn" onclick="sendMessage()" title="送出">↑</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 4. 連結應用程式彈窗 -->
+  <div id="apps-modal" class="modal-overlay hidden" style="display:none;" onclick="closeAppsModal(event)">
+    <div class="apps-modal-card" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3>連結應用程式（同一程式支援多組連結）</h3>
+        <button type="button" class="pill-btn compact-pill" onclick="closeAppsModal()">關閉</button>
+      </div>
+      <div class="apps-modal-body">
+        <div class="modal-section-card waterfall-item">
+          <div class="section-title">☁️ 帳號雲端同步與備份（GAS）</div>
+          <div class="section-desc" id="sync-status-badge">狀態：已就緒</div>
+          <input id="cloud-sync-url-input" type="url" class="flat-input" placeholder="貼上 Google Apps Script /exec 網址">
+          <div class="inline-btn-group">
+            <button type="button" class="pill-btn compact-pill primary-btn" onclick="saveCloudSyncUrl()">儲存網址</button>
+            <button type="button" class="pill-btn compact-pill" onclick="syncAccountWithCloud(true)">立即同步帳號資料</button>
+          </div>
+        </div>
+
+        <div class="modal-section-card waterfall-item">
+          <div class="section-title">➕ 新增應用程式或網頁連結</div>
+          <input id="custom-app-name" type="text" class="flat-input" placeholder="應用程式名稱（例：Spotify、Notion、Google 日曆）">
+          <input id="custom-app-url" type="url" class="flat-input" placeholder="網址（https://...）">
+          <input id="custom-app-label" type="text" class="flat-input" placeholder="連結備註標籤（例：工作行事曆、跑步歌單）">
+          <button type="button" class="pill-btn primary-btn full-width-btn" onclick="addAndScanCustomApp()">新增並讀取連結</button>
+        </div>
+
+        <div class="modal-section-card waterfall-item">
+          <div class="section-title">📂 已綁定應用程式與多連結清單</div>
+          <div id="bound-apps-list" class="bound-apps-list"></div>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- 未授權使用者註冊與權限申請頁面 -->
-  <div id="register-screen" class="hidden">
-    <div class="auth-card obsidian-panel stagger-item" style="--stagger-idx: 0;">
-      <div class="brand-orb">
-        <img src="4893.png" alt="Kashin Assistant" decoding="async">
+  <!-- 5. 全功能中心彈窗 -->
+  <div id="features-modal" class="modal-overlay hidden" style="display:none;" onclick="closeFeaturesModal(event)">
+    <div class="apps-modal-card" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3>全功能中心與精準路線規劃</h3>
+        <button type="button" class="pill-btn compact-pill" onclick="closeFeaturesModal()">關閉</button>
       </div>
-      <div class="brand-title">帳號註冊與使用權限申請</div>
-      <div id="reg-user-email" class="brand-sub"></div>
+      <div class="apps-modal-body">
+        <div class="modal-section-card waterfall-item">
+          <div class="section-title">🧭 防繞路精準導航演算</div>
+          <input id="route-origin-input" type="text" class="flat-input" placeholder="出發地（留空自動使用目前 GPS 定位）">
+          <input id="route-dest-input" type="text" class="flat-input" placeholder="目的地（例：臺南市永康區龍中街487巷38號）">
+          <div class="inline-btn-group">
+            <button type="button" class="pill-btn compact-pill primary-btn" onclick="runQuickRouteFromModal('driving')">開車最短/最快</button>
+            <button type="button" class="pill-btn compact-pill" onclick="runQuickRouteFromModal('walking')">步行導航</button>
+            <button type="button" class="pill-btn compact-pill" onclick="runQuickRouteFromModal('transit')">大眾運輸</button>
+          </div>
+        </div>
 
-      <div id="reg-status-banner" class="reg-status-box hidden"></div>
-
-      <div id="reg-form-area" style="width:100%;display:flex;flex-direction:column;gap:9px;text-align:left;">
-        <label style="font-size:11px;color:var(--text-secondary);padding-left:6px;">顯示名稱</label>
-        <input id="reg-name-input" class="capsule-input" placeholder="請輸入你的姓名或暱稱">
-
-        <label style="font-size:11px;color:var(--text-secondary);padding-left:6px;">申請權限類型</label>
-        <select id="reg-role-select" class="capsule-select">
-          <option value="user">一般使用者權限</option>
-          <option value="admin">管理員權限（需管理員審核同意）</option>
-        </select>
-
-        <label style="font-size:11px;color:var(--text-secondary);padding-left:6px;">申請說明 / 備註</label>
-        <input id="reg-note-input" class="capsule-input" placeholder="例如：團隊成員申請日常行程與助理使用權限">
-
-        <button class="pill-btn active spring-btn" style="justify-content:center;padding:10px;margin-top:4px;" onclick="submitRegistrationRequest()">傳送請求給管理員</button>
-      </div>
-
-      <div style="display:flex;gap:8px;width:100%;margin-top:6px;">
-        <button class="pill-btn spring-btn" style="flex:1;justify-content:center;" onclick="recheckRegistrationStatus()">重新檢查審核狀態</button>
-        <button class="pill-btn danger spring-btn" style="flex:1;justify-content:center;" onclick="logout()">切換帳號 / 登出</button>
+        <div class="modal-section-card waterfall-item">
+          <div class="section-title">⚡ 一鍵快捷指令</div>
+          <div class="quick-grid">
+            <button type="button" class="pill-btn" onclick="triggerPresetPrompt('查詢目前所在地的即時天氣與降雨機率')">🌦️ 即時天氣查詢</button>
+            <button type="button" class="pill-btn" onclick="triggerPresetPrompt('讀取我所有已綁定 Google 日曆的近期行程')">📅 讀取綁定日曆</button>
+            <button type="button" class="pill-btn" onclick="triggerPresetPrompt('打開 Spotify 播放專注輕音樂')">🎵 開啟 Spotify</button>
+            <button type="button" class="pill-btn" onclick="triggerPresetPrompt('列出我目前所有已收藏的地圖地點分類')">📍 地圖收藏清單</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- 主工作區畫面 -->
-  <div id="app-screen" class="hidden">
-
-    <aside class="desktop-sidebar obsidian-panel">
-      <div class="sidebar-brand">
-        <div class="sidebar-brand-left">
-          <img id="desktop-avatar" class="user-avatar hidden" src="" alt="" loading="lazy" decoding="async">
-          <span id="desktop-pulse" class="status-pulse"></span>
-          <strong style="font-size:15px;">Kashin AI</strong>
-        </div>
-        <span id="desktop-role" class="role-pill"></span>
+  <!-- 6. 使用者管理與金鑰池彈窗 -->
+  <div id="admin-users-modal" class="modal-overlay hidden" style="display:none;" onclick="closeAdminUsersModal(event)">
+    <div class="apps-modal-card" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3>使用者權限與 API 金鑰管理</h3>
+        <button type="button" class="pill-btn compact-pill" onclick="closeAdminUsersModal()">關閉</button>
       </div>
-
-      <button class="pill-btn active spring-btn" style="justify-content:center;padding:9px 14px;" onclick="openAllFeaturesModal()">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
-        全功能中心（點選或快捷執行）
-      </button>
-
-      <button class="pill-btn spring-btn" style="justify-content:center;padding:8px 14px;" onclick="openAppsModal()">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-        連結應用程式（多連結與自動指令）
-      </button>
-
-      <!-- 管理員專屬：使用者管理清單按鈕 -->
-      <button id="desktop-user-mgmt-btn" class="pill-btn spring-btn hidden" style="justify-content:center;padding:8px 14px;border-color:rgba(96,165,250,0.45);color:#dbeafe;" onclick="openUserAdminModal()">
-        使用者管理清單（審核 / 授權）
-        <span id="desktop-pending-badge" class="badge-count hidden">0</span>
-      </button>
-
-      <!-- 帳號金鑰與同步狀態 -->
-      <div class="shared-pool-box">
-        <div style="display:flex;align-items:center;justify-content:space-between;">
-          <strong style="font-size:12px;color:#dbeafe;">帳號金鑰與資料同步</strong>
-          <span id="desktop-shared-keys-status" style="font-size:10px;color:#93c5fd;font-weight:600;">載入中...</span>
+      <div class="apps-modal-body">
+        <div class="modal-section-card waterfall-item">
+          <div class="section-title">🔑 新增 Gemini / Groq API 金鑰</div>
+          <input id="admin-key-input" type="password" class="flat-input" placeholder="貼上 AIzaSy... 或 gsk_...">
+          <button type="button" class="pill-btn primary-btn full-width-btn" onclick="addAdminApiKey()">新增並同步金鑰</button>
+          <div id="admin-keys-list" class="bound-apps-list"></div>
         </div>
-        <div style="font-size:11px;color:var(--text-secondary);line-height:1.4;">
-          首次輸入的金鑰、多組應用程式連結與自動化指令已自動存入帳戶並同步。
+        <div class="modal-section-card waterfall-item">
+          <div class="section-title">👥 已核准與待審核成員名單</div>
+          <div id="admin-users-list" class="bound-apps-list"></div>
         </div>
       </div>
+    </div>
+  </div>
 
-      <!-- 管理員專屬：新增共享金鑰 + 永久寫入程式碼匯出 -->
-      <div id="desktop-admin-box" class="admin-panel-box hidden">
-        <div style="display:flex;align-items:center;justify-content:space-between;">
-          <strong style="font-size:12px;color:#dbeafe;">管理員金鑰控制台</strong>
-          <span style="font-size:10px;color:var(--text-secondary);">帳戶同步</span>
-        </div>
-        <div class="key-box">
-          <input id="desktop-key-input" class="capsule-input" style="padding:7px 11px;font-size:11px;" placeholder="填入 AIzaSy... 或 gsk_... 存入帳戶" onkeydown="if(event.key==='Enter') quickAddKey('desktop-key-input')">
-          <button class="pill-btn active spring-btn" style="padding:6px 10px;font-size:11px;" onclick="quickAddKey('desktop-key-input')">加入</button>
-        </div>
-        <div id="desktop-shared-keys-list" class="key-chip-list"></div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;padding:6px 8px;" onclick="copyPermanentCodeSnippet()">複製永久程式碼</button>
-        </div>
+  <!-- 7. 快捷工具匣底部抽屜 -->
+  <div id="drawer-backdrop" class="drawer-backdrop" onclick="closeToolsDrawer()"></div>
+  <aside id="tools-drawer" class="bottom-drawer" aria-hidden="true">
+    <div class="modal-header">
+      <h3>快捷工具與自動化指令</h3>
+      <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer()">關閉</button>
+    </div>
+    <div class="drawer-body">
+      <div class="modal-section-card tool-item">
+        <div class="section-title">我要去…（最短距離＋真實路名導航）</div>
+        <div class="section-desc">嚴格比對最短距離與最快路線，附真實轉彎路名不繞圈</div>
+        <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeToolsDrawer(); triggerPresetPrompt('我要去「住家」，請優先比對最短距離路線（不繞遠路）')">立即執行</button>
       </div>
+      <div class="modal-section-card tool-item">
+        <div class="section-title">開啟全功能中心（多模式路線規劃）</div>
+        <div class="section-desc">支援起終點互換、最短／最快／步行／大眾運輸導航</div>
+        <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); openFeaturesModal()">開啟視窗</button>
+      </div>
+      <div class="modal-section-card tool-item">
+        <div class="section-title">連結應用程式（支援同程式多連結）</div>
+        <div class="section-desc">綁定多組日曆、歌單或網頁連結並自動產生指令</div>
+        <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); forceOpenAppsModal()">開啟設定</button>
+      </div>
+      <div class="modal-section-card tool-item">
+        <div class="section-title">讀取已綁定 Google 日曆行程</div>
+        <div class="section-desc">自動解析所有綁定的 Google 日曆連結行程</div>
+        <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); triggerPresetPrompt('讀取我所有已綁定 Google 日曆的近期行程')">立即讀取</button>
+      </div>
+    </div>
+  </aside>
 
-      <div class="section-label">快捷與自動化指令標籤</div>
-      <div id="desktop-quick-list" class="quick-list"></div>
-    </aside>
-
-    <main class="main-workspace">
-
-      <header class="top-bar obsidian-panel">
-        <div class="top-row">
-          <div class="user-identity-group">
-            <img id="mobile-avatar" class="user-avatar hidden" src="" alt="" loading="lazy" decoding="async">
-            <span id="mobile-pulse" class="status-pulse"></span>
-            <strong id="header-username" class="header-username">Kashin</strong>
-            <span id="hz-badge" class="hz-pill high-hz" title="目前螢幕更新率">120Hz</span>
-            <span id="mobile-role" class="role-pill mobile-only"></span>
-          </div>
-
-          <div class="top-actions">
-            <button class="pill-btn spring-btn" onclick="startNewTopic()" title="開啟全新對話話題">＋ 新話題</button>
-            <button class="pill-btn desktop-only spring-btn" onclick="resetMemory()">清除記憶</button>
-            <button class="pill-btn danger spring-btn" onclick="logout()">登出</button>
+  <!-- 8. 頭像點擊個人選單、設定與「刪除帳號」面板 -->
+  <div id="avatar-menu-overlay" class="avatar-menu-overlay" onclick="closeAvatarMenu(event)">
+    <div class="avatar-menu-sheet" onclick="event.stopPropagation()">
+      <div class="avatar-menu-header">
+        <div class="avatar-menu-user">
+          <img id="menu-user-avatar" src="4893.png" alt="頭像" class="avatar-menu-pic">
+          <div class="avatar-menu-meta">
+            <div id="menu-user-name" class="avatar-menu-name">使用者</div>
+            <div id="menu-user-email" class="avatar-menu-email">尚未登入</div>
           </div>
         </div>
+        <span id="menu-user-role" class="avatar-menu-badge">已授權</span>
+      </div>
 
-        <!-- 功能標籤列 -->
-        <div class="feature-ribbon">
-          <button class="pill-btn active spring-btn" onclick="openAllFeaturesModal()">全功能中心</button>
-          <button id="ribbon-apps-btn" type="button" class="pill-btn spring-btn" onclick="forceOpenAppsModal(event)">連結應用程式</button>
-          <button id="mobile-user-mgmt-btn" class="pill-btn spring-btn hidden" style="border-color:rgba(96,165,250,0.45);color:#dbeafe;" onclick="openUserAdminModal()">
-            使用者管理
-            <span id="mobile-pending-badge" class="badge-count hidden">0</span>
+      <!-- 主選單 -->
+      <div id="avatar-menu-main" class="avatar-menu-list">
+        <button type="button" class="menu-item-btn waterfall-item" onclick="menuActionApps()">
+          <span>🔗 連結應用程式與多連結</span>
+          <span class="menu-arrow">›</span>
+        </button>
+        <button type="button" class="menu-item-btn waterfall-item" onclick="menuActionFeatures()">
+          <span>🧭 全功能中心與精準導航</span>
+          <span class="menu-arrow">›</span>
+        </button>
+        <button type="button" class="menu-item-btn waterfall-item" onclick="menuActionSyncNow()">
+          <span>☁️ 立即雲端雙向同步</span>
+          <span id="menu-sync-hint" class="menu-sub-hint">同步帳號資料</span>
+        </button>
+        <button type="button" class="menu-item-btn waterfall-item" onclick="menuActionCopyDiag()">
+          <span>📋 複製系統狀態與更新率資訊</span>
+          <span id="menu-hz-hint" class="menu-sub-hint">120Hz</span>
+        </button>
+        <button type="button" class="menu-item-btn waterfall-item" onclick="openAvatarSettingsView()">
+          <span>⚙️ 設定（偏好與帳號安全）</span>
+          <span class="menu-arrow">›</span>
+        </button>
+        <button type="button" class="menu-item-btn menu-logout-btn waterfall-item" onclick="menuActionLogout()">
+          <span>🚪 登出目前帳號</span>
+        </button>
+      </div>
+
+      <!-- 設定子面板 -->
+      <div id="avatar-menu-settings" class="avatar-menu-list" style="display:none;">
+        <div class="settings-nav-bar waterfall-item">
+          <button type="button" class="settings-back-btn" onclick="backToAvatarMain()">‹ 返回選單</button>
+          <span class="settings-title">設定</span>
+        </div>
+
+        <div class="settings-group-card waterfall-item">
+          <div class="settings-row">
+            <div>
+              <div class="settings-label">省電低動畫模式</div>
+              <div class="settings-desc">停用進場瀑布動畫以進一步降低 GPU 耗電</div>
+            </div>
+            <button id="toggle-low-power-btn" type="button" class="pill-btn compact-pill" onclick="toggleLowPowerMode()">已關閉</button>
+          </div>
+        </div>
+
+        <div class="settings-danger-card waterfall-item">
+          <div class="settings-danger-title">帳號管理</div>
+          <div class="settings-desc">刪除帳號將永久清除本機金鑰、綁定連結、地圖收藏與雲端資料庫紀錄。</div>
+          <button id="open-delete-account-btn" type="button" class="menu-item-btn menu-danger-btn" onclick="revealDeleteAccountConfirm()">
+            🗑️ 刪除帳號
           </button>
-          <button class="pill-btn mobile-only spring-btn" onclick="openDrawer()">工具匣</button>
-          <button class="pill-btn mobile-only spring-btn" onclick="resetMemory()">清除記憶</button>
-        </div>
 
-        <div class="filter-search-row">
-          <div class="filter-group">
-            <button class="pill-btn active spring-btn" data-filter="all" onclick="setFilter('all', this)">全部對話</button>
-            <button class="pill-btn spring-btn" data-filter="bot" onclick="setFilter('bot', this)">助理回覆</button>
-            <button class="pill-btn spring-btn" data-filter="fav" onclick="setFilter('fav', this)">長按/雙擊收藏</button>
-          </div>
-          <div class="search-pill-wrap">
-            <span class="search-icon">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="11" cy="11" r="8"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-              </svg>
-            </span>
-            <input id="search-input" class="search-pill" type="text" placeholder="即時篩選對話內容（長按訊息可編輯或刪除）..." oninput="debouncedRenderMessages()">
-          </div>
-        </div>
-      </header>
-
-      <section id="chat"></section>
-
-      <!-- 語音輸入即時聲波與預覽列 -->
-      <div id="voice-bar" class="obsidian-panel hidden">
-        <div class="voice-wave-group">
-          <span class="voice-wave-bar"></span>
-          <span class="voice-wave-bar"></span>
-          <span class="voice-wave-bar"></span>
-          <span class="voice-wave-bar"></span>
-          <span class="voice-wave-bar"></span>
-        </div>
-        <div id="voice-live-text" class="voice-live-text">正在聆聽語音，請說話...</div>
-        <div class="voice-controls">
-          <button id="voice-autosend-btn" class="pill-btn spring-btn" style="padding:4px 9px;font-size:11px;" onclick="toggleVoiceAutoSend()">自動送出：開</button>
-          <button class="pill-btn active spring-btn" style="padding:4px 10px;font-size:11px;" onclick="stopVoiceSession(false)">完成</button>
-          <button class="pill-btn danger spring-btn" style="padding:4px 9px;font-size:11px;" onclick="stopVoiceSession(true)">取消</button>
-        </div>
-      </div>
-
-      <!-- 輸入框上方即時提示詞選擇清單 -->
-      <div id="prompt-suggest-box" class="hidden"></div>
-
-      <div id="attachment-strip" class="obsidian-panel hidden"></div>
-
-      <footer class="composer-bar obsidian-panel">
-        <input id="fileInput" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.js,.html,.css,.py,.xml,.log" class="hidden" onchange="handleFilesSelected(event)">
-
-        <button id="attachBtn" class="circle-icon-btn spring-btn" onclick="document.getElementById('fileInput').click()" title="上傳多個圖片或檔案" aria-label="上傳圖片或檔案">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-        </button>
-
-        <button id="micBtn" class="circle-icon-btn spring-btn" onclick="toggleVoice(false)" title="點擊開始或停止語音輸入" aria-label="語音輸入">
-          <svg id="micIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="9" y="2" width="6" height="11" rx="3"></rect>
-            <path d="M5 10a7 7 0 0 0 14 0"></path>
-            <line x1="12" y1="19" x2="12" y2="22"></line>
-            <line x1="8" y1="22" x2="16" y2="22"></line>
-          </svg>
-        </button>
-
-        <input id="input" class="composer-input" type="text" placeholder="延續對話追問、輸入指令，或點「＋ 新話題」..." oninput="debouncedComposerInput()" onkeydown="if(event.key==='Enter') send()">
-
-        <button id="sendBtn" class="send-icon-btn gradient-accent spring-btn" onclick="send()" title="送出訊息" aria-label="送出訊息">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="19" x2="12" y2="5"></line>
-            <polyline points="5 12 12 5 19 12"></polyline>
-          </svg>
-        </button>
-      </footer>
-
-    </main>
-  </div>
-
-  <!-- 長按對話功能選單彈窗 -->
-  <div id="msg-context-menu" class="modal-overlay" onclick="if(event.target===this) closeMsgContextMenu()">
-    <div class="context-menu-sheet">
-      <div class="drawer-handle" style="margin-bottom:4px;"></div>
-      <div id="ctx-menu-preview" class="ctx-preview-text">對話功能選單</div>
-      <div id="ctx-menu-actions" class="ctx-action-list"></div>
-      <button class="pill-btn spring-btn" style="justify-content:center;padding:10px;margin-top:2px;" onclick="closeMsgContextMenu()">取消</button>
-    </div>
-  </div>
-
-  <!-- 全功能中心彈窗 -->
-  <div id="all-features-modal" class="modal-overlay" onclick="if(event.target===this) closeAllFeaturesModal()">
-    <div class="apps-modal-card">
-      <div class="drawer-header">
-        <div>
-          <strong style="font-size:16px;">全功能中心</strong>
-          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">可直接點擊功能卡片操作，或在下方輸入框輸入目的地規劃完整路線</div>
-        </div>
-        <button class="pill-btn spring-btn" onclick="closeAllFeaturesModal()">關閉</button>
-      </div>
-
-      <div class="apps-scroll">
-        <div class="hub-grid">
-          <!-- 1. Spotify 背景播放 -->
-          <div class="app-connect-card">
-            <strong style="font-size:13.5px;">1. Spotify 背景播放</strong>
-            <div class="app-desc">輸入歌名或播放清單名稱，直接跳轉 Spotify 播放。</div>
-            <div class="app-input-row">
-              <input id="hub-spotify-query" class="capsule-input" style="flex:1;padding:6px 10px;font-size:12px;" placeholder="輸入歌曲或歌單名稱...">
-              <button class="pill-btn active spring-btn" onclick="runHubSpotify()">播放</button>
+          <div id="delete-account-confirm-box" class="delete-confirm-box" style="display:none;">
+            <div class="delete-confirm-warn">請輸入「<strong>刪除帳號</strong>」四個字以確認永久刪除：</div>
+            <input id="delete-account-input" type="text" class="delete-confirm-input" placeholder="請輸入：刪除帳號" autocomplete="off">
+            <div class="delete-confirm-actions">
+              <button type="button" class="pill-btn compact-pill" onclick="hideDeleteAccountConfirm()">取消</button>
+              <button type="button" class="pill-btn compact-pill menu-danger-btn" onclick="executeDeleteAccount()">確認永久刪除</button>
             </div>
-          </div>
-
-          <!-- 2. 系統鬧鐘設定 -->
-          <div class="app-connect-card">
-            <strong style="font-size:13.5px;">2. 系統鬧鐘設定</strong>
-            <div class="app-desc">直接於內部設定時間並新增至手機系統鬧鐘 App。</div>
-            <div class="app-input-row">
-              <input id="hub-alarm-time" type="time" class="capsule-input" style="width:110px;padding:6px 10px;font-size:12px;" value="07:30">
-              <input id="hub-alarm-label" class="capsule-input" style="flex:1;min-width:80px;padding:6px 10px;font-size:12px;" placeholder="標籤">
-              <button class="pill-btn active spring-btn" onclick="runHubAlarm()">新增鬧鐘</button>
-            </div>
-          </div>
-
-          <!-- 3. Google 日曆快速新增行程（連結寫入） -->
-          <div class="app-connect-card">
-            <strong style="font-size:13.5px;">3. Google 日曆新增行程</strong>
-            <div class="app-desc">選擇日期與時間，透過 Google 日曆連結快速建立行程。</div>
-            <input id="hub-cal-title" class="capsule-input" style="padding:6px 10px;font-size:12px;" placeholder="輸入行程名稱（如：專案會議）">
-            <div class="app-input-row">
-              <input id="hub-cal-datetime" type="datetime-local" class="capsule-input" style="flex:1;padding:6px 10px;font-size:11px;">
-              <button class="pill-btn active spring-btn" onclick="runHubCalendarCreate()">前往新增</button>
-            </div>
-          </div>
-
-          <!-- 4. 全球城市／縣市天氣與定時系統通知 -->
-          <div class="app-connect-card">
-            <strong style="font-size:13.5px;">4. 全球天氣與定時通知</strong>
-            <div class="app-desc">支援國際城市與台灣縣市天氣查詢，並可設定每日定時通知。</div>
-            <div class="app-input-row">
-              <input id="hub-weather-city" class="capsule-input" style="flex:1;padding:6px 10px;font-size:12px;" placeholder="如：台南市、東京、倫敦">
-              <button class="pill-btn active spring-btn" onclick="runHubWeatherQuery()">查詢</button>
-            </div>
-            <div class="app-input-row">
-              <input id="hub-weather-notify-time" type="time" class="capsule-input" style="width:105px;padding:5px 9px;font-size:11px;" value="08:00">
-              <button class="pill-btn spring-btn" style="font-size:11px;" onclick="saveWeatherNotifySchedule()">設為每日系統通知</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- 5. 多郵箱通知與發信 -->
-        <div class="app-connect-card">
-          <div class="app-card-top">
-            <strong style="font-size:13.5px;">5. 郵箱帳號整合（Gmail / Outlook 通知與快速發信）</strong>
-            <button class="pill-btn spring-btn" style="font-size:11px;" onclick="closeAllFeaturesModal();openAppsModal();">管理信箱</button>
-          </div>
-          <div id="hub-email-list" class="app-input-row"></div>
-        </div>
-
-        <!-- 6. 完整路線規劃與 Google Maps 收藏地點分類 -->
-        <div class="app-connect-card" style="border-color:rgba(59,130,246,0.38);">
-          <div class="app-card-top">
-            <strong style="font-size:13.5px;">6. 精準路線導航（最短距離 vs 最快時間）與地圖收藏分類</strong>
-            <span class="app-badge connected">防繞路演算 + 三層歸類</span>
-          </div>
-          <div class="app-desc">自動校準高精度 GPS 與地理座標，嚴格比對「最短距離」與「最快時間」，並附真實轉彎路名指引。</div>
-          <div class="app-input-row">
-            <input id="hub-route-origin" class="capsule-input" style="flex:1;min-width:115px;padding:6px 11px;font-size:12px;" placeholder="出發地（留空＝目前定位/預設）">
-            <button class="pill-btn spring-btn" style="padding:6px 9px;font-size:12px;" onclick="swapHubRouteInputs()" title="互換出發地與目的地">⇄</button>
-            <input id="hub-route-dest" class="capsule-input" style="flex:1;min-width:130px;padding:6px 11px;font-size:12px;" placeholder="目的地（如：台南奇美博物館、台北101）">
-          </div>
-          <div class="app-input-row">
-            <select id="hub-route-mode" class="capsule-select" style="flex:1;padding:6px 10px;font-size:12px;">
-              <option value="shortest">📏 真正最短距離（防繞遠路）</option>
-              <option value="fastest">⚡ 最快抵達時間</option>
-              <option value="transit">🚆 大眾運輸轉乘</option>
-              <option value="walking">🚶 步行直達路線</option>
-            </select>
-            <button class="pill-btn active spring-btn" onclick="runHubRoutePlan()">開始精準規劃</button>
-          </div>
-          <div class="app-desc" style="margin-top:4px;">收藏地點分類（依「洲 → 國家 → 縣市」自動分類並存入帳號）：</div>
-          <div class="app-input-row">
-            <input id="hub-map-input" class="capsule-input" style="flex:1;min-width:150px;padding:6px 11px;font-size:12px;" placeholder="輸入收藏地點（如：台南奇美博物館、巴黎羅浮宮）...">
-            <button class="pill-btn spring-btn" onclick="addAndClassifyMapPlace()">分類加入</button>
-          </div>
-          <div id="hub-map-tree" class="map-tree-box"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 連結應用程式與帳號資料同步彈窗 -->
-  <div id="apps-modal" class="modal-overlay" onclick="if(event.target===this) closeAppsModal()">
-    <div class="apps-modal-card">
-      <div class="drawer-header">
-        <div>
-          <strong style="font-size:16px;">連結應用程式（同一程式支援多組連結）</strong>
-          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">同一程式可綁定多個網址，綁定後自動讀取資料並生成自動化提示詞指令</div>
-        </div>
-        <button class="pill-btn spring-btn" onclick="closeAppsModal()">關閉</button>
-      </div>
-
-      <div class="apps-scroll">
-        <!-- 其他應用程式連結 -->
-        <div class="app-connect-card" style="border-color:rgba(56,189,248,0.42);background:linear-gradient(135deg,rgba(29,78,216,0.16),rgba(14,165,233,0.1));">
-          <div class="app-card-top">
-            <strong style="font-size:14px;">✨ 其他應用程式連結（可同程式綁定多連結）</strong>
-            <span id="badge-custom-apps" class="app-badge">0 個連結</span>
-          </div>
-          <div class="app-desc">輸入相同 App 名稱（如 Notion、GitHub）可於同一程式底下綁定多個頁面網址，系統會自動讀取並產生專屬提示詞指令。</div>
-          <div class="app-input-row">
-            <input id="input-custom-app-name" class="capsule-input" style="width:120px;padding:7px 11px;font-size:12px;" placeholder="App 名稱">
-            <input id="input-custom-app-label" class="capsule-input" style="width:105px;padding:7px 11px;font-size:12px;" placeholder="連結標籤(選填)">
-            <input id="input-custom-app-url" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上應用程式或網頁連結 https://...">
-            <button class="pill-btn active spring-btn" onclick="addAndScanCustomApp()">新增並讀取</button>
-          </div>
-          <div id="preview-custom-apps" style="display:flex;flex-direction:column;gap:8px;"></div>
-          <div id="preview-auto-prompts-wrap" class="hidden" style="margin-top:4px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.16);">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-              <strong style="font-size:12px;color:#dbeafe;">⚡ 已自動生成的提示詞指令（已同步至快捷標籤）</strong>
-            </div>
-            <div id="preview-auto-prompts" style="display:flex;flex-direction:column;gap:5px;"></div>
-          </div>
-        </div>
-
-        <!-- Google 日曆 -->
-        <div class="app-connect-card" style="border-color:rgba(59,130,246,0.38);background:linear-gradient(135deg,rgba(30,58,138,0.18),rgba(2,132,199,0.1));">
-          <div class="app-card-top">
-            <strong style="font-size:14px;">Google 日曆（綁定多組日曆連結讀取行程）</strong>
-            <span id="badge-gcal" class="app-badge">0 組連結</span>
-          </div>
-          <div class="app-desc">可綁定多個日曆（如個人、工作、共用日曆）。請於 Google 日曆「設定和共用 → 整合日曆」複製 <strong>iCal 格式秘密網址（.ics）</strong>、公開網址或日曆 ID 貼上即可直接讀取行程。</div>
-          <div id="preview-gcal" style="display:flex;flex-direction:column;gap:5px;"></div>
-          <div class="app-input-row">
-            <input id="input-gcal-label" class="capsule-input" style="width:110px;padding:7px 11px;font-size:12px;" placeholder="標籤(如:工作)">
-            <input id="input-gcal-profile" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" placeholder="貼上 iCal (.ics) 秘密網址、公開連結或日曆 ID...">
-            <button class="pill-btn active spring-btn" onclick="saveProfileLink('gcal')">新增連結</button>
-            <button class="pill-btn spring-btn" onclick="triggerProfileRead('gcal')">讀取全部行程</button>
-          </div>
-        </div>
-
-        <!-- Google Maps -->
-        <div class="app-connect-card" style="border-color:rgba(59,130,246,0.32);background:linear-gradient(135deg,rgba(30,58,138,0.14),rgba(14,165,233,0.08));">
-          <div class="app-card-top">
-            <strong style="font-size:14px;">Google Maps（預設起點與多組地圖清單連結）</strong>
-            <span id="badge-gmaps" class="app-badge">未連結</span>
-          </div>
-          <div class="app-desc">設定預設出發地或 GPS 定位，並可綁定多組 Google Maps 個人清單／景點地圖網址。</div>
-          <div id="preview-gmaps-status" class="bound-link-preview hidden"></div>
-          <div id="preview-gmaps" style="display:flex;flex-direction:column;gap:5px;"></div>
-          <div class="app-input-row">
-            <input id="input-gmaps-home" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="預設出發地（如：高雄車站、台南市東區）...">
-            <button class="pill-btn active spring-btn" onclick="saveGoogleMapsConfig()">儲存起點</button>
-            <button class="pill-btn spring-btn" onclick="requestMapsGpsLocation()">即時 GPS 定位</button>
-          </div>
-          <div class="app-input-row">
-            <input id="input-gmaps-label" class="capsule-input" style="width:110px;padding:7px 11px;font-size:12px;" placeholder="清單標籤">
-            <input id="input-gmaps-profile" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 Google Maps 清單或地圖網址...">
-            <button class="pill-btn active spring-btn" onclick="saveGoogleMapsConfig()">新增地圖連結</button>
-          </div>
-        </div>
-
-        <!-- 郵箱帳號 -->
-        <div class="app-connect-card">
-          <div class="app-card-top">
-            <strong style="font-size:14px;">郵箱帳號整合（Gmail / Outlook 等）</strong>
-            <span id="badge-emails" class="app-badge">0 組信箱</span>
-          </div>
-          <div class="app-desc">新增多組信箱帳號接收通知提示，並可一鍵直接前往該信箱發送新郵件。</div>
-          <div id="preview-emails" style="display:flex;flex-direction:column;gap:5px;"></div>
-          <div class="app-input-row">
-            <select id="input-email-provider" class="capsule-select" style="width:105px;padding:7px 10px;font-size:12px;">
-              <option value="gmail">Gmail</option>
-              <option value="outlook">Outlook</option>
-              <option value="other">其他信箱</option>
-            </select>
-            <input id="input-email-addr" class="capsule-input" style="flex:1;min-width:130px;padding:7px 12px;font-size:12px;" placeholder="輸入信箱帳號...">
-            <button class="pill-btn active spring-btn" onclick="addBoundEmailAccount()">新增</button>
-          </div>
-        </div>
-
-        <!-- Spotify -->
-        <div class="app-connect-card">
-          <div class="app-card-top">
-            <strong style="font-size:14px;">Spotify（可綁定多組歌單與個人檔案）</strong>
-            <span id="badge-spotify" class="app-badge">0 組連結</span>
-          </div>
-          <div class="app-desc">可同時綁定多個 Spotify 個人檔案、歌單或 Podcast 連結，自動讀取曲目資訊並產生指令。</div>
-          <div id="preview-spotify" style="display:flex;flex-direction:column;gap:5px;"></div>
-          <div class="app-input-row">
-            <input id="input-spotify-label" class="capsule-input" style="width:110px;padding:7px 11px;font-size:12px;" placeholder="歌單標籤">
-            <input id="input-spotify-profile" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 Spotify 個人檔案或歌單網址...">
-            <button class="pill-btn active spring-btn" onclick="saveProfileLink('spotify')">新增連結</button>
-            <button class="pill-btn spring-btn" onclick="triggerProfileRead('spotify')">分析全部</button>
-          </div>
-        </div>
-
-        <!-- YouTube -->
-        <div class="app-connect-card">
-          <div class="app-card-top">
-            <strong style="font-size:14px;">YouTube / YouTube Music（支援多頻道／播放清單）</strong>
-            <span id="badge-youtube" class="app-badge">0 組連結</span>
-          </div>
-          <div id="preview-youtube" style="display:flex;flex-direction:column;gap:5px;"></div>
-          <div class="app-input-row">
-            <input id="input-youtube-label" class="capsule-input" style="width:110px;padding:7px 11px;font-size:12px;" placeholder="頻道標籤">
-            <input id="input-youtube-profile" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 YouTube 頻道、播放清單或 @帳號...">
-            <button class="pill-btn active spring-btn" onclick="saveProfileLink('youtube')">新增連結</button>
-            <button class="pill-btn spring-btn" onclick="triggerProfileRead('youtube')">分析全部</button>
-          </div>
-        </div>
-
-        <!-- Instagram -->
-        <div class="app-connect-card">
-          <div class="app-card-top">
-            <strong style="font-size:14px;">Instagram（IG 支援多組帳號連結）</strong>
-            <span id="badge-ig" class="app-badge">0 組連結</span>
-          </div>
-          <div id="preview-ig" style="display:flex;flex-direction:column;gap:5px;"></div>
-          <div class="app-input-row">
-            <input id="input-instagram-label" class="capsule-input" style="width:110px;padding:7px 11px;font-size:12px;" placeholder="帳號標籤">
-            <input id="input-instagram-profile" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 IG 個人主頁網址或 @帳號...">
-            <button class="pill-btn active spring-btn" onclick="saveProfileLink('instagram')">新增連結</button>
-            <button class="pill-btn spring-btn" onclick="triggerProfileRead('instagram')">分析全部</button>
-          </div>
-        </div>
-
-        <!-- Threads -->
-        <div class="app-connect-card">
-          <div class="app-card-top">
-            <strong style="font-size:14px;">Threads / 個人網站（支援多組連結）</strong>
-            <span id="badge-threads" class="app-badge">0 組連結</span>
-          </div>
-          <div id="preview-threads" style="display:flex;flex-direction:column;gap:5px;"></div>
-          <div class="app-input-row">
-            <input id="input-threads-label" class="capsule-input" style="width:110px;padding:7px 11px;font-size:12px;" placeholder="連結標籤">
-            <input id="input-threads-profile" class="capsule-input" style="flex:1;min-width:140px;padding:7px 12px;font-size:12px;" placeholder="貼上 Threads 或個人網站連結...">
-            <button class="pill-btn active spring-btn" onclick="saveProfileLink('threads')">新增連結</button>
-            <button class="pill-btn spring-btn" onclick="triggerProfileRead('threads')">分析全部</button>
-          </div>
-        </div>
-
-        <!-- 帳戶資料雲端同步中心 -->
-        <div class="app-connect-card" style="border-color:rgba(96,165,250,0.35);">
-          <div class="app-card-top">
-            <strong style="font-size:14px;">帳號雲端同步與備份</strong>
-            <span id="badge-cloud" class="app-badge connected">雲端同步中</span>
-          </div>
-          <div class="app-desc">金鑰、地圖設定、多組連結網址、自動化提示詞與聊天記錄皆已綁定帳號自動儲存，並透過預設 GAS 雲端網址跨裝置同步。</div>
-          <div id="cloud-url-row" class="app-input-row">
-            <input id="input-gas-url" class="capsule-input" style="flex:1;min-width:150px;padding:7px 12px;font-size:12px;" value="https://script.google.com/macros/s/AKfycbygVseJgShErbe7BYcp6uTnhKMhBDP6T1oAVd0QwfSznJnnAHNU702E85rd-D3PxRxR/exec" placeholder="貼上 Google Apps Script 同步網址...">
-            <button class="pill-btn active spring-btn" onclick="saveCloudSyncUrl()">連結雲端</button>
-          </div>
-          <div class="app-input-row">
-            <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;" onclick="syncFullAccountNow()">立即同步帳號資料</button>
-            <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;" onclick="exportAccountBackup()">匯出帳號備份檔</button>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 管理員專用「使用者管理清單」彈窗 -->
-  <div id="user-admin-modal" class="modal-overlay" onclick="if(event.target===this) closeUserAdminModal()">
-    <div class="apps-modal-card">
-      <div class="drawer-header">
-        <div>
-          <strong style="font-size:16px;">使用者管理清單（管理員專屬）</strong>
-          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">接收註冊請求、授予權限，或關閉已授權帳號</div>
-        </div>
-        <button class="pill-btn spring-btn" onclick="closeUserAdminModal()">關閉</button>
-      </div>
+  <!-- 輕量提示氣泡 -->
+  <div id="toast-banner" class="toast-banner"></div>
 
-      <div class="apps-scroll">
-        <div class="app-connect-card" style="border-color:rgba(59,130,246,0.38);">
-          <div class="app-card-top">
-            <strong style="font-size:14px;color:#dbeafe;">一、接收請求（待審核申請）</strong>
-            <span id="admin-pending-count-tag" class="app-badge connected">0 筆待審</span>
-          </div>
-          <div class="app-desc">用戶於註冊頁面提交請求後顯示於此。同意後自動加入下方使用者清單並啟用權限；不同意則無法註冊。</div>
-          <div id="admin-pending-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-        </div>
+  <!-- 核心模組腳本 -->
+  <script src="js/config.js?v=1235"></script>
+  <script src="js/refresh-120hz.js?v=1235"></script>
+  <script src="js/auth-sync.js?v=1235"></script>
+  <script src="js/tools-services.js?v=1235"></script>
+  <script src="js/app-launcher.js?v=1235"></script>
+  <script src="js/ai-chat.js?v=1235"></script>
+  <script src="js/voice.js?v=1235"></script>
 
-        <div class="app-connect-card">
-          <div class="app-card-top">
-            <strong style="font-size:14px;color:#93c5fd;">二、授予權限（已授權使用者清單）</strong>
-            <span id="admin-approved-count-tag" class="app-badge">0 位成員</span>
-          </div>
-          <div class="app-desc">若關閉某位使用者或管理員權限，該帳號將從應用程式內部資料庫刪除，須重新註冊並經同意後方可使用。</div>
-          <div id="admin-approved-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 手機版：底部抽屜彈窗 -->
-  <div id="drawer-backdrop" class="drawer-backdrop" onclick="closeDrawer()"></div>
-  <div id="bottom-drawer" class="bottom-drawer">
-    <div class="drawer-handle" onclick="closeDrawer()"></div>
-    <div class="drawer-header">
-      <strong style="font-size:15px;">快捷工具與自動化指令</strong>
-      <button class="pill-btn spring-btn" onclick="closeDrawer()">關閉</button>
-    </div>
-
-    <div class="shared-pool-box">
-      <div style="display:flex;align-items:center;justify-content:space-between;">
-        <strong style="font-size:12px;color:#dbeafe;">帳號金鑰與同步狀態</strong>
-        <span id="mobile-shared-keys-status" style="font-size:11px;color:#93c5fd;font-weight:600;">載入中...</span>
-      </div>
-      <div style="font-size:11px;color:var(--text-secondary);">首次輸入之金鑰與所有多連結資料已存入帳號並自動同步。</div>
-    </div>
-
-    <div id="mobile-admin-box" class="admin-panel-box hidden">
-      <div style="display:flex;align-items:center;justify-content:space-between;">
-        <strong style="font-size:12px;color:#dbeafe;">管理員新增金鑰（自動存入帳戶同步）</strong>
-        <span class="role-pill admin-badge" style="font-size:10px;padding:2px 8px;">管理員</span>
-      </div>
-      <div class="key-box">
-        <input id="mobile-key-input" class="capsule-input" style="padding:9px 14px;font-size:13px;" placeholder="貼上 AIzaSy... 或 gsk_...">
-        <button class="pill-btn active spring-btn" onclick="quickAddKey('mobile-key-input')">新增</button>
-      </div>
-      <div id="mobile-shared-keys-list" class="key-chip-list"></div>
-      <div style="display:flex;gap:6px;">
-        <button class="pill-btn spring-btn" style="flex:1;justify-content:center;font-size:11px;padding:7px;" onclick="copyPermanentCodeSnippet()">複製永久程式碼（寫入軟體）</button>
-      </div>
-    </div>
-
-    <div id="mobile-quick-list" class="drawer-grid"></div>
-  </div>
-
-  <!-- 依序載入拆分後的 JS 模組 -->
-  <script src="js/config.js?v=1224"></script>
-  <script src="js/refresh-120hz.js?v=1224"></script>
-  <script src="js/auth-sync.js?v=1224"></script>
-  <script src="js/tools-services.js?v=1224"></script>
-  <script src="js/ai-chat.js?v=1224"></script>
-  <script src="js/app-launcher.js?v=1224"></script>
-  <script src="js/voice.js?v=1224"></script>
+  <!-- 介面互動、刪對話、頭像選單與設定刪除帳號整合控制器 -->
   <script>
-  function forceOpenAppsModal(e) {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-    const modal = document.getElementById('apps-modal');
-    if (!modal) return;
+    (function () {
+      'use strict';
 
-    // 確保帳號識別不為空
-    if (typeof currentUser !== 'undefined' && currentUser && !currentUser.email) {
-      try {
-        const saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
-        currentUser.email = (saved && saved.email) ? saved.email.toLowerCase() : 'guest@local';
-      } catch (err) {
-        currentUser.email = 'guest@local';
-      }
-    }
-
-    modal.classList.remove('hidden');
-    modal.classList.add('open');
-    modal.style.cssText = 'display:flex !important; position:fixed !important; inset:0 !important; z-index:9999 !important; opacity:1 !important; visibility:visible !important; pointer-events:auto !important;';
-
-    const card = modal.querySelector('.apps-modal-card');
-    if (card) {
-      card.style.cssText = 'display:flex !important; opacity:1 !important; transform:none !important; visibility:visible !important; pointer-events:auto !important;';
-    }
-
-    if (typeof refreshProfileBadges === 'function') {
-      try { refreshProfileBadges(); } catch (err) {}
-    }
-  }
-
-  window.openAppsModal = forceOpenAppsModal;
-
-  window.closeAppsModal = function () {
-    const modal = document.getElementById('apps-modal');
-    if (!modal) return;
-    modal.classList.remove('open');
-    modal.style.display = 'none';
-  };
-
-  // 直接綁定行動裝置觸控與點擊事件，避免被橫向滑動列吞掉
-  document.addEventListener('DOMContentLoaded', function () {
-    const btn = document.getElementById('ribbon-apps-btn');
-    if (btn) {
-      btn.addEventListener('touchend', function (e) {
-        forceOpenAppsModal(e);
-      }, { passive: false });
-    }
-  });
-</script>
-<script>
-  (function () {
-    var lastActionTs = 0;
-
-    function findQuickToolsContainer(startEl) {
-      var el = startEl;
-      var bestMatch = null;
-      while (el && el !== document.body && el !== document.documentElement) {
-        if (el.id === 'app-screen' || el.classList.contains('main-workspace') || el.classList.contains('top-bar')) {
-          break;
+      function resolveActiveEmail() {
+        if (typeof currentUser !== 'undefined' && currentUser && currentUser.email) {
+          return String(currentUser.email).trim().toLowerCase();
         }
-        var txt = el.textContent || '';
-        if (txt.indexOf('快捷工具與自動化指令') !== -1) {
-          bestMatch = el;
-          var idAndClass = ((el.id || '') + ' ' + (el.className || '')).toLowerCase();
-          if (/drawer|sheet|modal|panel|overlay|popup|card/.test(idAndClass)) {
-            return el;
+        try {
+          var saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
+          if (saved && saved.email) return String(saved.email).trim().toLowerCase();
+        } catch (e) {}
+        return '';
+      }
+
+      window.showToast = window.showToast || function (msg) {
+        var el = document.getElementById('toast-banner');
+        if (!el) return;
+        el.textContent = String(msg || '');
+        el.classList.add('show');
+        clearTimeout(window.__toastTimer);
+        window.__toastTimer = setTimeout(function () {
+          el.classList.remove('show');
+        }, 2600);
+      };
+
+      /* 1. 「刪對話」按鈕（位於 + 新話題旁，僅刪除對話紀錄） */
+      var clearArmTimer = null;
+      var isClearArmed = false;
+
+      function resetClearChatBtn() {
+        isClearArmed = false;
+        if (clearArmTimer) {
+          clearTimeout(clearArmTimer);
+          clearArmTimer = null;
+        }
+        var btn = document.getElementById('clear-chat-only-btn');
+        if (btn) {
+          btn.textContent = '刪對話';
+          btn.classList.remove('armed');
+        }
+      }
+
+      window.handleClearChatOnly = function (e) {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        var btn = document.getElementById('clear-chat-only-btn');
+        if (!isClearArmed) {
+          isClearArmed = true;
+          if (btn) {
+            btn.textContent = '確定刪對話？';
+            btn.classList.add('armed');
           }
+          clearArmTimer = setTimeout(resetClearChatBtn, 3500);
+          return;
         }
-        el = el.parentElement;
-      }
-      return bestMatch;
-    }
 
-    function forceHideQuickTools(targetEl) {
-      var container = targetEl || window.__qtContainer;
-      if (!container) {
-        var all = document.querySelectorAll('div, section, aside');
-        for (var i = 0; i < all.length; i++) {
-          var node = all[i];
-          if (node.id === 'app-screen' || node.classList.contains('main-workspace')) continue;
-          if ((node.textContent || '').indexOf('快捷工具與自動化指令') !== -1) {
-            var tagInfo = ((node.id || '') + ' ' + (node.className || '')).toLowerCase();
-            if (/drawer|sheet|modal|panel|overlay/.test(tagInfo)) {
-              container = node;
-              break;
+        resetClearChatBtn();
+
+        if (typeof messagesState !== 'undefined' && Array.isArray(messagesState)) {
+          messagesState.length = 0;
+        }
+        if (typeof chatHistory !== 'undefined' && Array.isArray(chatHistory)) {
+          chatHistory.length = 0;
+        }
+        var chatEl = document.getElementById('chat');
+        if (chatEl) {
+          chatEl.innerHTML = '';
+        }
+
+        try {
+          var keysToDelete = [];
+          for (var i = 0; i < localStorage.length; i++) {
+            var k = localStorage.key(i);
+            if (!k) continue;
+            if (/chat|message|history|topic|conversation/i.test(k) && !/session|key|app|vault|auth|user/i.test(k)) {
+              keysToDelete.push(k);
             }
           }
-        }
-      }
-
-      if (container) {
-        window.__qtContainer = container;
-        if (!container.dataset.qtOrigDisplay) {
-          var disp = window.getComputedStyle(container).display;
-          container.dataset.qtOrigDisplay = (disp && disp !== 'none') ? disp : 'flex';
-        }
-        container.classList.remove('open', 'active');
-        container.classList.add('hidden');
-        container.style.setProperty('display', 'none', 'important');
-        container.style.setProperty('visibility', 'hidden', 'important');
-        container.style.setProperty('pointer-events', 'none', 'important');
-
-        var parent = container.parentElement;
-        if (parent && parent !== document.body && parent.id !== 'app-screen' && !parent.classList.contains('main-workspace')) {
-          var pInfo = ((parent.id || '') + ' ' + (parent.className || '')).toLowerCase();
-          if (/overlay|backdrop|modal|drawer/.test(pInfo)) {
-            window.__qtOuterOverlay = parent;
-            parent.classList.remove('open', 'active');
-            parent.style.setProperty('display', 'none', 'important');
+          for (var j = 0; j < keysToDelete.length; j++) {
+            localStorage.removeItem(keysToDelete[j]);
           }
-        }
-      }
 
-      var backdrops = document.querySelectorAll('.drawer-backdrop, #drawer-backdrop, .modal-backdrop');
-      for (var j = 0; j < backdrops.length; j++) {
-        backdrops[j].classList.remove('open', 'active');
-        backdrops[j].style.setProperty('display', 'none', 'important');
-      }
-    }
-
-    function forceShowQuickTools() {
-      if (window.__qtOuterOverlay) {
-        window.__qtOuterOverlay.classList.remove('hidden');
-        window.__qtOuterOverlay.classList.add('open');
-        window.__qtOuterOverlay.style.setProperty('display', 'flex', 'important');
-        window.__qtOuterOverlay.style.setProperty('z-index', '9998', 'important');
-      }
-      var container = window.__qtContainer || document.getElementById('tools-drawer') || document.querySelector('.bottom-drawer');
-      if (container) {
-        window.__qtContainer = container;
-        container.classList.remove('hidden');
-        container.classList.add('open');
-        container.style.setProperty('display', container.dataset.qtOrigDisplay || 'flex', 'important');
-        container.style.setProperty('transform', 'translate3d(0, 0, 0)', 'important');
-        container.style.setProperty('visibility', 'visible', 'important');
-        container.style.setProperty('pointer-events', 'auto', 'important');
-        container.style.setProperty('z-index', '9999', 'important');
-      }
-    }
-
-    window.closeToolsDrawer = function () { forceHideQuickTools(); };
-    window.openToolsDrawer = function () { forceShowQuickTools(); };
-
-    function onGlobalTap(e) {
-      var now = Date.now();
-      if (now - lastActionTs < 250) return;
-
-      var target = e.target;
-      if (!target || !target.textContent) return;
-
-      var checkEl = target;
-      for (var depth = 0; depth < 3 && checkEl && checkEl !== document.body; depth++) {
-        var text = (checkEl.textContent || '').trim();
-        if (text === '關閉' || text === '✕' || text === '×') {
-          var box = findQuickToolsContainer(checkEl);
-          if (box) {
-            lastActionTs = now;
-            e.preventDefault();
-            e.stopPropagation();
-            forceHideQuickTools(box);
-            return;
+          var email = resolveActiveEmail();
+          if (email) {
+            var vaultKey = 'kashin_vault_' + email;
+            var rawVault = localStorage.getItem(vaultKey);
+            if (rawVault) {
+              var vault = JSON.parse(rawVault);
+              if (vault && typeof vault === 'object') {
+                vault.messages = [];
+                vault.chatHistory = [];
+                localStorage.setItem(vaultKey, JSON.stringify(vault));
+              }
+            }
           }
+        } catch (err) {}
+
+        if (typeof saveAccountVault === 'function') {
+          try { saveAccountVault(); } catch (err) {}
         }
-        if (text === '工具匣') {
-          var existing = window.__qtContainer || document.getElementById('tools-drawer') || document.querySelector('.bottom-drawer');
-          if (existing && (existing.style.display === 'none' || existing.classList.contains('hidden'))) {
-            lastActionTs = now;
-            e.preventDefault();
-            e.stopPropagation();
-            forceShowQuickTools();
-            return;
-          }
+        if (typeof renderChatMessages === 'function') {
+          try { renderChatMessages(); } catch (err) {}
         }
-        checkEl = checkEl.parentElement;
+        window.showToast('已清空所有對話（帳號與連結設定已保留）');
+      };
+
+      /* 2. 彈窗與工具匣安全開關 */
+      window.forceOpenAppsModal = function (e) {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        var modal = document.getElementById('apps-modal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        modal.classList.add('open');
+        modal.style.display = 'flex';
+        if (typeof refreshProfileBadges === 'function') {
+          try { refreshProfileBadges(); } catch (err) {}
+        }
+      };
+      window.openAppsModal = window.forceOpenAppsModal;
+
+      window.closeAppsModal = function (e) {
+        if (e && e.target && e.target.id !== 'apps-modal') return;
+        var modal = document.getElementById('apps-modal');
+        if (!modal) return;
+        modal.classList.remove('open');
+        modal.style.display = 'none';
+      };
+
+      window.openFeaturesModal = window.openFeaturesModal || function () {
+        var modal = document.getElementById('features-modal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        modal.classList.add('open');
+        modal.style.display = 'flex';
+      };
+
+      window.closeFeaturesModal = function (e) {
+        if (e && e.target && e.target.id !== 'features-modal') return;
+        var modal = document.getElementById('features-modal');
+        if (!modal) return;
+        modal.classList.remove('open');
+        modal.style.display = 'none';
+      };
+
+      window.openAdminUsersModal = window.openAdminUsersModal || function () {
+        var modal = document.getElementById('admin-users-modal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        modal.classList.add('open');
+        modal.style.display = 'flex';
+      };
+
+      window.closeAdminUsersModal = function (e) {
+        if (e && e.target && e.target.id !== 'admin-users-modal') return;
+        var modal = document.getElementById('admin-users-modal');
+        if (!modal) return;
+        modal.classList.remove('open');
+        modal.style.display = 'none';
+      };
+
+      window.openToolsDrawer = function () {
+        var drawer = document.getElementById('tools-drawer');
+        var backdrop = document.getElementById('drawer-backdrop');
+        if (backdrop) {
+          backdrop.classList.add('open');
+          backdrop.style.display = 'block';
+        }
+        if (drawer) {
+          drawer.classList.remove('hidden');
+          drawer.classList.add('open');
+          drawer.setAttribute('aria-hidden', 'false');
+        }
+      };
+
+      window.closeToolsDrawer = function () {
+        var drawer = document.getElementById('tools-drawer');
+        var backdrop = document.getElementById('drawer-backdrop');
+        if (drawer) {
+          drawer.classList.remove('open', 'active');
+          drawer.setAttribute('aria-hidden', 'true');
+        }
+        if (backdrop) {
+          backdrop.classList.remove('open', 'active');
+          backdrop.style.display = 'none';
+        }
+      };
+
+      window.triggerPresetPrompt = function (promptText) {
+        var inputEl = document.getElementById('input');
+        if (!inputEl) return;
+        inputEl.value = promptText;
+        if (typeof sendMessage === 'function') {
+          sendMessage();
+        }
+      };
+
+      window.runQuickRouteFromModal = function (mode) {
+        var origin = (document.getElementById('route-origin-input') || {}).value || '';
+        var dest = (document.getElementById('route-dest-input') || {}).value || '';
+        if (!dest.trim()) {
+          window.showToast('請輸入目的地名稱或地址');
+          return;
+        }
+        closeFeaturesModal();
+        var modeLabel = mode === 'walking' ? '步行' : (mode === 'transit' ? '大眾運輸' : '開車最短距離');
+        var prompt = origin.trim()
+          ? '請規劃從「' + origin.trim() + '」到「' + dest.trim() + '」的' + modeLabel + '路線（比對最短距離與最快時間並附轉彎路名）'
+          : '我要去「' + dest.trim() + '」，請規劃' + modeLabel + '路線（比對最短距離與最快時間並附轉彎路名）';
+        window.triggerPresetPrompt(prompt);
+      };
+
+      /* 3. 頭像選單、設定與「刪除帳號」 */
+      function syncAvatarMenuProfile() {
+        var nameEl = document.getElementById('menu-user-name');
+        var emailEl = document.getElementById('menu-user-email');
+        var picEl = document.getElementById('menu-user-avatar');
+        var roleEl = document.getElementById('menu-user-role');
+        var hzEl = document.getElementById('menu-hz-hint');
+
+        var userObj = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : null;
+        if (!userObj) {
+          try { userObj = JSON.parse(localStorage.getItem('kashin_google_session') || 'null'); } catch (e) {}
+        }
+
+        if (nameEl) nameEl.textContent = (userObj && userObj.name) ? userObj.name : '使用者';
+        if (emailEl) emailEl.textContent = (userObj && userObj.email) ? userObj.email : '本地模式';
+        if (picEl && userObj && userObj.picture) picEl.src = userObj.picture;
+        if (roleEl) {
+          var isAdmin = userObj && (userObj.role === 'admin' || userObj.isAdmin);
+          roleEl.textContent = isAdmin ? '● 管理員' : '已授權成員';
+        }
+        if (hzEl) {
+          hzEl.textContent = (window.__KASHIN_REFRESH_HZ__ || 120) + 'Hz';
+        }
+
+        var lowPower = localStorage.getItem('kashin_low_power_mode') === '1';
+        document.body.classList.toggle('low-power-static', lowPower);
+        var lpBtn = document.getElementById('toggle-low-power-btn');
+        if (lpBtn) lpBtn.textContent = lowPower ? '已開啟' : '已關閉';
       }
-    }
 
-    document.addEventListener('touchend', onGlobalTap, { capture: true, passive: false });
-    document.addEventListener('click', onGlobalTap, true);
-
-    window.addEventListener('load', function () {
-      setTimeout(function () {
-        var drawer = document.getElementById('tools-drawer') || document.querySelector('.bottom-drawer');
-        if (drawer && !drawer.classList.contains('open')) {
-          forceHideQuickTools(drawer);
+      window.openAvatarMenu = function (e) {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
         }
-      }, 300);
-    });
-  })();
-</script>
+        syncAvatarMenuProfile();
+        backToAvatarMain();
+        var overlay = document.getElementById('avatar-menu-overlay');
+        if (!overlay) return;
+        overlay.classList.add('open');
+        overlay.style.display = 'flex';
+      };
+
+      window.closeAvatarMenu = function (e) {
+        if (e && e.target && e.target.id !== 'avatar-menu-overlay') return;
+        var overlay = document.getElementById('avatar-menu-overlay');
+        if (!overlay) return;
+        overlay.classList.remove('open');
+        overlay.style.display = 'none';
+        hideDeleteAccountConfirm();
+      };
+
+      window.openAvatarSettingsView = function () {
+        document.getElementById('avatar-menu-main').style.display = 'none';
+        document.getElementById('avatar-menu-settings').style.display = 'flex';
+      };
+
+      window.backToAvatarMain = function () {
+        document.getElementById('avatar-menu-settings').style.display = 'none';
+        document.getElementById('avatar-menu-main').style.display = 'flex';
+        hideDeleteAccountConfirm();
+      };
+
+      window.toggleLowPowerMode = function () {
+        var nextState = localStorage.getItem('kashin_low_power_mode') !== '1';
+        localStorage.setItem('kashin_low_power_mode', nextState ? '1' : '0');
+        document.body.classList.toggle('low-power-static', nextState);
+        var btn = document.getElementById('toggle-low-power-btn');
+        if (btn) btn.textContent = nextState ? '已開啟' : '已關閉';
+        window.showToast(nextState ? '已開啟省電低動畫模式' : '已恢復標準瀑布流動畫');
+      };
+
+      window.menuActionApps = function () {
+        closeAvatarMenu();
+        window.forceOpenAppsModal();
+      };
+
+      window.menuActionFeatures = function () {
+        closeAvatarMenu();
+        window.openFeaturesModal();
+      };
+
+      window.menuActionSyncNow = async function () {
+        var hint = document.getElementById('menu-sync-hint');
+        if (hint) hint.textContent = '同步中...';
+        try {
+          if (typeof syncAccountWithCloud === 'function') await syncAccountWithCloud(true);
+          else if (typeof saveAccountVault === 'function') await saveAccountVault();
+          if (hint) hint.textContent = '已完成同步';
+          window.showToast('雲端雙向資料同步完成');
+        } catch (err) {
+          if (hint) hint.textContent = '同步失敗';
+        }
+      };
+
+      window.menuActionCopyDiag = function () {
+        var email = resolveActiveEmail() || 'guest';
+        var hz = (window.__KASHIN_REFRESH_HZ__ || 120) + 'Hz';
+        var info = 'Kashin Assistant | 帳號: ' + email + ' | 更新率: ' + hz + ' | 狀態: 正常運作';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(info).catch(function () {});
+        }
+        window.showToast('已複製系統診斷資訊');
+        closeAvatarMenu();
+      };
+
+      window.menuActionLogout = function () {
+        closeAvatarMenu();
+        if (typeof logoutUser === 'function') {
+          logoutUser();
+        } else {
+          localStorage.removeItem('kashin_google_session');
+          location.reload();
+        }
+      };
+
+      window.revealDeleteAccountConfirm = function () {
+        var box = document.getElementById('delete-account-confirm-box');
+        var input = document.getElementById('delete-account-input');
+        if (box) box.style.display = 'flex';
+        if (input) {
+          input.value = '';
+          input.focus();
+        }
+      };
+
+      window.hideDeleteAccountConfirm = function () {
+        var box = document.getElementById('delete-account-confirm-box');
+        var input = document.getElementById('delete-account-input');
+        if (box) box.style.display = 'none';
+        if (input) input.value = '';
+      };
+
+      window.executeDeleteAccount = async function () {
+        var input = document.getElementById('delete-account-input');
+        var typed = input ? String(input.value || '').trim() : '';
+        if (typed !== '刪除帳號') {
+          window.showToast('請完整輸入「刪除帳號」四個字以確認');
+          if (input) input.focus();
+          return;
+        }
+
+        var email = resolveActiveEmail();
+        var gasUrl = (typeof DEFAULT_GAS_CLOUD_URL !== 'undefined' && DEFAULT_GAS_CLOUD_URL)
+          ? DEFAULT_GAS_CLOUD_URL
+          : localStorage.getItem('kashin_cloud_sync_url');
+
+        if (gasUrl && email) {
+          try {
+            await fetch(gasUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({ action: 'delete_account', email: email })
+            });
+          } catch (err) {}
+        }
+
+        try {
+          if (email) {
+            localStorage.removeItem('kashin_vault_' + email);
+          }
+          var allKeys = [];
+          for (var i = 0; i < localStorage.length; i++) {
+            var k = localStorage.key(i);
+            if (k && /kashin/i.test(k)) allKeys.push(k);
+          }
+          for (var j = 0; j < allKeys.length; j++) {
+            localStorage.removeItem(allKeys[j]);
+          }
+        } catch (err) {}
+
+        try {
+          if (window.google && google.accounts && google.accounts.id) {
+            google.accounts.id.disableAutoSelect();
+          }
+        } catch (err) {}
+
+        closeAvatarMenu();
+        window.showToast('帳號與所有資料已永久刪除');
+        setTimeout(function () {
+          location.reload();
+        }, 600);
+      };
+
+      document.addEventListener('DOMContentLoaded', function () {
+        var appsBtn = document.getElementById('ribbon-apps-btn');
+        if (appsBtn) {
+          appsBtn.addEventListener('touchend', function (e) {
+            window.forceOpenAppsModal(e);
+          }, { passive: false });
+        }
+        if (localStorage.getItem('kashin_low_power_mode') === '1') {
+          document.body.classList.add('low-power-static');
+        }
+      }, { once: true });
+    })();
+  </script>
 </body>
 </html>
