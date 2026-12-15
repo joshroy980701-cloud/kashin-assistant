@@ -1,508 +1,213 @@
 /* =========================================================================
-   Kashin Assistant 深海曜石藍主題與低功耗硬體優化層
+   Kashin Assistant - 深海曜石藍低功耗主題 × 平面漸層實心按鈕 × 瀑布流動畫
    ========================================================================= */
 
 :root {
-  --bg-obsidian: #040812;
-  --surface-navy: rgba(10, 18, 36, 0.94);
-  --surface-elevated: rgba(15, 27, 51, 0.88);
-  --surface-input: rgba(7, 13, 27, 0.92);
-  --accent-primary: #2563eb;
-  --accent-deep: #1d4ed8;
-  --accent-sky: #38bdf8;
-  --text-primary: #f1f5f9;
+  --bg-deep: #070b14;
+  --bg-surface: #0f172a;
+  --bg-card: #131c31;
+  --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
-  --text-highlight: #dbeafe;
-  --border-subtle: rgba(148, 163, 184, 0.16);
-  --border-accent: rgba(59, 130, 246, 0.42);
+  --accent-blue: #2563eb;
+  --accent-indigo: #4f46e5;
 }
 
-/* 1. 確保所有 .hidden 元素絕對隱藏且不攔截點擊 */
-[hidden],
-.hidden {
-  display: none !important;
-  pointer-events: none !important;
-}
-
-/* 2. 全站深海藍基底與零延遲觸控 */
-html,
-body {
-  background: radial-gradient(circle at 18% 12%, #0c1c3d 0%, #060d1f 48%, #03060f 100%) !important;
-  background-color: #040812 !important;
-  color: var(--text-primary) !important;
-  touch-action: manipulation;
-  -webkit-font-smoothing: antialiased;
-}
-
-button,
-a,
-input,
-select,
-.pill-btn,
-.circle-icon-btn,
-.send-icon-btn,
-.spring-btn {
-  touch-action: manipulation;
-  cursor: pointer;
-}
-
-.feature-ribbon,
-.filter-group {
-  touch-action: pan-x manipulation;
-}
-
-/* 3. 硬體降載：全面關閉耗電的 backdrop-filter 即時模糊與重陰影，改用高質感微光邊框 */
-.obsidian-panel,
-.auth-card,
-.top-bar,
-.composer-bar,
-.desktop-sidebar,
-.apps-modal-card,
-.bottom-drawer,
-.context-menu-sheet,
-.msg-bubble,
-.shared-pool-box,
-.admin-panel-box,
-.app-connect-card {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: var(--surface-navy) !important;
-  border-color: var(--border-subtle) !important;
-  box-shadow: inset 0 1px 0 rgba(148, 163, 184, 0.08), 0 8px 24px rgba(2, 6, 23, 0.45) !important;
-}
-
-.app-connect-card,
-.shared-pool-box,
-.admin-panel-box {
-  background: var(--surface-elevated) !important;
-}
-
-/* 停用閒置無限循環動畫以降低 GPU/CPU 消耗 */
-.status-pulse,
-.wake-orb-ring,
-.stagger-item {
-  animation: none !important;
-  opacity: 1 !important;
-  transform: none !important;
-}
-
-#auth-screen:not(.hidden),
-#register-screen:not(.hidden),
-#app-screen:not(.hidden) {
-  opacity: 1 !important;
-  visibility: visible !important;
-}
-
-.status-pulse {
-  background: #38bdf8 !important;
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2) !important;
-}
-
-/* 4. 登入頁面 4893.png 品牌圖像容器 */
-.brand-orb {
-  width: 82px !important;
-  height: 82px !important;
-  padding: 0 !important;
-  border-radius: 22px !important;
-  overflow: hidden !important;
-  background: linear-gradient(145deg, #0f2347, #071126) !important;
-  border: 1.5px solid rgba(96, 165, 250, 0.45) !important;
-  box-shadow: 0 10px 26px rgba(3, 10, 28, 0.65), inset 0 1px 0 rgba(191, 219, 254, 0.25) !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-}
-
-.brand-orb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.brand-title {
-  color: #f8fafc !important;
-  letter-spacing: 0.01em;
-}
-
-/* 5. 深藍按鈕、漸層與輸入框質感 */
-.pill-btn {
-  background: rgba(15, 27, 51, 0.85) !important;
-  border: 1px solid rgba(148, 163, 184, 0.2) !important;
-  color: #e2e8f0 !important;
-  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease !important;
-}
-
-.pill-btn:hover {
-  background: rgba(23, 42, 78, 0.95) !important;
-  border-color: rgba(96, 165, 250, 0.45) !important;
-}
-
-.pill-btn.active,
-.gradient-accent,
-.send-icon-btn {
-  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 58%, #0284c7 100%) !important;
-  border: 1px solid rgba(147, 197, 253, 0.45) !important;
-  color: #ffffff !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
-}
-
-.pill-btn.danger {
-  background: rgba(127, 29, 29, 0.32) !important;
-  border-color: rgba(248, 113, 113, 0.35) !important;
-  color: #fecaca !important;
-}
-
-.circle-icon-btn {
-  background: rgba(15, 27, 51, 0.9) !important;
-  border: 1px solid rgba(96, 165, 250, 0.28) !important;
-  color: #dbeafe !important;
-}
-
-.capsule-input,
-.capsule-select,
-.search-pill,
-.composer-input {
-  background: var(--surface-input) !important;
-  border: 1px solid rgba(96, 165, 250, 0.24) !important;
-  color: #f1f5f9 !important;
-}
-
-.capsule-input:focus,
-.capsule-select:focus,
-.search-pill:focus,
-.composer-input:focus {
-  border-color: #38bdf8 !important;
-  outline: none !important;
-}
-
-/* 6. 徽章、角色標籤與對話氣泡深藍配色 */
-.role-pill,
-.admin-badge,
-.app-badge.connected {
-  background: rgba(37, 99, 235, 0.24) !important;
-  border: 1px solid rgba(96, 165, 250, 0.42) !important;
-  color: #dbeafe !important;
-}
-
-.badge-count {
-  background: #2563eb !important;
-  color: #ffffff !important;
-}
-
-.bound-link-preview {
-  background: rgba(15, 27, 51, 0.85) !important;
-  border: 1px solid rgba(59, 130, 246, 0.28) !important;
-}
-
-.msg-bubble.user {
-  background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%) !important;
-  border: 1px solid rgba(147, 197, 253, 0.35) !important;
-  color: #f8fafc !important;
-}
-
-.msg-bubble.bot {
-  background: rgba(11, 20, 40, 0.94) !important;
-  border: 1px solid rgba(96, 165, 250, 0.22) !important;
-  color: #e2e8f0 !important;
-}
-
-.voice-wave-bar {
-  background: #38bdf8 !important;
-}
-
-/* 7. 頂部工具列與聊天視窗層級 */
-.top-bar,
-.composer-bar {
-  position: relative;
-  z-index: 50;
-}
-
-.desktop-sidebar {
-  position: relative;
-  z-index: 45;
-}
-
-#chat {
-  position: relative;
-  z-index: 1;
-  overflow-anchor: none;
-  overscroll-behavior-y: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
-/* 8. 彈窗與工具匣開啟時的層級保護 */
-.modal-overlay.open,
-.modal-overlay.active {
-  display: flex !important;
-  z-index: 1000 !important;
-  opacity: 1 !important;
-  visibility: visible !important;
-  pointer-events: auto !important;
-}
-
-.modal-overlay.open .apps-modal-card,
-.modal-overlay.active .apps-modal-card,
-.modal-overlay.open .context-menu-sheet {
-  display: flex !important;
-  opacity: 1 !important;
-  transform: none !important;
-  visibility: visible !important;
-  pointer-events: auto !important;
-}
-
-/* 9. 精準路線演算比對卡片（深藍配色） */
-.route-compare-card {
-  align-self: flex-start;
-  max-width: min(94%, 520px);
-  padding: 12px 14px;
-  margin: 4px 0 10px;
-  border-radius: 18px;
-  background: rgba(10, 18, 36, 0.95);
-  border: 1px solid rgba(59, 130, 246, 0.4);
-}
-
-.route-option-row {
-  padding: 7px 10px;
-  margin-top: 6px;
-  border-radius: 12px;
-  background: rgba(6, 12, 26, 0.82);
-  border: 1px solid rgba(148, 163, 184, 0.14);
-}
-
-.route-badge-shortest {
-  font-size: 11px;
-  font-weight: 700;
-  color: #6ee7b7;
-}
-
-.route-badge-fastest {
-  font-size: 11px;
-  font-weight: 700;
-  color: #7dd3fc;
-}
-
-.route-steps-details {
-  margin-top: 8px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: rgba(30, 58, 138, 0.22);
-}
-
-/* 10. 頂部即時更新率徽章 */
-.hz-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  color: #93c5fd;
-  background: rgba(29, 78, 216, 0.22);
-  border: 1px solid rgba(96, 165, 250, 0.38);
-  user-select: none;
-}
-
-.hz-pill.high-hz {
-  color: #7dd3fc;
-  background: rgba(2, 132, 199, 0.22);
-  border-color: rgba(56, 189, 248, 0.42);
-}
-
-/* 11. 背景分頁待機時凍結所有轉場 */
-body.page-hidden *,
-body.page-hidden *::before,
-body.page-hidden *::after {
-  animation-play-state: paused !important;
-  transition: none !important;
-}
-/* 移除底部訊息輸入框的內部方框與聚焦邊框 */
-.composer-bar .composer-input,
-#input.composer-input {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  outline: none !important;
-  -webkit-appearance: none !important;
-  appearance: none !important;
-}
-
-.composer-bar .composer-input:focus,
-.composer-bar .composer-input:focus-visible,
-#input.composer-input:focus,
-#input.composer-input:focus-visible {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  outline: none !important;
-}
-/* 確保頂部功能列「連結應用程式」按鈕不被鄰近區塊遮擋且可立即點擊 */
-.feature-ribbon {
-  position: relative !important;
-  z-index: 80 !important;
-  pointer-events: auto !important;
-}
-
-#ribbon-apps-btn,
-.feature-ribbon .pill-btn {
-  position: relative !important;
-  z-index: 85 !important;
-  pointer-events: auto !important;
-  touch-action: manipulation !important;
-}
-
-/* 強制顯示連結應用程式彈窗與內部卡片 */
-#apps-modal.open {
-  display: flex !important;
-  z-index: 9999 !important;
-  opacity: 1 !important;
-  visibility: visible !important;
-  pointer-events: auto !important;
-}
-
-#apps-modal.open .apps-modal-card {
-  display: flex !important;
-  opacity: 1 !important;
-  transform: none !important;
-  visibility: visible !important;
-  pointer-events: auto !important;
-}
-/* 手機與 Android App 頂部安全距離：避開前鏡頭與狀態列 */
-@media (max-width: 768px) {
-  .main-workspace .top-bar,
-  header.top-bar {
-    margin-top: max(32px, calc(env(safe-area-inset-top, 0px) + 12px)) !important;
-  }
-
-  /* 彈窗開啟時同步避開頂部前鏡頭，避免右上角「關閉」按鈕被擋住 */
-  .modal-overlay.open .apps-modal-card {
-    margin-top: max(28px, env(safe-area-inset-top, 28px)) !important;
-    max-height: calc(100dvh - 44px) !important;
-  }
-}
-/* =========================================================================
-   【120Hz 滿幀硬體合成與長列表虛擬化優化】
-   ========================================================================= */
-
-/* 1. 隔離聊天視窗佈局計算，並提升為獨立 GPU 合成層 */
-#chat {
-  contain: layout style;
-  transform: translate3d(0, 0, 0);
-  will-change: scroll-position;
-}
-
-/* 2. 畫面外的對話氣泡自動跳過渲染（大幅降低滑動時的 CPU/GPU 負載） */
-.msg-row,
-.msg-bubble {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 72px;
-  contain: layout style paint;
-}
-
-/* 3. 精簡對話氣泡陰影計算，避免高更新率滑動時掉幀 */
-.msg-bubble,
-.pill-btn,
-.circle-icon-btn {
-  box-shadow: inset 0 1px 0 rgba(148, 163, 184, 0.1) !important;
-}
-
-/* 4. 彈窗與工具匣抽屜 GPU 位移合成（修正工具匣收合狀態被覆蓋導致關不掉的問題） */
-.apps-modal-card,
-.context-menu-sheet {
-  will-change: transform;
-  transform: translate3d(0, 0, 0);
-}
-
-.bottom-drawer:not(.open):not(.active),
-#tools-drawer:not(.open):not(.active) {
-  transform: translate3d(0, 110%, 0) !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
-.bottom-drawer.open,
-.bottom-drawer.active,
-#tools-drawer.open,
-#tools-drawer.active {
-  transform: translate3d(0, 0, 0) !important;
-  visibility: visible !important;
-  pointer-events: auto !important;
-}
-
-.drawer-backdrop:not(.open):not(.active),
-#drawer-backdrop:not(.open):not(.active) {
-  display: none !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
-.bottom-drawer .pill-btn,
-#tools-drawer .pill-btn {
-  position: relative;
-  z-index: 10;
-  pointer-events: auto !important;
-}
-/* =========================================================================
-   【WebView 零卡頓捲動與 GPU 合成修正】
-   ========================================================================= */
-
-/* 1. 關閉變動高度氣泡的 content-visibility，消除快速滑動時的高度重算跳幀 */
-.msg-row,
-.msg-bubble {
-  content-visibility: visible !important;
-  contain-intrinsic-size: none !important;
-  contain: style !important;
-}
-
-/* 2. 全面停用高耗能毛玻璃濾鏡與固定背景重繪 */
+/* 1. 全域低功耗重置：全面停用毛玻璃濾鏡與高耗能陰影 */
 *,
 *::before,
 *::after {
+  box-sizing: border-box;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
 }
 
+html,
 body {
-  background-attachment: scroll !important;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--bg-deep);
+  background-image: linear-gradient(180deg, #070b14 0%, #0b1222 100%);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Segoe UI", Roboto, sans-serif;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* 3. 啟用硬體獨立捲動層與單向觸控手勢，消除滑動延遲 */
-#chat,
-.apps-modal-body,
-.drawer-body {
-  overflow-y: auto !important;
-  -webkit-overflow-scrolling: touch !important;
-  overscroll-behavior-y: contain !important;
-  touch-action: pan-y !important;
-  will-change: scroll-position;
-  transform: translateZ(0);
+.hidden {
+  display: none !important;
 }
 
-/* 4. 滑動過程中暫停所有按鈕微動畫與陰影重繪 */
-body.is-scrolling .pill-btn,
-body.is-scrolling .circle-icon-btn,
-body.is-scrolling .msg-bubble {
-  transition: none !important;
-  animation: none !important;
+/* 2. 登入與審核畫面 */
+.screen-container {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background-color: var(--bg-deep);
+  z-index: 500;
 }
-/* =========================================================================
-   【平面漸層實心按鈕 × 低運算消耗 × 由下往上瀑布動畫】
-   ========================================================================= */
 
-/* 1. 全域按鈕重置為「平面漸層實心」：無邊框、無陰影、無濾鏡 */
+.auth-card {
+  width: 100%;
+  max-width: 380px;
+  background-image: linear-gradient(180deg, #131c31 0%, #0b1120 100%);
+  border-radius: 24px;
+  padding: 28px 22px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.auth-logo {
+  width: 76px;
+  height: 76px;
+  border-radius: 20px;
+  object-fit: cover;
+}
+
+.auth-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.auth-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.auth-status-text {
+  font-size: 12px;
+  color: #60a5fa;
+}
+
+.auth-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  justify-content: center;
+}
+
+/* 3. 主工作區與前鏡頭安全間距 */
+.main-workspace {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  max-width: 860px;
+  margin: 0 auto;
+  overflow: hidden;
+}
+
+.top-bar {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  margin: 6px 10px 0;
+  border-radius: 20px;
+  background-image: linear-gradient(180deg, #11192c 0%, #0c1322 100%);
+  position: relative;
+  z-index: 80;
+}
+
+.top-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.identity-row {
+  justify-content: space-between;
+}
+
+.avatar-trigger-area {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+  padding: 2px 6px 2px 2px;
+  border-radius: 999px;
+}
+
+.avatar-trigger-area:active {
+  transform: scale3d(0.96, 0.96, 1);
+}
+
+.user-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.user-name-text {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 84px;
+}
+
+.status-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hz-pill {
+  background-image: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  color: #38bdf8;
+}
+
+.role-pill {
+  background-image: linear-gradient(135deg, #2e1065 0%, #1e1b4b 100%);
+  color: #f472b6;
+}
+
+.top-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.feature-ribbon,
+.filter-row {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.feature-ribbon::-webkit-scrollbar,
+.filter-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* 4. 全域按鈕統一為「平面漸層實心按鈕」（無邊框、無陰影） */
 .pill-btn,
 .spring-btn,
 .circle-icon-btn,
-#send-btn,
-.send-btn,
-.primary-btn,
-.action-btn,
-.mode-btn,
-.top-bar button,
-.feature-ribbon button,
-.apps-modal-card button,
-.bottom-drawer button {
+button {
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -511,47 +216,528 @@ body.is-scrolling .msg-bubble {
   background-image: linear-gradient(135deg, #1e293b 0%, #131c31 100%) !important;
   background-color: #182238 !important;
   color: #f1f5f9 !important;
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
   transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease !important;
-  will-change: auto;
 }
 
-/* 2. 啟用中／主要操作按鈕：亮藍紫實心漸層 */
+/* 主要動作與啟用中按鈕：亮藍紫實心漸層 */
 .pill-btn.active,
-.mode-btn.active,
 .primary-btn,
 #ribbon-apps-btn,
-#send-btn,
-.send-btn {
+#send-btn {
   background-image: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%) !important;
   background-color: #2563eb !important;
   color: #ffffff !important;
-  font-weight: 600;
+  font-weight: 600 !important;
 }
 
-/* 3. 登出／移除／危險操作按鈕：深緋紅實心漸層 */
+/* 「+ 新話題」旁的「刪對話」按鈕 */
+#clear-chat-only-btn {
+  background-image: linear-gradient(135deg, #334155 0%, #1e293b 100%) !important;
+  color: #cbd5e1 !important;
+  padding: 7px 10px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+
+#clear-chat-only-btn.armed {
+  background-image: linear-gradient(135deg, #dc2626 0%, #991b1b 100%) !important;
+  color: #ffffff !important;
+  transform: scale3d(1.04, 1.04, 1);
+}
+
+/* 危險操作按鈕：深緋紅實心漸層 */
 .danger-btn,
-.logout-btn,
-button[onclick*="logout"],
-button[onclick*="remove"],
-button[onclick*="delete"] {
+.menu-danger-btn {
   background-image: linear-gradient(135deg, #991b1b 0%, #7f1d1d 100%) !important;
   background-color: #881337 !important;
   color: #ffe4e6 !important;
+  font-weight: 600 !important;
 }
 
-/* 4. 輕量化觸控按壓回饋（僅縮放 GPU 圖層） */
 .pill-btn:active,
 .spring-btn:active,
-.circle-icon-btn:active,
-#send-btn:active,
-.send-btn:active,
-.primary-btn:active {
+.circle-icon-btn:active {
   transform: scale3d(0.95, 0.95, 1) !important;
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
-/* 5. 由下往上瀑布流進場動畫（純 transform + opacity，結束自動釋放圖層） */
+.compact-pill {
+  padding: 6px 12px !important;
+  font-size: 12px !important;
+}
+
+.full-width-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+/* 5. 搜尋列與純色平面輸入框 */
+.search-pill-input,
+.flat-input {
+  width: 100%;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background-color: #090e1a !important;
+  color: #f8fafc !important;
+  border-radius: 12px;
+  padding: 9px 13px;
+  font-size: 13px;
+}
+
+.search-pill-input::placeholder,
+.flat-input::placeholder {
+  color: #64748b;
+}
+
+/* 6. 120Hz 零卡頓對話捲動區 */
+.chat-container {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  will-change: scroll-position;
+  transform: translateZ(0);
+}
+
+.msg-row {
+  display: flex;
+  flex-direction: column;
+  max-width: 88%;
+  content-visibility: visible !important;
+  contain: style !important;
+}
+
+.msg-row.user {
+  align-self: flex-end;
+}
+
+.msg-row.assistant {
+  align-self: flex-start;
+}
+
+.msg-bubble {
+  padding: 12px 15px;
+  border-radius: 18px;
+  font-size: 14px;
+  line-height: 1.55;
+  word-break: break-word;
+}
+
+.msg-row.user .msg-bubble {
+  background-image: linear-gradient(135deg, #2563eb 0%, #6d28d9 100%);
+  color: #ffffff;
+  border-bottom-right-radius: 4px;
+}
+
+.msg-row.assistant .msg-bubble {
+  background-image: linear-gradient(180deg, #151e33 0%, #101727 100%);
+  color: #f1f5f9;
+  border-bottom-left-radius: 4px;
+}
+
+/* 7. 底部輸入膠囊工具列（內部輸入框完全無外框、無聚焦邊框） */
+.composer-shell {
+  flex-shrink: 0;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  background-color: var(--bg-deep);
+}
+
+.composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  background-image: linear-gradient(180deg, #131c31 0%, #0e1525 100%);
+}
+
+.circle-icon-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 16px;
+}
+
+.composer-input,
+#input.composer-input,
+.composer-input:focus,
+#input.composer-input:focus,
+.composer-input:focus-visible,
+#input.composer-input:focus-visible {
+  flex: 1;
+  min-width: 0;
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  color: #f8fafc !important;
+  font-size: 14px;
+  line-height: 1.4;
+  resize: none;
+  padding: 6px 4px;
+  max-height: 110px;
+}
+
+.composer-input::placeholder {
+  color: #64748b;
+}
+
+/* 8. 彈窗與快捷工具抽屜 */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(3, 7, 18, 0.8);
+  padding: 14px;
+}
+
+.modal-overlay.open {
+  display: flex !important;
+}
+
+.apps-modal-card {
+  width: 100%;
+  max-width: 520px;
+  max-height: 86dvh;
+  display: flex;
+  flex-direction: column;
+  background-image: linear-gradient(180deg, #11192c 0%, #090e1a 100%);
+  border-radius: 22px;
+  overflow: hidden;
+  animation: kashinWaterfallRise 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  background-color: #0d1424;
+}
+
+.modal-header h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.apps-modal-body,
+.drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modal-section-card {
+  background-image: linear-gradient(135deg, #172138 0%, #101829 100%);
+  border-radius: 16px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.section-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f1f5f9;
+}
+
+.section-desc {
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.45;
+}
+
+.inline-btn-group,
+.quick-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bound-apps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 底部工具匣抽屜（開啟與收合精準控制） */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9980;
+  display: none;
+  background-color: rgba(3, 7, 18, 0.76);
+}
+
+.drawer-backdrop.open {
+  display: block !important;
+}
+
+.bottom-drawer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9985;
+  max-width: 640px;
+  max-height: 82dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background-image: linear-gradient(180deg, #11192c 0%, #090e1a 100%);
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+  padding-bottom: env(safe-area-inset-bottom, 12px);
+  transform: translate3d(0, 110%, 0);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.26s ease;
+}
+
+.bottom-drawer.open {
+  transform: translate3d(0, 0, 0) !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+/* 9. 頭像點擊彈出選單與設定／刪除帳號 */
+.avatar-menu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  background-color: rgba(3, 7, 18, 0.8);
+  padding: 16px;
+}
+
+.avatar-menu-overlay.open {
+  display: flex !important;
+}
+
+.avatar-menu-sheet {
+  width: 100%;
+  max-width: 420px;
+  background-image: linear-gradient(180deg, #111a2e 0%, #090e1a 100%);
+  border-radius: 22px;
+  padding: 16px;
+  margin-bottom: max(10px, env(safe-area-inset-bottom, 10px));
+  animation: kashinWaterfallRise 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.avatar-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background-image: linear-gradient(90deg, rgba(37, 99, 235, 0.18) 0%, rgba(15, 23, 42, 0) 100%);
+}
+
+.avatar-menu-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.avatar-menu-pic {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.avatar-menu-meta {
+  min-width: 0;
+}
+
+.avatar-menu-name {
+  color: #f8fafc;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.avatar-menu-email {
+  color: #94a3b8;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.avatar-menu-badge {
+  background-image: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.avatar-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menu-item-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 15px;
+  border-radius: 14px !important;
+  font-size: 14px;
+  text-align: left;
+}
+
+.menu-arrow {
+  color: #64748b;
+  font-size: 18px;
+}
+
+.menu-sub-hint {
+  color: #60a5fa;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.menu-logout-btn {
+  background-image: linear-gradient(135deg, #334155 0%, #1e293b 100%) !important;
+  margin-top: 4px;
+}
+
+.settings-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.settings-back-btn {
+  border-radius: 10px !important;
+  padding: 6px 12px !important;
+  font-size: 13px !important;
+  color: #93c5fd !important;
+}
+
+.settings-title {
+  color: #f8fafc;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.settings-group-card,
+.settings-danger-card {
+  border-radius: 14px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-group-card {
+  background-image: linear-gradient(135deg, #172138 0%, #101829 100%);
+}
+
+.settings-danger-card {
+  background-image: linear-gradient(135deg, #27131a 0%, #170d14 100%);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-label {
+  color: #f1f5f9;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-danger-title {
+  color: #fda4af;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.settings-desc {
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.delete-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.delete-confirm-warn {
+  color: #fecdd3;
+  font-size: 12px;
+}
+
+.delete-confirm-input {
+  width: 100%;
+  background-color: #090e1a;
+  color: #ffffff;
+  border: none !important;
+  outline: none !important;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.delete-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 10. 由下往上瀑布進場動畫（純 GPU transform + opacity，低功耗設計） */
 @keyframes kashinWaterfallRise {
   0% {
     opacity: 0;
@@ -563,52 +749,64 @@ button[onclick*="delete"] {
   }
 }
 
-.top-bar .pill-btn,
-.feature-ribbon .pill-btn,
-.filter-row .pill-btn,
-.msg-row,
-.apps-modal-card .app-card,
-.bottom-drawer .tool-item,
-.bottom-drawer .quick-card {
-  animation: kashinWaterfallRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+body:not(.low-power-static) .feature-ribbon .pill-btn,
+body:not(.low-power-static) .filter-row .pill-btn,
+body:not(.low-power-static) .msg-row,
+body:not(.low-power-static) .modal-overlay.open .waterfall-item,
+body:not(.low-power-static) .bottom-drawer.open .tool-item,
+body:not(.low-power-static) .avatar-menu-overlay.open .waterfall-item {
+  animation: kashinWaterfallRise 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
-/* 依序錯開延遲時間，形成由下往上的瀑布層次感 */
-.feature-ribbon .pill-btn:nth-child(1),
-.filter-row .pill-btn:nth-child(1),
-.bottom-drawer .tool-item:nth-child(1),
-.apps-modal-card .app-card:nth-child(1) { animation-delay: 0.02s; }
+body:not(.low-power-static) .feature-ribbon .pill-btn:nth-child(1),
+body:not(.low-power-static) .filter-row .pill-btn:nth-child(1),
+body:not(.low-power-static) .waterfall-item:nth-child(1),
+body:not(.low-power-static) .tool-item:nth-child(1) { animation-delay: 0.02s; }
 
-.feature-ribbon .pill-btn:nth-child(2),
-.filter-row .pill-btn:nth-child(2),
-.bottom-drawer .tool-item:nth-child(2),
-.apps-modal-card .app-card:nth-child(2) { animation-delay: 0.05s; }
+body:not(.low-power-static) .feature-ribbon .pill-btn:nth-child(2),
+body:not(.low-power-static) .filter-row .pill-btn:nth-child(2),
+body:not(.low-power-static) .waterfall-item:nth-child(2),
+body:not(.low-power-static) .tool-item:nth-child(2) { animation-delay: 0.05s; }
 
-.feature-ribbon .pill-btn:nth-child(3),
-.filter-row .pill-btn:nth-child(3),
-.bottom-drawer .tool-item:nth-child(3),
-.apps-modal-card .app-card:nth-child(3) { animation-delay: 0.08s; }
+body:not(.low-power-static) .feature-ribbon .pill-btn:nth-child(3),
+body:not(.low-power-static) .filter-row .pill-btn:nth-child(3),
+body:not(.low-power-static) .waterfall-item:nth-child(3),
+body:not(.low-power-static) .tool-item:nth-child(3) { animation-delay: 0.08s; }
 
-.feature-ribbon .pill-btn:nth-child(4),
-.filter-row .pill-btn:nth-child(4),
-.bottom-drawer .tool-item:nth-child(4),
-.apps-modal-card .app-card:nth-child(4) { animation-delay: 0.11s; }
+body:not(.low-power-static) .feature-ribbon .pill-btn:nth-child(4),
+body:not(.low-power-static) .waterfall-item:nth-child(4),
+body:not(.low-power-static) .tool-item:nth-child(4) { animation-delay: 0.11s; }
 
-.feature-ribbon .pill-btn:nth-child(5),
-.bottom-drawer .tool-item:nth-child(5),
-.apps-modal-card .app-card:nth-child(5) { animation-delay: 0.14s; }
+body:not(.low-power-static) .waterfall-item:nth-child(5) { animation-delay: 0.14s; }
+body:not(.low-power-static) .waterfall-item:nth-child(6) { animation-delay: 0.17s; }
 
-.bottom-drawer .tool-item:nth-child(n+6),
-.apps-modal-card .app-card:nth-child(n+6) { animation-delay: 0.17s; }
-
-/* 6. 省電保護：手指快速滑動或系統開啟減少動態效果時，自動停用進場動畫 */
-body.is-scrolling .msg-row {
+/* 滑動與省電狀態保護 */
+body.is-scrolling .msg-row,
+body.low-power-static * {
   animation: none !important;
+  transition: none !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
+/* 輕量提示氣泡 */
+.toast-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  transform: translate3d(-50%, 14px, 0);
+  background-image: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 9px 16px;
+  border-radius: 999px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 11000;
+  white-space: nowrap;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.toast-banner.show {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0);
 }
