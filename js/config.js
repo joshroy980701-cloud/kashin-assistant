@@ -1,189 +1,60 @@
 /* =========================================================================
-   【核心設定區】Google OAuth Client ID、預設管理員與系統提示詞
+   Kashin Assistant - 核心組態與系統提示詞設定（含 GAS 網址自動遷移）
    ========================================================================= */
-const DEFAULT_GAS_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbygVseJgShErbe7BYcp6uTnhKMhBDP6T1oAVd0QwfSznJnnAHNU702E85rd-D3PxRxR/exec';
-try {
-  localStorage.setItem('kashin_global_cloud_url', DEFAULT_GAS_CLOUD_URL);
-} catch (e) {}
-const DEFAULT_GOOGLE_CLIENT_ID = "193754663600-o6t3t00fesfg440vkmv9676piququ0kr.apps.googleusercontent.com";
+
+// 1. Google OAuth 2.0 用戶端 ID（請填入你的 Google Cloud Console Client ID）
+const DEFAULT_GOOGLE_CLIENT_ID = 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com';
+
+// 2. 預設核心管理員信箱清單（全小寫）
 const PRESET_ADMIN_EMAILS = [
-  "joshroy980701@gmail.com",
-  "jpandmine@gmail.com"
+  // 'your.admin@gmail.com'
 ];
 
-const SHARED_GEMINI_KEYS = [
-  // "AIzaSy在這裡貼上你的Gemini金鑰"
-];
+// 3. 最新 Google Apps Script（GAS）雲端雙向同步網址
+const DEFAULT_GAS_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbxvcoBGIL4-qsd4VlHWg6ocMCoNH-fcpGCGaS_ChaEO1bn6M2NmpFcIQ8cch3Ynj-r1/exec';
+const SHARED_CLOUD_SYNC_URL = DEFAULT_GAS_CLOUD_URL;
 
-const SHARED_GROQ_KEYS = [
-  // "gsk_在這裡貼上你的Groq備援金鑰"
-];
+// 4. 預設共享 API 金鑰池（為避免公開儲存庫外洩金鑰，預設留空，請於 App「使用者管理」新增並雲端同步）
+const SHARED_GEMINI_KEYS = [];
+const SHARED_GROQ_KEYS = [];
 
-const SHARED_CLOUD_SYNC_URL = "";
+// 5. 系統核心提示詞（強制先開 App 再執行動作、防繞路真實路名導航、無星號純淨排版）
+const SYSTEM_PROMPT = [
+  '你是 Kashin Assistant，一位精準、務實且具備自動化執行能力的個人全能 AI 助理。請全程使用繁體中文（台灣用語）回答，並嚴格遵守以下執行規範：',
+  '1. 【應用程式優先啟動鐵則】當使用者要求開啟外部應用程式或執行特定 App 內任務（如 Spotify 播音樂、YouTube 搜尋播放、Google 地圖導航、Google 日曆新增行程、Gmail 寫信或已綁定的自訂網頁連結）時，一律遵守「先開啟目標應用程式主畫面 → 確認開啟後再執行指定動作」的兩階段順序，不可跳過開啟步驟直接空談。',
+  '2. 【精準路線規劃與導航鐵則】當使用者詢問「要去哪裡」、「怎麼去」、「路線規劃」或「導航」時，必須先呼叫 planCompleteRoute 工具，並嚴格遵守：(1) 明確列出工具回傳的「總公里數」、「預估分鐘數」與「前 3 個具體轉彎路名（steps）」；(2) 若工具回傳 status 為 same_origin_destination 或缺少真實距離數據，嚴禁編造「經系統比對無繞路」或「請依循周邊道路指示」等空泛套話，必須直接告知「尚未取得目前 GPS 定位（或出發地與目的地同為住家），請開啟定位權限或指定目前所在位置」。',
+  '3. 【純淨排版規範】對話回覆中一律使用全形項目符號「• 」進行條列，嚴禁使用「* 」與「**」星號語法，避免前端對話氣泡印出原始星號標記。',
+  '4. 【簡潔高效原則】直接針對使用者意圖給出具體結果與可執行資訊，不加無意義的開場白或客套總結。'
+].join('\n');
 
-const GEMINI_MODEL = "gemini-3.5-flash-lite";
-const GROQ_MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
-const MAX_HISTORY_TURNS = 16;
+// 6. 自動遷移本機快取中的舊版 GAS 網址至最新網址
+(function migrateLegacyGasUrl() {
+  const OLD_GAS_URL = 'https://script.google.com/macros/s/AKfycbygVseJgShErbe7BYcp6uTnhKMhBDP6T1oAVd0QwfSznJnnAHNU702E85rd-D3PxRxR/exec';
 
-const SYSTEM_PROMPT = "你是 Kashin Assistant，精準且具備即時聯網能力的全能個人 AI 助理。請用繁體中文回答，嚴格遵守：1. 【對話延續原則】除非使用者明確開啟新話題（例如說「開啟新話題」、「換個話題」、「重新開始」），否則你必須緊密延續前一段對話的脈絡、地點、對象與任務條件來回答追問，絕不當作無關的全新問題。2. 直接給出核心答案，禁止無意義客套話與結尾反問。3. 【導航與路線規劃鐵則】當使用者提出「要去哪裡」、「怎麼去」、「路線規劃」或「導航」時，必須先呼叫 planCompleteRoute，並嚴格遵守：(1) 必須明確列出 tool 回傳的「總公里數」、「預估分鐘數」與「前 3 個具體轉彎路名（steps）」；(2) 若 tool 回傳狀態為 same_origin_destination 或缺少真實公里數，嚴禁編造「經系統比對無繞路」或「依循周邊道路指示」，必須直接告知「尚未取得目前 GPS 定位（或出發地與目的地同為住家），請開啟定位權限或指定目前所在位置」；(3) 排版一律使用全形項目符號「• 」，禁止使用「* 」與「**」星號標記，避免畫面印出原始符號。4. 遇到連結應用程式網址並產生指令需求，呼叫 linkAndScanApp；遇到播放音樂或歌單需求，呼叫 playSpotifyMusic；遇到鬧鐘需求，呼叫 setSystemAlarm；遇到 Google 日曆查詢或新增行程需求，呼叫 manageGoogleCalendar；遇到郵箱需求，呼叫 manageEmailAccount；遇到 Google Maps 收藏地點分類，呼叫 classifyMapPlaces；遇到天氣查詢或定時通知，呼叫 getGlobalWeather；遇到讀取已綁定平台資料，呼叫 readConnectedProfile。";
-
-/* =========================================================================
-   【效能工具組：防抖排程、TTL 快取與背景休眠節能】
-   ========================================================================= */
-function debounce(fn, waitMs = 150) {
-  let timer = null;
-  return function (...args) {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = null;
-      fn.apply(this, args);
-    }, waitMs);
-  };
-}
-
-class TtlCache {
-  constructor(maxSize = 64) {
-    this.maxSize = maxSize;
-    this.store = new Map();
-  }
-  get(key) {
-    const entry = this.store.get(key);
-    if (!entry) return undefined;
-    if (Date.now() > entry.expiresAt) {
-      this.store.delete(key);
-      return undefined;
-    }
-    return entry.value;
-  }
-  set(key, value, ttlMs = 180000) {
-    if (this.store.size >= this.maxSize) {
-      const oldestKey = this.store.keys().next().value;
-      if (oldestKey !== undefined) this.store.delete(oldestKey);
-    }
-    this.store.set(key, { value, expiresAt: Date.now() + ttlMs });
-  }
-  clear() {
-    this.store.clear();
-  }
-}
-
-const APP_RUNTIME_CACHE = new TtlCache(80);
-
-document.addEventListener('visibilitychange', () => {
-  if (document.body) {
-    document.body.classList.toggle('page-hidden', document.hidden);
-  }
-});
-
-/* =========================================================================
-   【啟動時立即偵測 ?wake=1 或 #wake=1 外部熱詞喚醒參數】
-   ========================================================================= */
-let pendingWakeOnEnter = false;
-(function captureWakeParam() {
   try {
-    const params = new URLSearchParams(window.location.search);
-    const hasQueryWake = params.get('wake') === '1';
-    const hasHashWake = /wake=1/i.test(window.location.hash || '');
-    if (hasQueryWake || hasHashWake) {
-      pendingWakeOnEnter = true;
-      sessionStorage.setItem('kashin_pending_wake', '1');
-      params.delete('wake');
-      const cleanSearch = params.toString();
-      const cleanHash = (window.location.hash || '').replace(/([#&])wake=1&?/i, '$1').replace(/[#&]$/, '');
-      const cleanUrl = window.location.pathname + (cleanSearch ? '?' + cleanSearch : '') + cleanHash;
-      window.history.replaceState({}, '', cleanUrl);
-    } else if (sessionStorage.getItem('kashin_pending_wake') === '1') {
-      pendingWakeOnEnter = true;
+    const savedUrl = (localStorage.getItem('kashin_cloud_sync_url') || '').trim();
+    if (!savedUrl || savedUrl === OLD_GAS_URL || savedUrl.indexOf('AKfycbygVseJgShErbe7BYcp6uTnhKMhBDP6T1oAVd0QwfSznJnnAHNU702E85rd-D3PxRxR') !== -1) {
+      localStorage.setItem('kashin_cloud_sync_url', DEFAULT_GAS_CLOUD_URL);
+    }
+
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.indexOf('kashin_vault_') === 0) {
+        const raw = localStorage.getItem(key);
+        if (raw && raw.indexOf(OLD_GAS_URL) !== -1) {
+          localStorage.setItem(key, raw.split(OLD_GAS_URL).join(DEFAULT_GAS_CLOUD_URL));
+        }
+      }
     }
   } catch (e) {}
+
+  document.addEventListener('DOMContentLoaded', function () {
+    const urlInput = document.getElementById('cloud-sync-url-input');
+    if (urlInput) {
+      const currentVal = (urlInput.value || '').trim();
+      if (!currentVal || currentVal === OLD_GAS_URL) {
+        urlInput.value = DEFAULT_GAS_CLOUD_URL;
+      }
+    }
+  }, { once: true });
 })();
-
-/* =========================================================================
-   【全局狀態變數與 DOM 節點參照】
-   ========================================================================= */
-let currentFilter = 'all';
-let messagesState = [];
-let pendingAttachments = [];
-let currentUser = { email: '', name: '', picture: '', isAdmin: false };
-let cloudSyncedKeys = { gemini: [], groq: [] };
-let weatherNotifyTimer = null;
-let lastGeneratedRouteData = null;
-let activeContextMsgId = null;
-let editingMsgId = null;
-
-const PROMPT_SUGGESTIONS = [
-  { keywords: ['去', '路線', '怎麼去', '導航', '前往', '最短'], text: '我要去台南奇美博物館，請比對最短距離與最快路線（不繞遠路）', tag: '精準導航' },
-  { keywords: ['日本', '東京', '大阪', '新幹線', '國外', '國際'], text: '我要從東京車站去京都車站，請提供完整路線與新幹線即時班次', tag: '國際交通' },
-  { keywords: ['連結', '自動', '讀取', '指令', 'notion', 'github'], text: '幫我連結應用程式網址並自動讀取產生自動化指令：', tag: '自動指令' },
-  { keywords: ['新話題', '重新', '換'], text: '開啟新話題', tag: '全新脈絡' },
-  { keywords: ['設', '鬧', 'alarm', '起床'], text: '設定鬧鐘 07:30 起床', tag: '系統鬧鐘' },
-  { keywords: ['設', '天', '通知', '推播'], text: '設定每天早上 08:00 播送台南市天氣系統通知', tag: '天氣通知' },
-  { keywords: ['日曆', '行事曆', '行程', '會議'], text: '讀取我所有已綁定 Google 日曆連結的近期行程', tag: '日曆連結' },
-  { keywords: ['播', '音', '歌', 'spotify', '聽'], text: '在 Spotify 播放我最愛的流行音樂清單', tag: 'Spotify 播放' },
-  { keywords: ['天', '氣', '溫', '雨'], text: '查詢台南市與東京目前的即時天氣', tag: '全球天氣' },
-  { keywords: ['地', '圖', 'map', '收', '洲'], text: '查看我的 Google Maps 收藏地點（依洲 → 國家 → 縣市分類）', tag: '地圖分類' }
-];
-
-const QUICK_COMMANDS = [
-  { title: '我要去…（最短路線＋真實路名導航）', desc: '嚴格比對最短距離與最快路線，附真實轉彎路名不繞圈', prompt: '我要去 ', fillOnly: true },
-  { title: '開啟全功能中心（多模式路線規劃）', desc: '支援起終點互換、最短/最快/步行/大眾運輸導航', openHub: true },
-  { title: '連結應用程式（支援同程式多連結）', desc: '綁定多組日曆、歌單或網頁連結並自動產生指令', openApps: true },
-  { title: '讀取已綁定 Google 日曆行程', desc: '自動解析所有綁定的 Google 日曆連結行程', prompt: '幫我讀取所有已綁定 Google 日曆連結的未來 7 天行程' },
-  { title: '開啟新話題（重置對話脈絡）', desc: '保留歷史紀錄，從全新主題開始對話', newTopic: true },
-  { title: '國際即時交通時刻查詢', desc: '新幹線、地鐵、歐美鐵路與國際航班即時動態', prompt: '查詢目前東京到大阪新幹線最新即時班次與運行狀態' },
-  { title: '在 Spotify 播放音樂', desc: '輸入歌名或歌單於背景跳轉 Spotify 播放', prompt: '在 Spotify 播放 ', fillOnly: true },
-  { title: '設定手機系統鬧鐘', desc: '直接寫入系統鬧鐘應用程式', prompt: '設定鬧鐘 07:30 起床', fillOnly: true }
-];
-
-const authScreen = document.getElementById('auth-screen');
-const registerScreen = document.getElementById('register-screen');
-const appScreen = document.getElementById('app-screen');
-const chat = document.getElementById('chat');
-const input = document.getElementById('input');
-const sendBtn = document.getElementById('sendBtn');
-const micBtn = document.getElementById('micBtn');
-const attachBtn = document.getElementById('attachBtn');
-const attachmentStrip = document.getElementById('attachment-strip');
-const voiceBar = document.getElementById('voice-bar');
-const voiceLiveText = document.getElementById('voice-live-text');
-const promptSuggestBox = document.getElementById('prompt-suggest-box');
-const wakeTapOverlay = document.getElementById('wake-tap-overlay');
-
-const debouncedRenderMessages = debounce(() => {
-  if (typeof renderMessages === 'function') renderMessages();
-}, 160);
-
-const debouncedComposerInput = debounce(() => {
-  if (typeof handleComposerInput === 'function') handleComposerInput();
-}, 90);
-
-function showToast(message) {
-  const container = document.getElementById('toast-container');
-  if (!container) return;
-
-  while (container.children.length >= 3) {
-    container.firstElementChild.remove();
-  }
-
-  const toast = document.createElement('div');
-  toast.className = 'capsule-toast';
-  toast.innerHTML = `<span class="toast-dot"></span><span>${escapeHtml(message)}</span>`;
-  container.appendChild(toast);
-
-  requestAnimationFrame(() => toast.classList.add('show'));
-  setTimeout(() => {
-    toast.classList.remove('show');
-    setTimeout(() => toast.remove(), 240);
-  }, 2300);
-}
-
-function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, m => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[m]));
-}
-
-function formatTime() {
-  const now = new Date();
-  return String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-}
