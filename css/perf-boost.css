@@ -443,3 +443,46 @@ body.page-hidden *::after {
   z-index: 10;
   pointer-events: auto !important;
 }
+/* =========================================================================
+   【WebView 零卡頓捲動與 GPU 合成修正】
+   ========================================================================= */
+
+/* 1. 關閉變動高度氣泡的 content-visibility，消除快速滑動時的高度重算跳幀 */
+.msg-row,
+.msg-bubble {
+  content-visibility: visible !important;
+  contain-intrinsic-size: none !important;
+  contain: style !important;
+}
+
+/* 2. 全面停用高耗能毛玻璃濾鏡與固定背景重繪 */
+*,
+*::before,
+*::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body {
+  background-attachment: scroll !important;
+}
+
+/* 3. 啟用硬體獨立捲動層與單向觸控手勢，消除滑動延遲 */
+#chat,
+.apps-modal-body,
+.drawer-body {
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior-y: contain !important;
+  touch-action: pan-y !important;
+  will-change: scroll-position;
+  transform: translateZ(0);
+}
+
+/* 4. 滑動過程中暫停所有按鈕微動畫與陰影重繪 */
+body.is-scrolling .pill-btn,
+body.is-scrolling .circle-icon-btn,
+body.is-scrolling .msg-bubble {
+  transition: none !important;
+  animation: none !important;
+}
