@@ -8,8 +8,8 @@
   <title>Kashin Assistant</title>
   <link rel="icon" type="image/png" href="4893.png">
   <link rel="apple-touch-icon" href="4893.png">
-  <link rel="stylesheet" href="css/style.css?v=1244">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1244">
+  <link rel="stylesheet" href="css/style.css?v=1245">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1245">
   <style>
     @media (max-width: 768px) {
       #app-screen,
@@ -470,15 +470,15 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1244"></script>
-  <script src="js/refresh-120hz.js?v=1244"></script>
-  <script src="js/auth-sync.js?v=1244"></script>
-  <script src="js/tools-services.js?v=1244"></script>
-  <script src="js/app-launcher.js?v=1244"></script>
-  <script src="js/ai-chat.js?v=1244"></script>
-  <script src="js/voice.js?v=1244"></script>
+  <script src="js/config.js?v=1245"></script>
+  <script src="js/refresh-120hz.js?v=1245"></script>
+  <script src="js/auth-sync.js?v=1245"></script>
+  <script src="js/tools-services.js?v=1245"></script>
+  <script src="js/app-launcher.js?v=1245"></script>
+  <script src="js/ai-chat.js?v=1245"></script>
+  <script src="js/voice.js?v=1245"></script>
 
-  <!-- 全功能統一整合引擎（全來源金鑰自動萃取、真實 API 錯誤回報、無損聯集合併、輕量雲端同步） -->
+  <!-- 全功能統一整合引擎（獨立錯誤診斷、移除金鑰持久化黑名單、無損聯集合併） -->
   <script>
     (function () {
       'use strict';
@@ -496,6 +496,7 @@
         messages: [],
         geminiKeys: [],
         groqKeys: [],
+        removedKeys: [],
         boundApps: [],
         savedPlaces: [],
         approvedUsers: [],
@@ -505,6 +506,19 @@
         searchQuery: '',
         isSending: false
       };
+
+      function loadRemovedKeys() {
+        try {
+          var raw = JSON.parse(localStorage.getItem('kashin_removed_keys') || '[]');
+          if (Array.isArray(raw)) state.removedKeys = raw;
+        } catch (e) {}
+      }
+
+      function saveRemovedKeys() {
+        try {
+          localStorage.setItem('kashin_removed_keys', JSON.stringify(state.removedKeys));
+        } catch (e) {}
+      }
 
       function normalizeUrl(raw) {
         return String(raw || '').trim().replace(/^http:\/\//i, 'https://').replace(/^Https:\/\//, 'https://');
@@ -547,9 +561,6 @@
         return '';
       }
 
-      /* =====================================================================
-         全來源金鑰自動萃取與正規化（解決物件包裝、多鍵名、localStorage 殘留）
-         ===================================================================== */
       function extractKeyString(entry) {
         if (!entry) return '';
         if (typeof entry === 'string') return entry.trim();
@@ -563,6 +574,7 @@
       function registerRawKey(rawEntry) {
         var clean = extractKeyString(rawEntry);
         if (!clean || clean.length < 16 || clean.indexOf('YOUR_') !== -1) return;
+        if (state.removedKeys.indexOf(clean) !== -1) return;
         if (clean.indexOf('gsk_') === 0) {
           if (state.groqKeys.indexOf(clean) === -1) state.groqKeys.push(clean);
         } else if (clean.indexOf('AIza') === 0) {
@@ -571,7 +583,7 @@
       }
 
       function harvestAllAvailableKeys() {
-        // 1. 清理 state 內部可能混入的物件格式金鑰
+        loadRemovedKeys();
         var prevGemini = state.geminiKeys.slice();
         var prevGroq = state.groqKeys.slice();
         state.geminiKeys = [];
@@ -579,7 +591,6 @@
         prevGemini.forEach(registerRawKey);
         prevGroq.forEach(registerRawKey);
 
-        // 2. 掃描 config.js 或其他 JS 模組定義的全域金鑰變數
         var globalCandidates = [
           window.SHARED_GEMINI_KEYS, window.GEMINI_KEYS, window.GEMINI_API_KEYS, window.DEFAULT_GEMINI_KEYS,
           window.SHARED_GROQ_KEYS, window.GROQ_KEYS, window.GROQ_API_KEYS, window.DEFAULT_GROQ_KEYS,
@@ -596,11 +607,10 @@
         var singleGlobals = [window.GEMINI_API_KEY, window.DEFAULT_GEMINI_KEY, window.GROQ_API_KEY, window.DEFAULT_GROQ_KEY];
         singleGlobals.forEach(registerRawKey);
 
-        // 3. 掃描 localStorage 所有儲存區中的 AIza... 與 gsk_... 金鑰
         try {
           for (var idx = 0; idx < localStorage.length; idx++) {
             var storageKey = localStorage.key(idx);
-            if (!storageKey) continue;
+            if (!storageKey || storageKey === 'kashin_removed_keys') continue;
             var rawVal = localStorage.getItem(storageKey) || '';
             var geminiMatches = rawVal.match(/AIza[0-9A-Za-z\-_]{25,}/g);
             if (geminiMatches) geminiMatches.forEach(registerRawKey);
@@ -1032,6 +1042,12 @@
         var added = 0;
         parts.forEach(function (k) {
           var clean = k.trim();
+          if (!clean) return;
+          var rmIdx = state.removedKeys.indexOf(clean);
+          if (rmIdx !== -1) {
+            state.removedKeys.splice(rmIdx, 1);
+            saveRemovedKeys();
+          }
           if (clean.indexOf('gsk_') === 0 && state.groqKeys.indexOf(clean) === -1) {
             state.groqKeys.push(clean);
             added++;
@@ -1051,11 +1067,21 @@
       };
 
       window.removeAdminApiKey = function (type, idx) {
-        if (type === 'Groq') state.groqKeys.splice(idx, 1);
-        else state.geminiKeys.splice(idx, 1);
+        var removedKey = '';
+        if (type === 'Groq') {
+          removedKey = state.groqKeys[idx] || '';
+          state.groqKeys.splice(idx, 1);
+        } else {
+          removedKey = state.geminiKeys[idx] || '';
+          state.geminiKeys.splice(idx, 1);
+        }
+        if (removedKey && state.removedKeys.indexOf(removedKey) === -1) {
+          state.removedKeys.push(removedKey);
+          saveRemovedKeys();
+        }
         renderAllListsAndChat();
         window.pushCloudVault(false);
-        window.showToast('已移除金鑰');
+        window.showToast('已永久移除該組金鑰');
       };
 
       window.triggerAttachmentUpload = function () {
@@ -1214,14 +1240,14 @@
       };
 
       /* =====================================================================
-         AI 呼叫引擎：自動萃取全來源金鑰 + 多模型備援 + 顯示真實錯誤原因
+         AI 呼叫引擎：逐一記錄每組金鑰真實錯誤碼（不再互相覆蓋）
          ===================================================================== */
       async function callAiModel(userText, attachments) {
         harvestAllAvailableKeys();
 
         var totalKeys = state.geminiKeys.length + state.groqKeys.length;
         if (totalKeys === 0) {
-          return '目前記憶體與雲端快取中共有 0 組有效金鑰。請點擊上方「使用者管理」貼上 AIzaSy... 或 gsk_... 金鑰並按新增，或先點「連結應用程式 → 立即從雲端拉取」。';
+          return '目前有效金鑰為 0 組。請點擊上方「使用者管理」貼上新的 AIzaSy... 或 gsk_... 金鑰並按新增。';
         }
 
         var sysPrompt = (typeof SYSTEM_PROMPT !== 'undefined' && SYSTEM_PROMPT)
@@ -1242,7 +1268,7 @@
           sysPrompt += '\n使用者已收藏的地點清單：' + placeSummary;
         }
 
-        var lastErrorDetail = '';
+        var errorLogs = [];
 
         if (state.geminiKeys.length > 0) {
           var parts = [{ text: userText || '請解析這些圖片內容' }];
@@ -1264,6 +1290,7 @@
           var geminiModels = ['gemini-2.5-flash', 'gemini-2.0-flash'];
           for (var k = 0; k < state.geminiKeys.length; k++) {
             var apiKey = state.geminiKeys[k];
+            var keyTag = 'Gemini #' + (k + 1) + ' (' + apiKey.slice(0, 6) + '..' + apiKey.slice(-4) + ')';
             for (var m = 0; m < geminiModels.length; m++) {
               var modelName = geminiModels[m];
               try {
@@ -1280,8 +1307,7 @@
                 if (!resp.ok || (json && json.error)) {
                   var errCode = (json && json.error && json.error.code) ? json.error.code : resp.status;
                   var errMsg = (json && json.error && json.error.message) ? json.error.message : 'HTTP ' + resp.status;
-                  lastErrorDetail = 'Gemini [' + errCode + '] ' + errMsg;
-                  // 若為金鑰本身無效或被封鎖，直接換下一組金鑰，不重複試同組金鑰的第二個模型
+                  errorLogs.push(keyTag + ' [' + errCode + ']: ' + errMsg);
                   if (errCode === 400 || errCode === 403) break;
                   continue;
                 }
@@ -1292,7 +1318,7 @@
                   return reply.replace(/\*\*/g, '').replace(/^\* /gm, '• ');
                 }
               } catch (e) {
-                lastErrorDetail = 'Gemini 連線例外：' + String(e && e.message ? e.message : e);
+                errorLogs.push(keyTag + ' 網路例外: ' + String(e && e.message ? e.message : e));
               }
             }
           }
@@ -1300,12 +1326,14 @@
 
         if (state.groqKeys.length > 0) {
           for (var g = 0; g < state.groqKeys.length; g++) {
+            var gKey = state.groqKeys[g];
+            var gTag = 'Groq #' + (g + 1) + ' (' + gKey.slice(0, 7) + '..' + gKey.slice(-4) + ')';
             try {
               var gResp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/json',
-                  'Authorization': 'Bearer ' + state.groqKeys[g]
+                  'Authorization': 'Bearer ' + gKey
                 },
                 body: JSON.stringify({
                   model: 'llama-3.3-70b-versatile',
@@ -1318,7 +1346,7 @@
               var gJson = await gResp.json();
               if (!gResp.ok || (gJson && gJson.error)) {
                 var gMsg = (gJson && gJson.error && gJson.error.message) ? gJson.error.message : 'HTTP ' + gResp.status;
-                lastErrorDetail = 'Groq [' + gResp.status + '] ' + gMsg;
+                errorLogs.push(gTag + ' [' + gResp.status + ']: ' + gMsg);
                 continue;
               }
               var gReply = gJson && gJson.choices && gJson.choices[0] && gJson.choices[0].message
@@ -1328,12 +1356,12 @@
                 return gReply.replace(/\*\*/g, '').replace(/^\* /gm, '• ');
               }
             } catch (e) {
-              lastErrorDetail = 'Groq 連線例外：' + String(e && e.message ? e.message : e);
+              errorLogs.push(gTag + ' 網路例外: ' + String(e && e.message ? e.message : e));
             }
           }
         }
 
-        return '已偵測到 ' + totalKeys + ' 組 API 金鑰（Gemini ' + state.geminiKeys.length + ' 組、Groq ' + state.groqKeys.length + ' 組），但全部呼叫失敗。\n錯誤原因：' + (lastErrorDetail || '模型未回傳內容');
+        return '已偵測到 ' + totalKeys + ' 組 API 金鑰，但全部呼叫失敗：\n' + errorLogs.join('\n');
       }
 
       window.handleUnifiedSendMessage = async function () {
