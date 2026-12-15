@@ -1,5 +1,5 @@
 /* =========================================================================
-   Kashin Assistant - 深海曜石藍低功耗主題 × 平面漸層實心按鈕 × 瀑布流動畫
+   Kashin Assistant - 深海曜石藍低功耗主題 × 邊框版圖示 × 平面漸層實心按鈕
    ========================================================================= */
 
 :root {
@@ -38,6 +38,31 @@ body {
 
 .hidden {
   display: none !important;
+}
+
+/* 全域統一邊框版線條圖示樣式（無填色、1.8px 圓角筆觸） */
+.ui-icon {
+  width: 17px;
+  height: 17px;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.circle-icon-btn .ui-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.icon-label-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* 2. 登入與審核畫面 */
@@ -113,7 +138,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 10px 10px;
   margin: 6px 10px 0;
   border-radius: 20px;
   background-image: linear-gradient(180deg, #11192c 0%, #0c1322 100%);
@@ -135,7 +160,7 @@ body {
 .avatar-trigger-area {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   min-width: 0;
   cursor: pointer;
   padding: 2px 6px 2px 2px;
@@ -161,7 +186,7 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 84px;
+  max-width: 78px;
 }
 
 .status-pill {
@@ -186,7 +211,7 @@ body {
 .top-right-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -201,6 +226,12 @@ body {
 .feature-ribbon::-webkit-scrollbar,
 .filter-row::-webkit-scrollbar {
   display: none;
+}
+
+/* 第二列四顆按鈕微調內距，確保手機螢幕完整顯示不裁切 */
+.feature-ribbon .pill-btn {
+  padding: 7px 10px !important;
+  font-size: 12.5px !important;
 }
 
 /* 4. 全域按鈕統一為「平面漸層實心按鈕」（無邊框、無陰影） */
@@ -226,7 +257,6 @@ button {
   transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease !important;
 }
 
-/* 主要動作與啟用中按鈕：亮藍紫實心漸層 */
 .pill-btn.active,
 .primary-btn,
 #ribbon-apps-btn,
@@ -237,7 +267,6 @@ button {
   font-weight: 600 !important;
 }
 
-/* 「+ 新話題」旁的「刪對話」按鈕 */
 #clear-chat-only-btn {
   background-image: linear-gradient(135deg, #334155 0%, #1e293b 100%) !important;
   color: #cbd5e1 !important;
@@ -252,7 +281,6 @@ button {
   transform: scale3d(1.04, 1.04, 1);
 }
 
-/* 危險操作按鈕：深緋紅實心漸層 */
 .danger-btn,
 .menu-danger-btn {
   background-image: linear-gradient(135deg, #991b1b 0%, #7f1d1d 100%) !important;
@@ -278,8 +306,35 @@ button {
   justify-content: center;
 }
 
-/* 5. 搜尋列與純色平面輸入框 */
-.search-pill-input,
+/* 5. 搜尋列（含邊框版放大鏡圖示）與純色平面輸入框 */
+.search-input-wrap {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.search-lead-icon {
+  position: absolute;
+  left: 12px;
+  width: 15px;
+  height: 15px;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.search-pill-input {
+  width: 100%;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background-color: #090e1a !important;
+  color: #f8fafc !important;
+  border-radius: 12px;
+  padding: 9px 13px 9px 34px;
+  font-size: 13px;
+}
+
 .flat-input {
   width: 100%;
   border: none !important;
@@ -349,7 +404,7 @@ button {
   border-bottom-left-radius: 4px;
 }
 
-/* 7. 底部輸入膠囊工具列（內部輸入框完全無外框、無聚焦邊框） */
+/* 7. 底部輸入膠囊工具列 */
 .composer-shell {
   flex-shrink: 0;
   padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
@@ -373,7 +428,11 @@ button {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-size: 16px;
+}
+
+#voice-btn.recording {
+  background-image: linear-gradient(135deg, #dc2626 0%, #991b1b 100%) !important;
+  color: #ffffff !important;
 }
 
 .composer-input,
@@ -489,7 +548,6 @@ button {
   gap: 8px;
 }
 
-/* 底部工具匣抽屜（開啟與收合精準控制） */
 .drawer-backdrop {
   position: fixed;
   inset: 0;
