@@ -8,8 +8,8 @@
   <title>Kashin Assistant</title>
   <link rel="icon" type="image/png" href="4893.png">
   <link rel="apple-touch-icon" href="4893.png">
-  <link rel="stylesheet" href="css/style.css?v=1240">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1240">
+  <link rel="stylesheet" href="css/style.css?v=1241">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1241">
   <style>
     @media (max-width: 768px) {
       #app-screen,
@@ -470,18 +470,21 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1240"></script>
-  <script src="js/refresh-120hz.js?v=1240"></script>
-  <script src="js/auth-sync.js?v=1240"></script>
-  <script src="js/tools-services.js?v=1240"></script>
-  <script src="js/app-launcher.js?v=1240"></script>
-  <script src="js/ai-chat.js?v=1240"></script>
-  <script src="js/voice.js?v=1240"></script>
+  <script src="js/config.js?v=1241"></script>
+  <script src="js/refresh-120hz.js?v=1241"></script>
+  <script src="js/auth-sync.js?v=1241"></script>
+  <script src="js/tools-services.js?v=1241"></script>
+  <script src="js/app-launcher.js?v=1241"></script>
+  <script src="js/ai-chat.js?v=1241"></script>
+  <script src="js/voice.js?v=1241"></script>
 
-  <!-- 全功能統一整合引擎（雲端雙向拉取解包、複數圖片、麥克風、AI 對話、頂端標籤篩選） -->
+  <!-- 全功能統一整合引擎（新版 GAS 網址自動遷移、雲端拉取解包、複數圖片、麥克風、AI 對話） -->
   <script>
     (function () {
       'use strict';
+
+      var NEW_GAS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbzNUS4eN_wNzolnBvu8trlbANKxuwdyRfbXS94Rdp1E4FGp4F9yjzupxQ7fepUVCjtT/exec';
+      var OLD_GAS_ID_TOKEN = 'AKfycbxvcoBGIL4-qsd4VlHWg6ocMCoNH-fcpGCGaS_ChaEO1bn6M2NmpFcIQ8cch3Ynj-r1';
 
       var OUTLINE_MIC_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><path d="M12 17v4M8 21h8"></path></svg>';
       var OUTLINE_STOP_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>';
@@ -499,10 +502,24 @@
         isSending: false
       };
 
+      function normalizeUrl(raw) {
+        return String(raw || '').trim().replace(/^http:\/\//i, 'https://').replace(/^Https:\/\//, 'https://');
+      }
+
       function getGasUrl() {
-        var fromCfg = (typeof DEFAULT_GAS_CLOUD_URL !== 'undefined' && DEFAULT_GAS_CLOUD_URL) ? DEFAULT_GAS_CLOUD_URL : '';
-        var fromStorage = (localStorage.getItem('kashin_cloud_sync_url') || '').trim();
-        return fromStorage || fromCfg || 'https://script.google.com/macros/s/AKfycbxvcoBGIL4-qsd4VlHWg6ocMCoNH-fcpGCGaS_ChaEO1bn6M2NmpFcIQ8cch3Ynj-r1/exec';
+        var fromStorage = normalizeUrl(localStorage.getItem('kashin_cloud_sync_url') || '');
+        if (fromStorage && fromStorage.indexOf(OLD_GAS_ID_TOKEN) !== -1) {
+          localStorage.setItem('kashin_cloud_sync_url', NEW_GAS_ENDPOINT);
+          return NEW_GAS_ENDPOINT;
+        }
+        var fromCfg = (typeof DEFAULT_GAS_CLOUD_URL !== 'undefined' && DEFAULT_GAS_CLOUD_URL)
+          ? normalizeUrl(DEFAULT_GAS_CLOUD_URL)
+          : '';
+        var resolved = fromStorage || fromCfg || NEW_GAS_ENDPOINT;
+        if (!fromStorage) {
+          try { localStorage.setItem('kashin_cloud_sync_url', resolved); } catch (e) {}
+        }
+        return resolved;
       }
 
       function resolveActiveEmail() {
@@ -535,9 +552,6 @@
           .replace(/"/g, '&quot;');
       }
 
-      /* =====================================================================
-         A. 本機保險箱存取與 GAS 雲端完整拉取/解包/渲染
-         ===================================================================== */
       function loadLocalVaultIntoState() {
         var email = resolveActiveEmail();
         var raw = email ? localStorage.getItem('kashin_vault_' + email) : null;
@@ -555,7 +569,6 @@
           } catch (e) {}
         }
 
-        // 合併組態檔內建預設金鑰（若有）
         if (typeof SHARED_GEMINI_KEYS !== 'undefined' && Array.isArray(SHARED_GEMINI_KEYS)) {
           SHARED_GEMINI_KEYS.forEach(function (k) {
             if (k && state.geminiKeys.indexOf(k) === -1) state.geminiKeys.push(k);
@@ -593,7 +606,7 @@
         var gasUrl = getGasUrl();
         var badge = document.getElementById('sync-status-badge');
         if (!email || !gasUrl) return;
-        if (badge) badge.textContent = '狀態：正在從雲端拉取資料...';
+        if (badge) badge.textContent = '狀態：正在從新雲端網址拉取資料...';
 
         try {
           var res = await fetch(gasUrl, {
@@ -624,15 +637,15 @@
             persistStateToLocalVault();
             renderAllListsAndChat();
 
-            if (badge) badge.textContent = '狀態：已同步雲端（' + new Date().toLocaleTimeString('zh-TW', { hour12: false }) + '）';
-            if (notifyUser) window.showToast('已從雲端成功拉取所有資料');
+            if (badge) badge.textContent = '狀態：已同步新雲端（' + new Date().toLocaleTimeString('zh-TW', { hour12: false }) + '）';
+            if (notifyUser) window.showToast('已從新 GAS 雲端成功拉取所有資料');
           } else {
-            if (badge) badge.textContent = '狀態：雲端尚無舊紀錄（已就緒）';
-            if (notifyUser) window.showToast('雲端連線正常，目前尚無備份紀錄');
+            if (badge) badge.textContent = '狀態：新雲端已連線（尚無舊備份紀錄）';
+            if (notifyUser) window.showToast('新 GAS 雲端連線正常，目前尚無舊備份紀錄');
           }
         } catch (err) {
-          if (badge) badge.textContent = '狀態：雲端連線異常，已使用本機資料';
-          if (notifyUser) window.showToast('雲端拉取失敗，請檢查 GAS 部署權限');
+          if (badge) badge.textContent = '狀態：雲端連線異常，請確認 GAS 部署權限設為所有人';
+          if (notifyUser) window.showToast('雲端拉取失敗，請確認 GAS 存取權限為「所有人」');
         }
       };
 
@@ -673,9 +686,6 @@
       window.syncAccountWithCloud = window.pullCloudVaultAndRender;
       window.saveAccountVault = function () { return window.pushCloudVault(false); };
 
-      /* =====================================================================
-         B. 頂端標籤篩選、搜尋、對話氣泡渲染（支援雙擊收藏）
-         ===================================================================== */
       window.setChatFilter = function (filterMode, btnEl) {
         state.activeFilter = filterMode || 'all';
         var btns = document.querySelectorAll('.filter-row .pill-btn');
@@ -751,7 +761,6 @@
       function renderAllListsAndChat() {
         renderChatMessages();
 
-        // 渲染已綁定應用程式清單
         var appsListEl = document.getElementById('bound-apps-list');
         if (appsListEl) {
           if (state.boundApps.length === 0) {
@@ -772,7 +781,6 @@
           }
         }
 
-        // 渲染金鑰清單
         var keysListEl = document.getElementById('admin-keys-list');
         if (keysListEl) {
           var allKeys = state.geminiKeys.map(function (k, i) { return { type: 'Gemini', key: k, idx: i }; })
@@ -791,7 +799,6 @@
           }
         }
 
-        // 渲染成員清單
         var usersListEl = document.getElementById('admin-users-list');
         if (usersListEl) {
           if (state.approvedUsers.length === 0) {
@@ -809,13 +816,14 @@
 
       window.saveCloudSyncUrl = function () {
         var input = document.getElementById('cloud-sync-url-input');
-        var val = input ? String(input.value || '').trim() : '';
+        var val = input ? normalizeUrl(input.value) : '';
         if (!val) {
           window.showToast('請輸入有效的 /exec 網址');
           return;
         }
+        input.value = val;
         localStorage.setItem('kashin_cloud_sync_url', val);
-        window.showToast('已儲存雲端同步網址');
+        window.showToast('已儲存新雲端同步網址');
         window.pullCloudVaultAndRender(true);
       };
 
@@ -873,9 +881,6 @@
         window.showToast('已移除金鑰');
       };
 
-      /* =====================================================================
-         C. 單張與複數圖片上傳、縮圖預覽與移除
-         ===================================================================== */
       window.triggerAttachmentUpload = function () {
         var fileInput = document.getElementById('file-upload-input');
         if (fileInput) {
@@ -967,9 +972,6 @@
         }).join('');
       }
 
-      /* =====================================================================
-         D. 麥克風語音辨識（全邊框版圖示狀態切換）
-         ===================================================================== */
       var speechRec = null;
       var isRecordingVoice = false;
 
@@ -1034,9 +1036,6 @@
         }
       };
 
-      /* =====================================================================
-         E. 統一訊息傳送引擎（支援文字 + 複數圖片 + Gemini/Groq 金鑰自動輪替）
-         ===================================================================== */
       async function callAiModel(userText, attachments) {
         var sysPrompt = (typeof SYSTEM_PROMPT !== 'undefined' && SYSTEM_PROMPT)
           ? SYSTEM_PROMPT
@@ -1049,7 +1048,6 @@
           sysPrompt += '\n使用者已綁定的應用程式清單：' + appSummary;
         }
 
-        // 1. 優先使用 Gemini API（支援複數圖片視覺辨識與多金鑰自動切換）
         if (state.geminiKeys.length > 0) {
           var parts = [{ text: userText || '請解析這些圖片內容' }];
           for (var i = 0; i < attachments.length; i++) {
@@ -1090,7 +1088,6 @@
           }
         }
 
-        // 2. 備援使用 Groq API（純文字高速回應）
         if (state.groqKeys.length > 0) {
           for (var g = 0; g < state.groqKeys.length; g++) {
             try {
@@ -1176,9 +1173,6 @@
         window.showToast('已開啟新話題輸入');
       };
 
-      /* =====================================================================
-         F. 登入狀態、刪對話、彈窗開關與頭像選單（設定 -> 刪除帳號）
-         ===================================================================== */
       window.enterMainWorkspace = function (userObj) {
         if (userObj && userObj.email) {
           window.currentUser = userObj;
@@ -1262,7 +1256,7 @@
           isAdmin: true,
           status: 'approved'
         });
-        window.showToast('已登入並同步雲端資料：' + email);
+        window.showToast('已登入並同步新雲端資料：' + email);
       };
 
       var clearArmTimer = null;
@@ -1295,7 +1289,7 @@
       window.forceOpenAppsModal = function (e) {
         if (e) { e.preventDefault(); e.stopPropagation(); }
         var urlInput = document.getElementById('cloud-sync-url-input');
-        if (urlInput && !urlInput.value) urlInput.value = getGasUrl();
+        if (urlInput) urlInput.value = getGasUrl();
         renderAllListsAndChat();
         var modal = document.getElementById('apps-modal');
         if (!modal) return;
@@ -1423,9 +1417,9 @@
         if (hint) hint.textContent = '已完成同步';
       };
       window.menuActionCopyDiag = function () {
-        var info = 'Kashin Assistant | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 更新率: ' + (window.__KASHIN_REFRESH_HZ__ || 120) + 'Hz';
+        var info = 'Kashin Assistant | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | GAS: ' + getGasUrl() + ' | 更新率: ' + (window.__KASHIN_REFRESH_HZ__ || 120) + 'Hz';
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(info).catch(function () {});
-        window.showToast('已複製系統狀態資訊');
+        window.showToast('已複製系統狀態與新 GAS 網址資訊');
         closeAvatarMenu();
       };
       window.menuActionLogout = function () {
@@ -1483,6 +1477,8 @@
       };
 
       document.addEventListener('DOMContentLoaded', function () {
+        getGasUrl();
+
         var inputEl = document.getElementById('input');
         if (inputEl) {
           inputEl.addEventListener('keydown', function (e) {
