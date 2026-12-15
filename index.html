@@ -11,8 +11,8 @@
   <title>Kashin Assistant</title>
   <link rel="icon" type="image/png" href="4893.png">
   <link rel="apple-touch-icon" href="4893.png">
-  <link rel="stylesheet" href="css/style.css?v=1247">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1247">
+  <link rel="stylesheet" href="css/style.css?v=1248">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1248">
   <style>
     @media (max-width: 768px) {
       #app-screen,
@@ -36,12 +36,51 @@
       overflow-y: auto !important;
       -webkit-overflow-scrolling: touch !important;
     }
+
+    /* 修正底部輸入膠囊與輸入框對齊、防折行裁切、自動增高 */
+    .composer-shell {
+      padding: 8px 12px max(12px, env(safe-area-inset-bottom, 12px)) !important;
+      box-sizing: border-box !important;
+    }
+    .composer-bar {
+      display: flex !important;
+      align-items: flex-end !important;
+      gap: 8px !important;
+      padding: 6px 8px !important;
+      min-height: 50px !important;
+      box-sizing: border-box !important;
+    }
+    .composer-bar .circle-icon-btn {
+      flex: 0 0 38px !important;
+      width: 38px !important;
+      height: 38px !important;
+      min-width: 38px !important;
+      min-height: 38px !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+    }
     .composer-bar .composer-input,
     #input.composer-input,
     .composer-bar .composer-input:focus,
     #input.composer-input:focus,
     .composer-bar .composer-input:focus-visible,
     #input.composer-input:focus-visible {
+      flex: 1 1 auto !important;
+      min-width: 0 !important;
+      width: 100% !important;
+      height: 38px;
+      min-height: 38px !important;
+      max-height: 120px !important;
+      line-height: 22px !important;
+      padding: 8px 4px !important;
+      margin: 0 !important;
+      font-size: 15px !important;
+      resize: none !important;
+      overflow-y: auto !important;
+      box-sizing: border-box !important;
       background: transparent !important;
       border: none !important;
       box-shadow: none !important;
@@ -49,6 +88,61 @@
       -webkit-appearance: none !important;
       appearance: none !important;
     }
+    #input.composer-input::placeholder {
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      opacity: 0.65 !important;
+    }
+
+    /* 訊息氣泡長按互動回饋與選單 */
+    .msg-bubble {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      transition: transform 0.14s ease, opacity 0.14s ease;
+    }
+    .msg-bubble.pressing {
+      transform: scale(0.97);
+      opacity: 0.86;
+    }
+    .msg-context-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 7, 18, 0.68);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 9999;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px 14px max(22px, env(safe-area-inset-bottom, 22px));
+    }
+    .msg-context-overlay.open {
+      display: flex;
+    }
+    .msg-context-sheet {
+      width: 100%;
+      max-width: 440px;
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 20px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55);
+    }
+    .msg-context-preview {
+      font-size: 13px;
+      color: #94a3b8;
+      padding: 6px 10px 10px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     .google-btn-wrap {
       min-height: 44px;
       display: flex;
@@ -77,7 +171,7 @@
     <div class="auth-card waterfall-item">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h1 class="auth-title">Kashin Assistant</h1>
-      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1247）</p>
+      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1248）</p>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
@@ -114,7 +208,7 @@
           <span id="user-name" class="user-name-text">使用者</span>
         </div>
         <span id="hz-badge" class="status-pill hz-pill">120Hz</span>
-        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1247</span>
+        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1248</span>
         <span id="role-badge" class="status-pill role-pill">● 管理員</span>
         <div class="top-right-actions">
           <button type="button" class="pill-btn spring-btn" onclick="startNewTopic()">+ 新話題</button>
@@ -144,7 +238,7 @@
             <circle cx="11" cy="11" r="7"></circle>
             <path d="m20 20-3.5-3.5"></path>
           </svg>
-          <input id="chat-search-input" type="search" class="search-pill-input" placeholder="即時篩選對話內容（雙擊訊息可收藏）..." oninput="filterChatMessages(this.value)">
+          <input id="chat-search-input" type="search" class="search-pill-input" placeholder="搜尋對話（長按或雙擊訊息可收藏與複製）..." oninput="filterChatMessages(this.value)">
         </div>
       </div>
     </header>
@@ -152,12 +246,12 @@
     <!-- 對話訊息捲動區 -->
     <main id="chat" class="chat-container"></main>
 
-    <!-- 底部輸入膠囊工具列（支援複數圖片預覽、麥克風語音、傳送） -->
+    <!-- 底部輸入膠囊工具列 -->
     <footer class="composer-shell">
       <div id="attachment-preview-strip" class="attachment-preview-strip" style="display:none;"></div>
       <div class="composer-bar">
         <input id="file-upload-input" type="file" accept="image/*,.pdf,.txt,.csv,.json" multiple style="display:none;" onchange="handleFilesSelected(event)">
-        <button type="button" class="circle-icon-btn spring-btn" onclick="triggerAttachmentUpload()" title="新增單張或複數圖片/檔案" aria-label="新增圖片">
+        <button type="button" class="circle-icon-btn spring-btn" onclick="triggerAttachmentUpload()" title="新增圖片或檔案" aria-label="新增圖片">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 5v14M5 12h14"></path>
           </svg>
@@ -169,7 +263,7 @@
             <path d="M12 17v4M8 21h8"></path>
           </svg>
         </button>
-        <textarea id="input" class="composer-input" rows="1" placeholder="輸入指令、問題，或選取多張圖片..."></textarea>
+        <textarea id="input" class="composer-input" rows="1" placeholder="輸入指令或問題..." oninput="autoResizeComposerInput()"></textarea>
         <button id="send-btn" type="button" class="circle-icon-btn primary-btn spring-btn" onclick="handleUnifiedSendMessage()" title="送出" aria-label="送出">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 19V5"></path>
@@ -178,6 +272,29 @@
         </button>
       </div>
     </footer>
+  </div>
+
+  <!-- 對話訊息長按操作選單 -->
+  <div id="msg-context-overlay" class="msg-context-overlay" onclick="closeMsgContextMenu(event)">
+    <div class="msg-context-sheet" onclick="event.stopPropagation()">
+      <div id="msg-context-preview" class="msg-context-preview">訊息操作</div>
+      <button id="msg-ctx-star-btn" type="button" class="menu-item-btn" onclick="ctxActionStar()">
+        <span>★ 加入收藏</span>
+        <span class="menu-arrow">›</span>
+      </button>
+      <button type="button" class="menu-item-btn" onclick="ctxActionCopy()">
+        <span>📋 複製完整文字</span>
+        <span class="menu-arrow">›</span>
+      </button>
+      <button type="button" class="menu-item-btn" onclick="ctxActionSpeak()">
+        <span>🔊 語音朗讀此訊息</span>
+        <span class="menu-arrow">›</span>
+      </button>
+      <button type="button" class="menu-item-btn menu-danger-btn" onclick="ctxActionDelete()">
+        <span>🗑 刪除此則訊息</span>
+      </button>
+      <button type="button" class="pill-btn full-width-btn" onclick="closeMsgContextMenu()">取消</button>
+    </div>
   </div>
 
   <!-- 4. 連結應用程式彈窗 -->
@@ -496,15 +613,15 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1247"></script>
-  <script src="js/refresh-120hz.js?v=1247"></script>
-  <script src="js/auth-sync.js?v=1247"></script>
-  <script src="js/tools-services.js?v=1247"></script>
-  <script src="js/app-launcher.js?v=1247"></script>
-  <script src="js/ai-chat.js?v=1247"></script>
-  <script src="js/voice.js?v=1247"></script>
+  <script src="js/config.js?v=1248"></script>
+  <script src="js/refresh-120hz.js?v=1248"></script>
+  <script src="js/auth-sync.js?v=1248"></script>
+  <script src="js/tools-services.js?v=1248"></script>
+  <script src="js/app-launcher.js?v=1248"></script>
+  <script src="js/ai-chat.js?v=1248"></script>
+  <script src="js/voice.js?v=1248"></script>
 
-  <!-- 全功能統一整合引擎（v1247：支援 gemini-3.8-flash 與動態自動探索最新可用模型） -->
+  <!-- 全功能統一整合引擎（v1248：12秒逾時保護防卡死、長按操作選單、輸入框自動增高） -->
   <script>
     (function () {
       'use strict';
@@ -539,8 +656,47 @@
         pendingAttachments: [],
         activeFilter: 'all',
         searchQuery: '',
-        isSending: false
+        isSending: false,
+        contextMsgIndex: -1
       };
+
+      /* =====================================================================
+         輸入框高度自動調整
+         ===================================================================== */
+      window.autoResizeComposerInput = function () {
+        var el = document.getElementById('input');
+        if (!el) return;
+        el.style.height = '38px';
+        if (el.value) {
+          var nextH = Math.min(el.scrollHeight, 120);
+          el.style.height = Math.max(38, nextH) + 'px';
+        }
+      };
+
+      /* =====================================================================
+         帶 12 秒逾時保護的 Fetch 工具（徹底解決卡在「正在處理與分析中...」）
+         ===================================================================== */
+      async function fetchWithTimeout(url, options, timeoutMs) {
+        var ms = timeoutMs || 12000;
+        var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        var timerId = null;
+        if (controller) {
+          options = Object.assign({}, options, { signal: controller.signal });
+          timerId = setTimeout(function () {
+            try { controller.abort(); } catch (e) {}
+          }, ms);
+        }
+        try {
+          return await fetch(url, options);
+        } catch (err) {
+          if (err && err.name === 'AbortError') {
+            throw new Error('連線逾時（超過 ' + (ms / 1000) + ' 秒）');
+          }
+          throw err;
+        } finally {
+          if (timerId) clearTimeout(timerId);
+        }
+      }
 
       function loadRemovedKeys() {
         try {
@@ -814,11 +970,11 @@
         if (badge) badge.textContent = '狀態：正在從最新雲端網址拉取資料...';
 
         try {
-          var res = await fetch(gasUrl, {
+          var res = await fetchWithTimeout(gasUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({ action: 'pull', email: email })
-          });
+          }, 12000);
           var data = await res.json();
           if (data && data.ok) {
             var v = data.vault || data.data || {};
@@ -838,8 +994,8 @@
             if (notifyUser) window.showToast('雲端連線正常，目前尚無舊備份紀錄');
           }
         } catch (err) {
-          if (badge) badge.textContent = '狀態：雲端連線異常，請確認 GAS 部署權限為所有人';
-          if (notifyUser) window.showToast('雲端拉取失敗，請確認 GAS 存取權限為「所有人」');
+          if (badge) badge.textContent = '狀態：雲端連線逾時或異常';
+          if (notifyUser) window.showToast('雲端拉取逾時，請稍後再試');
         }
       };
 
@@ -876,11 +1032,11 @@
             approvedUsers: state.approvedUsers
           }, extraFlags || {});
 
-          var res = await fetch(gasUrl, {
+          var res = await fetchWithTimeout(gasUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify(bodyObj)
-          });
+          }, 12000);
           var data = await res.json();
           if (data && data.ok) {
             if (badge) badge.textContent = '狀態：已完整上傳備份（' + new Date().toLocaleTimeString('zh-TW', { hour12: false }) + '）';
@@ -894,29 +1050,26 @@
       window.saveAccountVault = function () { return window.pushCloudVault(false); };
 
       /* =====================================================================
-         動態模型自動探索引擎（永遠抓取官方最新可用模型，避免 404 下架錯誤）
+         動態模型自動探索引擎（排除圖片/語音專用模型，只保留純文字快速模型）
          ===================================================================== */
       async function getGeminiCandidateModels(apiKey) {
-        var priorityDefaults = ['gemini-3.8-flash', 'gemini-3.0-flash', 'gemini-2.5-flash'];
+        var priorityDefaults = ['gemini-3.8-flash', 'gemini-3.0-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
         if (Array.isArray(state.discoveredGeminiModels) && state.discoveredGeminiModels.length > 0) {
           return state.discoveredGeminiModels;
         }
         try {
-          var resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(apiKey));
+          var resp = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(apiKey), {}, 8000);
           var data = await resp.json();
           if (resp.ok && data && Array.isArray(data.models)) {
             var validFlash = [];
-            var validOther = [];
             for (var i = 0; i < data.models.length; i++) {
               var m = data.models[i];
               var methods = m.supportedGenerationMethods || [];
               if (methods.indexOf('generateContent') === -1) continue;
               var id = String(m.name || '').replace(/^models\//, '');
-              if (!id || /embedding|imagen|veo|tts|robotics|aqa|bison/i.test(id)) continue;
+              if (!id || /embedding|imagen|veo|tts|robotics|aqa|bison|audio|live|image|computer-use|deep-research|learnlm/i.test(id)) continue;
               if (/flash/i.test(id)) validFlash.push(id);
-              else validOther.push(id);
             }
-            validFlash.sort().reverse();
             var merged = [];
             priorityDefaults.forEach(function (p) {
               if (validFlash.indexOf(p) !== -1 && merged.indexOf(p) === -1) merged.push(p);
@@ -924,11 +1077,8 @@
             validFlash.forEach(function (v) {
               if (merged.indexOf(v) === -1) merged.push(v);
             });
-            validOther.forEach(function (o) {
-              if (merged.indexOf(o) === -1) merged.push(o);
-            });
             if (merged.length > 0) {
-              state.discoveredGeminiModels = merged.slice(0, 6);
+              state.discoveredGeminiModels = merged.slice(0, 4);
               return state.discoveredGeminiModels;
             }
           }
@@ -942,15 +1092,15 @@
           return state.discoveredGroqModels;
         }
         try {
-          var resp = await fetch('https://api.groq.com/openai/v1/models', {
+          var resp = await fetchWithTimeout('https://api.groq.com/openai/v1/models', {
             headers: { 'Authorization': 'Bearer ' + apiKey }
-          });
+          }, 8000);
           var data = await resp.json();
           if (resp.ok && data && Array.isArray(data.data)) {
             var activeIds = [];
             for (var i = 0; i < data.data.length; i++) {
               var id = String(data.data[i].id || '');
-              if (!id || /whisper|orpheus|guard|tts|audio/i.test(id)) continue;
+              if (!id || /whisper|orpheus|guard|tts|audio|safeguard/i.test(id)) continue;
               activeIds.push(id);
             }
             var merged = [];
@@ -961,7 +1111,7 @@
               if (merged.indexOf(a) === -1) merged.push(a);
             });
             if (merged.length > 0) {
-              state.discoveredGroqModels = merged.slice(0, 5);
+              state.discoveredGroqModels = merged.slice(0, 4);
               return state.discoveredGroqModels;
             }
           }
@@ -970,7 +1120,7 @@
       }
 
       /* =====================================================================
-         單把與全部 API 金鑰即時檢測引擎
+         單把與全部 API 金鑰即時檢測引擎（附 12 秒逾時保護）
          ===================================================================== */
       async function probeSingleKey(type, keyStr) {
         if (type === 'Gemini') {
@@ -979,21 +1129,21 @@
           for (var i = 0; i < models.length; i++) {
             try {
               var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent?key=' + encodeURIComponent(keyStr);
-              var resp = await fetch(url, {
+              var resp = await fetchWithTimeout(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'hi' }] }] })
-              });
+              }, 12000);
               var json = await resp.json();
               if (resp.ok && json && json.candidates && json.candidates.length > 0) {
-                return { ok: true, model: models[i], msg: '✅ 有效可用（已自動匹配：' + models[i] + '）' };
+                return { ok: true, model: models[i], msg: '✅ 有效可用（' + models[i] + '）' };
               }
               var code = (json && json.error && json.error.code) ? json.error.code : resp.status;
               var msg = (json && json.error && json.error.message) ? json.error.message : 'HTTP ' + resp.status;
               lastErr = '[' + code + '] ' + msg;
               if (code === 400 || code === 403) break;
             } catch (e) {
-              lastErr = '網路錯誤：' + String(e && e.message ? e.message : e);
+              lastErr = String(e && e.message ? e.message : e);
             }
           }
           return { ok: false, msg: '❌ 失效：' + lastErr };
@@ -1002,7 +1152,7 @@
           var gLastErr = '';
           for (var j = 0; j < gModels.length; j++) {
             try {
-              var gResp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+              var gResp = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/json',
@@ -1013,16 +1163,16 @@
                   max_tokens: 8,
                   messages: [{ role: 'user', content: 'hi' }]
                 })
-              });
+              }, 12000);
               var gJson = await gResp.json();
               if (gResp.ok && gJson && gJson.choices && gJson.choices.length > 0) {
-                return { ok: true, model: gModels[j], msg: '✅ 有效可用（已自動匹配：' + gModels[j] + '）' };
+                return { ok: true, model: gModels[j], msg: '✅ 有效可用（' + gModels[j] + '）' };
               }
               var gMsg = (gJson && gJson.error && gJson.error.message) ? gJson.error.message : 'HTTP ' + gResp.status;
               gLastErr = '[' + gResp.status + '] ' + gMsg;
               if (gResp.status === 401 || gResp.status === 403) break;
             } catch (e) {
-              gLastErr = '網路錯誤：' + String(e && e.message ? e.message : e);
+              gLastErr = String(e && e.message ? e.message : e);
             }
           }
           return { ok: false, msg: '❌ 失效：' + gLastErr };
@@ -1095,6 +1245,137 @@
         window.showToast('已永久清除 ' + removedCount + ' 組失效金鑰');
       };
 
+      /* =====================================================================
+         對話氣泡長按（Touch / ContextMenu）與雙擊操作選單
+         ===================================================================== */
+      var longPressTimer = null;
+      var touchStartX = 0;
+      var touchStartY = 0;
+      var pressingEl = null;
+
+      window.handleMsgTouchStart = function (e, idx) {
+        if (!e.touches || e.touches.length !== 1) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        pressingEl = e.currentTarget;
+        if (pressingEl) pressingEl.classList.add('pressing');
+        clearTimeout(longPressTimer);
+        longPressTimer = setTimeout(function () {
+          if (pressingEl) pressingEl.classList.remove('pressing');
+          window.openMsgContextMenu(null, idx);
+        }, 420);
+      };
+
+      window.handleMsgTouchMove = function (e) {
+        if (!longPressTimer || !e.touches || e.touches.length !== 1) return;
+        var dx = Math.abs(e.touches[0].clientX - touchStartX);
+        var dy = Math.abs(e.touches[0].clientY - touchStartY);
+        if (dx > 10 || dy > 10) {
+          clearTimeout(longPressTimer);
+          longPressTimer = null;
+          if (pressingEl) pressingEl.classList.remove('pressing');
+        }
+      };
+
+      window.handleMsgTouchEnd = function () {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+        if (pressingEl) {
+          pressingEl.classList.remove('pressing');
+          pressingEl = null;
+        }
+      };
+
+      window.openMsgContextMenu = function (e, idx) {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        var msg = state.messages[idx];
+        if (!msg) return;
+        state.contextMsgIndex = idx;
+
+        var previewEl = document.getElementById('msg-context-preview');
+        var starBtn = document.getElementById('msg-ctx-star-btn');
+        if (previewEl) {
+          previewEl.textContent = String(msg.content || '').replace(/\s+/g, ' ').slice(0, 60) || '訊息操作';
+        }
+        if (starBtn) {
+          starBtn.innerHTML = msg.starred
+            ? '<span>☆ 取消收藏此訊息</span><span class="menu-arrow">›</span>'
+            : '<span>★ 加入收藏</span><span class="menu-arrow">›</span>';
+        }
+        var overlay = document.getElementById('msg-context-overlay');
+        if (overlay) overlay.classList.add('open');
+      };
+
+      window.closeMsgContextMenu = function (e) {
+        if (e && e.target && e.target.id !== 'msg-context-overlay') return;
+        var overlay = document.getElementById('msg-context-overlay');
+        if (overlay) overlay.classList.remove('open');
+      };
+
+      window.ctxActionStar = function () {
+        var idx = state.contextMsgIndex;
+        window.closeMsgContextMenu();
+        if (idx >= 0) window.toggleMessageStar(idx);
+      };
+
+      window.ctxActionCopy = function () {
+        var idx = state.contextMsgIndex;
+        window.closeMsgContextMenu();
+        var msg = state.messages[idx];
+        if (!msg) return;
+        var text = String(msg.content || '');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            window.showToast('已複製訊息內容');
+          }).catch(function () {
+            window.showToast('複製完成');
+          });
+        } else {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch (e) {}
+          document.body.removeChild(ta);
+          window.showToast('已複製訊息內容');
+        }
+      };
+
+      window.ctxActionSpeak = function () {
+        var idx = state.contextMsgIndex;
+        window.closeMsgContextMenu();
+        var msg = state.messages[idx];
+        if (!msg || !msg.content) return;
+        if ('speechSynthesis' in window) {
+          try {
+            window.speechSynthesis.cancel();
+            var utter = new SpeechSynthesisUtterance(String(msg.content));
+            utter.lang = 'zh-TW';
+            window.speechSynthesis.speak(utter);
+            window.showToast('正在語音朗讀...');
+          } catch (e) {
+            window.showToast('目前裝置不支援語音朗讀');
+          }
+        } else {
+          window.showToast('目前瀏覽器不支援語音朗讀');
+        }
+      };
+
+      window.ctxActionDelete = function () {
+        var idx = state.contextMsgIndex;
+        window.closeMsgContextMenu();
+        if (idx < 0 || !state.messages[idx]) return;
+        state.messages.splice(idx, 1);
+        window.messagesState = state.messages;
+        persistStateToLocalVault();
+        renderChatMessages();
+        window.pushCloudVault(false);
+        window.showToast('已刪除此則訊息');
+      };
+
       window.setChatFilter = function (filterMode, btnEl) {
         state.activeFilter = filterMode || 'all';
         var btns = document.querySelectorAll('.filter-row .pill-btn');
@@ -1138,8 +1419,8 @@
 
         if (filtered.length === 0) {
           var emptyHint = state.activeFilter === 'starred'
-            ? '尚無收藏訊息（雙擊任一對話氣泡即可收藏）'
-            : '輸入問題、點擊麥克風語音輸入，或點左下角「+」選取單張／複數圖片開始對話';
+            ? '尚無收藏訊息（長按或雙擊任一對話氣泡即可收藏）'
+            : '輸入問題、點擊麥克風語音輸入，或點左下角「+」選取圖片開始對話';
           chatEl.innerHTML = '<div class="empty-chat-hint">' + emptyHint + '</div>';
           return;
         }
@@ -1161,8 +1442,14 @@
             imgsHtml += '<div class="star-tag">[雲端同步紀錄：附帶 ' + item.imageCount + ' 張圖片]</div>';
           }
           var safeText = escapeHtml(item.content || '').replace(/\n/g, '<br>');
-          html += '<div class="msg-row ' + roleClass + '" ondblclick="toggleMessageStar(' + idx + ')">'
-            + '<div class="msg-bubble">' + starBadge + imgsHtml + '<div>' + safeText + '</div></div>'
+          html += '<div class="msg-row ' + roleClass + '">'
+            + '<div class="msg-bubble"'
+            + ' ontouchstart="handleMsgTouchStart(event,' + idx + ')"'
+            + ' ontouchmove="handleMsgTouchMove(event)"'
+            + ' ontouchend="handleMsgTouchEnd()"'
+            + ' oncontextmenu="openMsgContextMenu(event,' + idx + ')"'
+            + ' ondblclick="toggleMessageStar(' + idx + ')">'
+            + starBadge + imgsHtml + '<div>' + safeText + '</div></div>'
             + '</div>';
         }
 
@@ -1469,6 +1756,7 @@
           }
           if (inputEl) {
             inputEl.value = (baseText ? baseText + ' ' : '') + transcript;
+            window.autoResizeComposerInput();
           }
         };
 
@@ -1492,9 +1780,9 @@
       };
 
       /* =====================================================================
-         AI 呼叫引擎（v1247：動態自動探索可用模型，優先 gemini-3.8-flash）
+         AI 呼叫引擎（v1248：即時顯示進度 + 12 秒逾時保護，絕不卡死）
          ===================================================================== */
-      async function callAiModel(userText, attachments) {
+      async function callAiModel(userText, attachments, onProgress) {
         harvestAllAvailableKeys();
 
         var totalKeys = state.geminiKeys.length + state.groqKeys.length;
@@ -1545,16 +1833,17 @@
             var geminiModels = await getGeminiCandidateModels(apiKey);
             for (var m = 0; m < geminiModels.length; m++) {
               var modelName = geminiModels[m];
+              if (onProgress) onProgress('正在連線 Gemini（' + modelName + '）...');
               try {
                 var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent?key=' + encodeURIComponent(apiKey);
-                var resp = await fetch(url, {
+                var resp = await fetchWithTimeout(url, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
                     systemInstruction: { parts: [{ text: sysPrompt }] },
                     contents: [{ role: 'user', parts: parts }]
                   })
-                });
+                }, 12000);
                 var json = await resp.json();
                 if (!resp.ok || (json && json.error)) {
                   var errCode = (json && json.error && json.error.code) ? json.error.code : resp.status;
@@ -1574,7 +1863,7 @@
                   return reply.replace(/\*\*/g, '').replace(/^\* /gm, '• ');
                 }
               } catch (e) {
-                errorLogs.push(keyTag + ' 網路例外: ' + String(e && e.message ? e.message : e));
+                errorLogs.push(keyTag + ' [' + modelName + ']: ' + String(e && e.message ? e.message : e));
               }
             }
           }
@@ -1587,8 +1876,9 @@
             var groqModels = await getGroqCandidateModels(gKey);
             for (var gm = 0; gm < groqModels.length; gm++) {
               var gModelName = groqModels[gm];
+              if (onProgress) onProgress('正在切換 Groq 備援（' + gModelName + '）...');
               try {
-                var gResp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                var gResp = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
                   method: 'POST',
                   headers: {
                     'Content-Type': 'application/json',
@@ -1601,7 +1891,7 @@
                       { role: 'user', content: userText || '你好' }
                     ]
                   })
-                });
+                }, 12000);
                 var gJson = await gResp.json();
                 if (!gResp.ok || (gJson && gJson.error)) {
                   var gMsg = (gJson && gJson.error && gJson.error.message) ? gJson.error.message : 'HTTP ' + gResp.status;
@@ -1620,13 +1910,13 @@
                   return gReply.replace(/\*\*/g, '').replace(/^\* /gm, '• ');
                 }
               } catch (e) {
-                errorLogs.push(gTag + ' 網路例外: ' + String(e && e.message ? e.message : e));
+                errorLogs.push(gTag + ' [' + gModelName + ']: ' + String(e && e.message ? e.message : e));
               }
             }
           }
         }
 
-        return '已偵測到 ' + totalKeys + ' 組 API 金鑰，但呼叫失敗：\n' + errorLogs.join('\n');
+        return '已嘗試 ' + totalKeys + ' 組 API 金鑰，但未能取得回覆：\n' + errorLogs.join('\n');
       }
 
       window.handleUnifiedSendMessage = async function () {
@@ -1641,7 +1931,10 @@
         }
 
         state.isSending = true;
-        if (inputEl) inputEl.value = '';
+        if (inputEl) {
+          inputEl.value = '';
+          window.autoResizeComposerInput();
+        }
         state.pendingAttachments = [];
         renderAttachmentPreviewStrip();
 
@@ -1661,16 +1954,29 @@
         });
         renderChatMessages();
 
-        var replyText = await callAiModel(rawText, currentAtts);
-        state.messages[thinkingIdx] = {
-          role: 'assistant',
-          content: replyText,
-          timestamp: Date.now()
-        };
-
-        state.isSending = false;
-        renderChatMessages();
-        window.pushCloudVault(false);
+        try {
+          var replyText = await callAiModel(rawText, currentAtts, function (statusLine) {
+            if (state.messages[thinkingIdx]) {
+              state.messages[thinkingIdx].content = statusLine;
+              renderChatMessages();
+            }
+          });
+          state.messages[thinkingIdx] = {
+            role: 'assistant',
+            content: replyText,
+            timestamp: Date.now()
+          };
+        } catch (err) {
+          state.messages[thinkingIdx] = {
+            role: 'assistant',
+            content: '執行發生錯誤：' + String(err && err.message ? err.message : err),
+            timestamp: Date.now()
+          };
+        } finally {
+          state.isSending = false;
+          renderChatMessages();
+          window.pushCloudVault(false);
+        }
       };
       window.sendMessage = window.handleUnifiedSendMessage;
 
@@ -1678,6 +1984,7 @@
         var inputEl = document.getElementById('input');
         if (inputEl) {
           inputEl.value = '';
+          window.autoResizeComposerInput();
           inputEl.focus();
         }
         window.showToast('已開啟新話題輸入');
@@ -1929,7 +2236,7 @@
       window.menuActionCopyDiag = function () {
         harvestAllAvailableKeys();
         var totalKeys = state.geminiKeys.length + state.groqKeys.length;
-        var info = 'Kashin Assistant v1247 | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 對話: ' + state.messages.length + ' | 金鑰: ' + totalKeys + ' | 連結: ' + state.boundApps.length + ' | 地點: ' + state.savedPlaces.length;
+        var info = 'Kashin Assistant v1248 | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 對話: ' + state.messages.length + ' | 金鑰: ' + totalKeys + ' | 連結: ' + state.boundApps.length + ' | 地點: ' + state.savedPlaces.length;
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(info).catch(function () {});
         window.showToast('已複製完整同步統計與狀態資訊');
         closeAvatarMenu();
@@ -1967,11 +2274,11 @@
         var gasUrl = getGasUrl();
         if (gasUrl && email) {
           try {
-            await fetch(gasUrl, {
+            await fetchWithTimeout(gasUrl, {
               method: 'POST',
               headers: { 'Content-Type': 'text/plain;charset=utf-8' },
               body: JSON.stringify({ action: 'delete_account', email: email })
-            });
+            }, 8000);
           } catch (err) {}
         }
         try {
@@ -1991,6 +2298,7 @@
       document.addEventListener('DOMContentLoaded', function () {
         getGasUrl();
         harvestAllAvailableKeys();
+        window.autoResizeComposerInput();
 
         var inputEl = document.getElementById('input');
         if (inputEl) {
