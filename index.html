@@ -8,8 +8,8 @@
   <title>Kashin Assistant</title>
   <link rel="icon" type="image/png" href="4893.png">
   <link rel="apple-touch-icon" href="4893.png">
-  <link rel="stylesheet" href="css/style.css?v=1237">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1237">
+  <link rel="stylesheet" href="css/style.css?v=1238">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1238">
   <style>
     @media (max-width: 768px) {
       #app-screen,
@@ -61,7 +61,7 @@
       <!-- Google 官方登入按鈕容器 -->
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
-      <!-- 備援信箱登入區（防止手機 WebView 環境擋住 Google 彈窗） -->
+      <!-- 備援信箱登入區 -->
       <div id="fallback-login-box" style="width:100%; display:flex; flex-direction:column; gap:8px; margin-top:4px;">
         <input id="fallback-email-input" type="email" class="flat-input" placeholder="或輸入已授權的 Google 信箱（備援登入）" autocomplete="email">
         <button type="button" class="pill-btn primary-btn full-width-btn" onclick="handleFallbackEmailLogin()">使用此信箱進入系統</button>
@@ -85,7 +85,7 @@
     </div>
   </section>
 
-  <!-- 3. 主工作區畫面（移除行內 display:none，改由 .hidden 類別控制顯示） -->
+  <!-- 3. 主工作區畫面 -->
   <div id="app-screen" class="main-workspace hidden">
     <header class="top-bar">
       <!-- 第一列：頭像（點擊開啟選單）、更新率、身分、+ 新話題、刪對話 -->
@@ -117,23 +117,44 @@
         <button type="button" class="pill-btn spring-btn" onclick="setChatFilter('starred', this)">長按/雙擊收藏</button>
       </div>
 
-      <!-- 第四列：即時關鍵字搜尋 -->
+      <!-- 第四列：即時關鍵字搜尋（邊框版放大鏡圖示） -->
       <div class="top-bar-row filter-search-row">
-        <input id="chat-search-input" type="search" class="search-pill-input" placeholder="🔍 即時篩選對話內容（長按訊息可編輯或刪除）..." oninput="filterChatMessages(this.value)">
+        <div class="search-input-wrap">
+          <svg class="ui-icon search-lead-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="m20 20-3.5-3.5"></path>
+          </svg>
+          <input id="chat-search-input" type="search" class="search-pill-input" placeholder="即時篩選對話內容（長按訊息可編輯或刪除）..." oninput="filterChatMessages(this.value)">
+        </div>
       </div>
     </header>
 
     <!-- 對話訊息捲動區 -->
     <main id="chat" class="chat-container"></main>
 
-    <!-- 底部輸入膠囊工具列（無內部框線） -->
+    <!-- 底部輸入膠囊工具列（全邊框版圖示，無內部輸入框線） -->
     <footer class="composer-shell">
       <div class="composer-bar">
         <input id="file-upload-input" type="file" accept="image/*,.pdf,.txt,.csv,.json" style="display:none;" onchange="handleFileSelected(event)">
-        <button type="button" class="circle-icon-btn spring-btn" onclick="triggerAttachmentUpload()" title="附加檔案">+</button>
-        <button id="voice-btn" type="button" class="circle-icon-btn spring-btn" onclick="toggleVoiceInput()" title="語音輸入">🎤</button>
+        <button type="button" class="circle-icon-btn spring-btn" onclick="triggerAttachmentUpload()" title="附加檔案" aria-label="附加檔案">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"></path>
+          </svg>
+        </button>
+        <button id="voice-btn" type="button" class="circle-icon-btn spring-btn" onclick="toggleVoiceInput()" title="語音輸入" aria-label="語音輸入">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="11" rx="3"></rect>
+            <path d="M5 10a7 7 0 0 0 14 0"></path>
+            <path d="M12 17v4M8 21h8"></path>
+          </svg>
+        </button>
         <textarea id="input" class="composer-input" rows="1" placeholder="延續對話追問、輸入指令，或..."></textarea>
-        <button id="send-btn" type="button" class="circle-icon-btn primary-btn spring-btn" onclick="sendMessage()" title="送出">↑</button>
+        <button id="send-btn" type="button" class="circle-icon-btn primary-btn spring-btn" onclick="sendMessage()" title="送出" aria-label="送出">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 19V5"></path>
+            <path d="m5 12 7-7 7 7"></path>
+          </svg>
+        </button>
       </div>
     </footer>
   </div>
@@ -147,7 +168,12 @@
       </div>
       <div class="apps-modal-body">
         <div class="modal-section-card waterfall-item">
-          <div class="section-title">☁️ 帳號雲端同步與備份（GAS）</div>
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+            </svg>
+            <span>帳號雲端同步與備份（GAS）</span>
+          </div>
           <div class="section-desc" id="sync-status-badge">狀態：已就緒</div>
           <input id="cloud-sync-url-input" type="url" class="flat-input" placeholder="貼上 Google Apps Script /exec 網址">
           <div class="inline-btn-group">
@@ -157,7 +183,13 @@
         </div>
 
         <div class="modal-section-card waterfall-item">
-          <div class="section-title">➕ 新增應用程式或網頁連結</div>
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M12 8v8M8 12h8"></path>
+            </svg>
+            <span>新增應用程式或網頁連結</span>
+          </div>
           <input id="custom-app-name" type="text" class="flat-input" placeholder="應用程式名稱（例：Spotify、Notion、Google 日曆）">
           <input id="custom-app-url" type="url" class="flat-input" placeholder="網址（https://...）">
           <input id="custom-app-label" type="text" class="flat-input" placeholder="連結備註標籤（例：工作行事曆、跑步歌單）">
@@ -165,7 +197,12 @@
         </div>
 
         <div class="modal-section-card waterfall-item">
-          <div class="section-title">📂 已綁定應用程式與多連結清單</div>
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path>
+            </svg>
+            <span>已綁定應用程式與多連結清單</span>
+          </div>
           <div id="bound-apps-list" class="bound-apps-list"></div>
         </div>
       </div>
@@ -181,7 +218,13 @@
       </div>
       <div class="apps-modal-body">
         <div class="modal-section-card waterfall-item">
-          <div class="section-title">🧭 防繞路精準導航演算</div>
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+            </svg>
+            <span>防繞路精準導航演算</span>
+          </div>
           <input id="route-origin-input" type="text" class="flat-input" placeholder="出發地（留空自動使用目前 GPS 定位）">
           <input id="route-dest-input" type="text" class="flat-input" placeholder="目的地（例：臺南市永康區龍中街487巷38號）">
           <div class="inline-btn-group">
@@ -192,12 +235,41 @@
         </div>
 
         <div class="modal-section-card waterfall-item">
-          <div class="section-title">⚡ 一鍵快捷指令</div>
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+            <span>一鍵快捷指令</span>
+          </div>
           <div class="quick-grid">
-            <button type="button" class="pill-btn" onclick="triggerPresetPrompt('查詢目前所在地的即時天氣與降雨機率')">🌦️ 即時天氣查詢</button>
-            <button type="button" class="pill-btn" onclick="triggerPresetPrompt('讀取我所有已綁定 Google 日曆的近期行程')">📅 讀取綁定日曆</button>
-            <button type="button" class="pill-btn" onclick="triggerPresetPrompt('打開 Spotify 播放專注輕音樂')">🎵 開啟 Spotify</button>
-            <button type="button" class="pill-btn" onclick="triggerPresetPrompt('列出我目前所有已收藏的地圖地點分類')">📍 地圖收藏清單</button>
+            <button type="button" class="pill-btn icon-label-row" onclick="triggerPresetPrompt('查詢目前所在地的即時天氣與降雨機率')">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+              </svg>
+              <span>即時天氣查詢</span>
+            </button>
+            <button type="button" class="pill-btn icon-label-row" onclick="triggerPresetPrompt('讀取我所有已綁定 Google 日曆的近期行程')">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                <path d="M16 2v4M8 2v4M3 10h18"></path>
+              </svg>
+              <span>讀取綁定日曆</span>
+            </button>
+            <button type="button" class="pill-btn icon-label-row" onclick="triggerPresetPrompt('打開 Spotify 播放專注輕音樂')">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 18V5l12-2v13"></path>
+                <circle cx="6" cy="18" r="3"></circle>
+                <circle cx="18" cy="16" r="3"></circle>
+              </svg>
+              <span>開啟 Spotify</span>
+            </button>
+            <button type="button" class="pill-btn icon-label-row" onclick="triggerPresetPrompt('列出我目前所有已收藏的地圖地點分類')">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z"></path>
+                <circle cx="12" cy="11" r="2.2"></circle>
+              </svg>
+              <span>地圖收藏清單</span>
+            </button>
           </div>
         </div>
       </div>
@@ -213,13 +285,28 @@
       </div>
       <div class="apps-modal-body">
         <div class="modal-section-card waterfall-item">
-          <div class="section-title">🔑 新增 Gemini / Groq API 金鑰</div>
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="7.5" cy="15.5" r="4.5"></circle>
+              <path d="m21 2-9.6 9.6"></path>
+              <path d="m15.5 7.5 3 3L22 7l-3-3"></path>
+            </svg>
+            <span>新增 Gemini / Groq API 金鑰</span>
+          </div>
           <input id="admin-key-input" type="password" class="flat-input" placeholder="貼上 AIzaSy... 或 gsk_...">
           <button type="button" class="pill-btn primary-btn full-width-btn" onclick="addAdminApiKey()">新增並同步金鑰</button>
           <div id="admin-keys-list" class="bound-apps-list"></div>
         </div>
         <div class="modal-section-card waterfall-item">
-          <div class="section-title">👥 已核准與待審核成員名單</div>
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            <span>已核准與待審核成員名單</span>
+          </div>
           <div id="admin-users-list" class="bound-apps-list"></div>
         </div>
       </div>
@@ -257,7 +344,7 @@
     </div>
   </aside>
 
-  <!-- 8. 頭像點擊個人選單、設定與「刪除帳號」面板 -->
+  <!-- 8. 頭像點擊個人選單、設定與「刪除帳號」面板（全邊框版圖示） -->
   <div id="avatar-menu-overlay" class="avatar-menu-overlay" onclick="closeAvatarMenu(event)">
     <div class="avatar-menu-sheet" onclick="event.stopPropagation()">
       <div class="avatar-menu-header">
@@ -274,27 +361,63 @@
       <!-- 主選單 -->
       <div id="avatar-menu-main" class="avatar-menu-list">
         <button type="button" class="menu-item-btn waterfall-item" onclick="menuActionApps()">
-          <span>🔗 連結應用程式與多連結</span>
+          <span class="icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+            </svg>
+            <span>連結應用程式與多連結</span>
+          </span>
           <span class="menu-arrow">›</span>
         </button>
         <button type="button" class="menu-item-btn waterfall-item" onclick="menuActionFeatures()">
-          <span>🧭 全功能中心與精準導航</span>
+          <span class="icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+            </svg>
+            <span>全功能中心與精準導航</span>
+          </span>
           <span class="menu-arrow">›</span>
         </button>
         <button type="button" class="menu-item-btn waterfall-item" onclick="menuActionSyncNow()">
-          <span>☁️ 立即雲端雙向同步</span>
+          <span class="icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+            </svg>
+            <span>立即雲端雙向同步</span>
+          </span>
           <span id="menu-sync-hint" class="menu-sub-hint">同步帳號資料</span>
         </button>
         <button type="button" class="menu-item-btn waterfall-item" onclick="menuActionCopyDiag()">
-          <span>📋 複製系統狀態與更新率資訊</span>
+          <span class="icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="8" y="2" width="8" height="4" rx="1"></rect>
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+            </svg>
+            <span>複製系統狀態與更新率資訊</span>
+          </span>
           <span id="menu-hz-hint" class="menu-sub-hint">120Hz</span>
         </button>
         <button type="button" class="menu-item-btn waterfall-item" onclick="openAvatarSettingsView()">
-          <span>⚙️ 設定（偏好與帳號安全）</span>
+          <span class="icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
+            </svg>
+            <span>設定（偏好與帳號安全）</span>
+          </span>
           <span class="menu-arrow">›</span>
         </button>
         <button type="button" class="menu-item-btn menu-logout-btn waterfall-item" onclick="menuActionLogout()">
-          <span>🚪 登出目前帳號</span>
+          <span class="icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+            <span>登出目前帳號</span>
+          </span>
         </button>
       </div>
 
@@ -319,7 +442,15 @@
           <div class="settings-danger-title">帳號管理</div>
           <div class="settings-desc">刪除帳號將永久清除本機金鑰、綁定連結、地圖收藏與雲端資料庫紀錄。</div>
           <button id="open-delete-account-btn" type="button" class="menu-item-btn menu-danger-btn" onclick="revealDeleteAccountConfirm()">
-            🗑️ 刪除帳號
+            <span class="icon-label-row">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                <line x1="10" y1="11" x2="10" y2="17"></line>
+                <line x1="14" y1="11" x2="14" y2="17"></line>
+              </svg>
+              <span>刪除帳號</span>
+            </span>
           </button>
 
           <div id="delete-account-confirm-box" class="delete-confirm-box" style="display:none;">
@@ -338,19 +469,22 @@
   <!-- 輕量提示氣泡 -->
   <div id="toast-banner" class="toast-banner"></div>
 
-  <!-- 核心模組腳本（全面推進版本號至 ?v=1237） -->
-  <script src="js/config.js?v=1237"></script>
-  <script src="js/refresh-120hz.js?v=1237"></script>
-  <script src="js/auth-sync.js?v=1237"></script>
-  <script src="js/tools-services.js?v=1237"></script>
-  <script src="js/app-launcher.js?v=1237"></script>
-  <script src="js/ai-chat.js?v=1237"></script>
-  <script src="js/voice.js?v=1237"></script>
+  <!-- 核心模組腳本 -->
+  <script src="js/config.js?v=1238"></script>
+  <script src="js/refresh-120hz.js?v=1238"></script>
+  <script src="js/auth-sync.js?v=1238"></script>
+  <script src="js/tools-services.js?v=1238"></script>
+  <script src="js/app-launcher.js?v=1238"></script>
+  <script src="js/ai-chat.js?v=1238"></script>
+  <script src="js/voice.js?v=1238"></script>
 
-  <!-- 介面互動、登入修復、刪對話、頭像選單與設定刪除帳號整合控制器 -->
+  <!-- 介面互動、邊框圖示防護、刪對話、頭像選單與設定刪除帳號整合控制器 -->
   <script>
     (function () {
       'use strict';
+
+      var OUTLINE_MIC_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><path d="M12 17v4M8 21h8"></path></svg>';
+      var OUTLINE_STOP_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>';
 
       function resolveActiveEmail() {
         if (typeof currentUser !== 'undefined' && currentUser && currentUser.email) {
@@ -880,6 +1014,22 @@
         }, 600);
       };
 
+      /* 4. 確保語音按鈕在錄音切換時維持邊框版 SVG 圖示，不被 voice.js 改回貼圖 */
+      function guardVoiceButtonOutlineIcon() {
+        var voiceBtn = document.getElementById('voice-btn');
+        if (!voiceBtn || typeof MutationObserver !== 'function') return;
+        var observer = new MutationObserver(function () {
+          if (voiceBtn.querySelector('svg')) return;
+          var txt = (voiceBtn.textContent || '').trim();
+          if (txt.indexOf('⏹') !== -1 || txt.indexOf('🔴') !== -1 || voiceBtn.classList.contains('recording')) {
+            voiceBtn.innerHTML = OUTLINE_STOP_SVG;
+          } else {
+            voiceBtn.innerHTML = OUTLINE_MIC_SVG;
+          }
+        });
+        observer.observe(voiceBtn, { childList: true, characterData: true, subtree: true });
+      }
+
       document.addEventListener('DOMContentLoaded', function () {
         try {
           var saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
@@ -888,6 +1038,7 @@
           }
         } catch (e) {}
 
+        guardVoiceButtonOutlineIcon();
         setTimeout(ensureGoogleSignInButtonRendered, 600);
         setTimeout(ensureGoogleSignInButtonRendered, 1800);
 
