@@ -17,7 +17,6 @@
     (function () {
       'use strict';
 
-      /* 1. 攔截 Web Animations API (element.animate) 防止 JS 驅動瀑布/彈跳動畫 */
       if (typeof Element !== 'undefined' && Element.prototype && typeof Element.prototype.animate === 'function') {
         Element.prototype.animate = function () {
           var noop = function () {};
@@ -41,7 +40,6 @@
         };
       }
 
-      /* 2. 鎖定 CSSStyleDeclaration 的動畫與交錯延遲屬性，防止逐列設定 waterfall delay */
       if (typeof CSSStyleDeclaration !== 'undefined' && CSSStyleDeclaration.prototype) {
         var lockedProps = ['animation', 'animationName', 'animationDelay', 'animationDuration', 'transitionDelay'];
         lockedProps.forEach(function (prop) {
@@ -67,7 +65,6 @@
         }
       }
 
-      /* 3. 攔截動態加入的 waterfall / cascade / stagger 動畫類別 */
       if (typeof DOMTokenList !== 'undefined' && DOMTokenList.prototype && DOMTokenList.prototype.add) {
         var origClassAdd = DOMTokenList.prototype.add;
         var blockedPattern = /(?:waterfall|cascade|stagger|fade-in|slide-up|slide-in|pop-in|reveal-item)/i;
@@ -85,7 +82,6 @@
         };
       }
 
-      /* 4. 預先覆寫外部腳本可能呼叫的瀑布動畫全域函式 */
       window.triggerWaterfall = function () {};
       window.runWaterfallAnimation = function () {};
       window.applyWaterfall = function () {};
@@ -94,8 +90,8 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="css/style.css?v=1256">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1256">
+  <link rel="stylesheet" href="css/style.css?v=1257">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1257">
   <style>
     /* 全域強制停用所有 CSS @keyframes 動畫與延遲，徹底根除重複瀑布動畫 */
     *,
@@ -109,7 +105,6 @@
       transition-delay: 0s !important;
     }
 
-    /* 強制確保所有畫面元件、對話氣泡、清單列與按鈕保持靜態可見 */
     .waterfall-item,
     .msg-row,
     .msg-bubble,
@@ -148,7 +143,13 @@
       -webkit-overflow-scrolling: touch !important;
     }
 
-    /* 強制確保所有彈窗內按鈕與快捷指令可點擊 */
+    /* 對話捲動區底部保留充足空間，防止最後一則訊息被輸入欄遮擋 */
+    #chat.chat-container {
+      padding-bottom: 104px !important;
+      scroll-padding-bottom: 104px !important;
+      box-sizing: border-box !important;
+    }
+
     .modal-overlay.open .modal-section-card,
     .modal-overlay.open .quick-grid,
     .modal-overlay.open .quick-grid button,
@@ -165,7 +166,7 @@
       pointer-events: none !important;
     }
 
-    /* Spotify 搜尋結果每首歌曲／已儲存歌單互動列與試聽/播放按鈕 */
+    /* Spotify / 地圖導航互動卡片樣式 */
     .spotify-track-list {
       display: flex;
       flex-direction: column;
@@ -241,6 +242,7 @@
       border-radius: 999px !important;
       white-space: nowrap !important;
       touch-action: manipulation !important;
+      text-decoration: none !important;
     }
     .track-mini-btn.previewing {
       background: rgba(34, 197, 94, 0.24) !important;
@@ -252,6 +254,18 @@
       border-color: #1db954 !important;
       color: #05130a !important;
       font-weight: 700 !important;
+    }
+    .track-mini-btn.maps-open {
+      background: #3b82f6 !important;
+      border-color: #3b82f6 !important;
+      color: #ffffff !important;
+      font-weight: 700 !important;
+    }
+    .route-action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
     }
 
     /* 底部輸入膠囊與輸入框對齊、防折行裁切、自動增高 */
@@ -388,7 +402,7 @@
     <div class="auth-card">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h1 class="auth-title">Kashin Assistant</h1>
-      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1256）</p>
+      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1257）</p>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
@@ -425,7 +439,7 @@
           <span id="user-name" class="user-name-text">使用者</span>
         </div>
         <span id="hz-badge" class="status-pill hz-pill">120Hz</span>
-        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1256</span>
+        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1257</span>
         <span id="role-badge" class="status-pill role-pill">● 管理員</span>
         <div class="top-right-actions">
           <button type="button" class="pill-btn spring-btn" onclick="startNewTopic()">+ 新話題</button>
@@ -607,10 +621,10 @@
               <circle cx="12" cy="12" r="9"></circle>
               <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
             </svg>
-            <span>防繞路精準導航演算</span>
+            <span>防繞路精準導航演算（支援「住家」與 GPS 定位）</span>
           </div>
-          <input id="route-origin-input" type="text" class="flat-input" placeholder="出發地（留空自動使用目前 GPS 定位）">
-          <input id="route-dest-input" type="text" class="flat-input" placeholder="目的地（例：臺南市永康區龍中街487巷38號）">
+          <input id="route-origin-input" type="text" class="flat-input" placeholder="出發地（留空自動使用 GPS 定位或已儲存「住家」）">
+          <input id="route-dest-input" type="text" class="flat-input" placeholder="目的地（例：高雄火車站、住家）">
           <div class="inline-btn-group">
             <button type="button" class="pill-btn compact-pill primary-btn" onclick="runQuickRouteFromModal('driving')">開車最短/最快</button>
             <button type="button" class="pill-btn compact-pill" onclick="runQuickRouteFromModal('walking')">步行導航</button>
@@ -719,12 +733,17 @@
       </div>
       <div class="modal-section-card tool-item">
         <div class="section-title">我要去…（最短距離＋真實路名導航）</div>
-        <div class="section-desc">嚴格比對最短距離與最快路線，附真實轉彎路名不繞圈</div>
-        <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); triggerPresetPrompt('我要去「住家」，請優先比對最短距離路線（不繞遠路）')">立即執行</button>
+        <div class="section-desc">自動結合 GPS 定位或已儲存「住家」，演算真實公里數與轉彎路名</div>
+        <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); executeRealRouteFlow('', '住家', 'driving', '我要去「住家」，請規劃開車最短距離路線')">立即執行</button>
+      </div>
+      <div class="modal-section-card tool-item">
+        <div class="section-title">讀取地圖資料與收藏清單</div>
+        <div class="section-desc">列出「住家」與所有已儲存地點，支援一鍵開啟 Google 地圖導航</div>
+        <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); executeQuickCommand('places')">立即讀取</button>
       </div>
       <div class="modal-section-card tool-item">
         <div class="section-title">開啟全功能中心（多模式路線規劃）</div>
-        <div class="section-desc">支援起終點互換、最短／最快／步行／大眾運輸導航</div>
+        <div class="section-desc">支援起終點輸入、最短／最快／步行／大眾運輸導航</div>
         <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); openFeaturesModal()">開啟視窗</button>
       </div>
       <div class="modal-section-card tool-item">
@@ -754,7 +773,6 @@
         <span id="menu-user-role" class="avatar-menu-badge">已授權</span>
       </div>
 
-      <!-- 主選單 -->
       <div id="avatar-menu-main" class="avatar-menu-list">
         <button type="button" class="menu-item-btn" onclick="menuActionApps()">
           <span class="icon-label-row">
@@ -817,7 +835,6 @@
         </button>
       </div>
 
-      <!-- 設定子面板 -->
       <div id="avatar-menu-settings" class="avatar-menu-list" style="display:none;">
         <div class="settings-nav-bar">
           <button type="button" class="settings-back-btn" onclick="backToAvatarMain()">‹ 返回選單</button>
@@ -866,15 +883,15 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1256"></script>
-  <script src="js/refresh-120hz.js?v=1256"></script>
-  <script src="js/auth-sync.js?v=1256"></script>
-  <script src="js/tools-services.js?v=1256"></script>
-  <script src="js/app-launcher.js?v=1256"></script>
-  <script src="js/ai-chat.js?v=1256"></script>
-  <script src="js/voice.js?v=1256"></script>
+  <script src="js/config.js?v=1257"></script>
+  <script src="js/refresh-120hz.js?v=1257"></script>
+  <script src="js/auth-sync.js?v=1257"></script>
+  <script src="js/tools-services.js?v=1257"></script>
+  <script src="js/app-launcher.js?v=1257"></script>
+  <script src="js/ai-chat.js?v=1257"></script>
+  <script src="js/voice.js?v=1257"></script>
 
-  <!-- 全功能統一整合引擎（v1256） -->
+  <!-- 全功能統一整合引擎（v1257） -->
   <script>
     (function () {
       'use strict';
@@ -910,6 +927,7 @@
         pendingAttachments: [],
         pendingSpotifyResults: [],
         spotifyIdCache: {},
+        lastRouteContext: null,
         activeFilter: 'all',
         searchQuery: '',
         isSending: false,
@@ -917,7 +935,7 @@
       };
 
       /* =====================================================================
-         Spotify 22 碼曲目 ID 平行反查與直接播放引擎（v1256）
+         Spotify 22 碼曲目 ID 平行反查與直接播放引擎
          ===================================================================== */
       function extractSpotifyEntity(rawUrl) {
         var clean = String(rawUrl || '').trim();
@@ -994,7 +1012,6 @@
 
         var waitMs = timeoutMs || 3200;
 
-        // 方法 1：透過 Odesli / Song.link 標準 iTunes Track ID 精準映射 Spotify 22 碼曲目 ID
         if (trackObj.itunesTrackId) {
           try {
             var idApiUrl = 'https://api.song.link/v1-alpha.1/links?platform=itunes&type=song&id=' + encodeURIComponent(String(trackObj.itunesTrackId));
@@ -1012,7 +1029,6 @@
           } catch (e) {}
         }
 
-        // 方法 2：透過 Odesli / Song.link 使用標準 Apple Music 曲目連結反查
         if (trackObj.appleTrackUrl) {
           try {
             var cleanAppleUrl = String(trackObj.appleTrackUrl).split('&')[0];
@@ -1041,9 +1057,7 @@
         var androidIntentUri = '';
 
         if (entity && (entity.type === 'track' || entity.type === 'playlist' || entity.type === 'album' || entity.type === 'episode')) {
-          // 1. 標準 Spotify 冒號 URI 加上 :play，喚起 App 後直接開始播放
           primaryUri = 'spotify:' + entity.type + ':' + entity.id + ':play';
-          // 2. Android Chrome 標準 Intent 備援（使用純 ID 確保 100% 匹配 Spotify Deep Link 路由）
           androidIntentUri = 'intent://' + entity.type + '/' + entity.id
             + '#Intent;scheme=spotify;package=com.spotify.music;'
             + 'S.browser_fallback_url=' + encodeURIComponent(SPOTIFY_PLAY_STORE_URL) + ';end';
@@ -1102,10 +1116,8 @@
         window.addEventListener('pagehide', onAppSwitched);
         window.addEventListener('blur', onAppSwitched);
 
-        // 1. 優先送出標準冒號 URI（spotify:track:<ID>:play 或 spotify:playlist:<ID>:play）直接開始播放
         window.location.href = payloads.primaryUri;
 
-        // 2. 若在 Android 瀏覽器 480ms 內尚未切出，改用標準 Chrome Intent 喚起 Spotify App
         if (isAndroid && payloads.androidIntentUri) {
           backupTimer = setTimeout(function () {
             if (!appOpened && !document.hidden) {
@@ -1114,7 +1126,6 @@
           }, 480);
         }
 
-        // 3. 若 1950ms 仍未開啟 Spotify App，導向 Google Play 下載頁面
         storeTimer = setTimeout(function () {
           cleanupListeners();
           if (!appOpened && !document.hidden) {
@@ -1125,7 +1136,7 @@
       };
 
       /* =====================================================================
-         音訊試聽播放器狀態（支援 30 秒片段即時播放/停止）
+         音訊試聽播放器狀態
          ===================================================================== */
       var previewAudio = null;
       var activePreviewKey = '';
@@ -1478,6 +1489,17 @@
         harvestAllAvailableKeys();
       }
 
+      function harvestPresetSavedPlaces() {
+        var placePools = [window.DEFAULT_SAVED_PLACES, window.SAVED_PLACES, window.PRESET_PLACES];
+        for (var i = 0; i < placePools.length; i++) {
+          if (Array.isArray(placePools[i]) && placePools[i].length > 0) {
+            state.savedPlaces = mergeUniqueItems(state.savedPlaces, placePools[i], function (p) {
+              return String(p.name || '').trim() + '|' + String(p.address || '').trim();
+            });
+          }
+        }
+      }
+
       function loadLocalVaultIntoState() {
         var email = resolveActiveEmail();
         var raw = email ? localStorage.getItem('kashin_vault_' + email) : null;
@@ -1494,6 +1516,7 @@
             });
           }
         } catch (e) {}
+        harvestPresetSavedPlaces();
         harvestAllAvailableKeys();
         window.messagesState = state.messages;
         renderAllListsAndChat();
@@ -1526,6 +1549,7 @@
         });
         try {
           localStorage.setItem('kashin_vault_' + email, JSON.stringify(payload));
+          localStorage.setItem('kashin_saved_places', JSON.stringify(state.savedPlaces));
         } catch (e) {}
       }
 
@@ -1546,6 +1570,7 @@
           if (data && data.ok) {
             var v = data.vault || data.data || {};
             mergeVaultIntoState(v, data.approvedUsers);
+            harvestPresetSavedPlaces();
             harvestAllAvailableKeys();
 
             window.messagesState = state.messages;
@@ -1615,6 +1640,279 @@
       };
       window.syncAccountWithCloud = window.pullCloudVaultAndRender;
       window.saveAccountVault = function () { return window.pushCloudVault(false); };
+
+      /* =====================================================================
+         真實 GPS 定位、收藏地點（「住家」）解析與防繞路真實路網演算引擎
+         ===================================================================== */
+      function findSavedPlaceByName(queryName) {
+        var clean = String(queryName || '').trim().toLowerCase();
+        if (!clean || !Array.isArray(state.savedPlaces) || state.savedPlaces.length === 0) return null;
+        for (var i = 0; i < state.savedPlaces.length; i++) {
+          var p = state.savedPlaces[i];
+          var pName = String(p.name || '').trim().toLowerCase();
+          if (pName && (pName === clean || clean.indexOf(pName) !== -1 || pName.indexOf(clean) !== -1)) {
+            return p;
+          }
+        }
+        return null;
+      }
+
+      function getAccurateCurrentCoords() {
+        return new Promise(function (resolve) {
+          if (!navigator.geolocation) {
+            resolve(null);
+            return;
+          }
+          navigator.geolocation.getCurrentPosition(
+            function (pos) {
+              resolve({
+                lat: pos.coords.latitude,
+                lon: pos.coords.longitude,
+                accuracy: Math.round(pos.coords.accuracy || 0),
+                label: '目前 GPS 定位（' + pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5) + '）',
+                query: pos.coords.latitude.toFixed(6) + ',' + pos.coords.longitude.toFixed(6)
+              });
+            },
+            function () {
+              resolve(null);
+            },
+            { enableHighAccuracy: true, timeout: 6500, maximumAge: 60000 }
+          );
+        });
+      }
+
+      async function geocodePlaceTaiwan(placeInput) {
+        var raw = String(placeInput || '').trim();
+        if (!raw) return null;
+
+        var savedMatch = findSavedPlaceByName(raw);
+        var displayName = savedMatch ? (savedMatch.name + (savedMatch.address ? '（' + savedMatch.address + '）' : '')) : raw;
+        var searchQuery = savedMatch && savedMatch.address ? savedMatch.address : raw;
+
+        if (savedMatch && typeof savedMatch.lat === 'number' && typeof savedMatch.lng === 'number') {
+          return {
+            lat: savedMatch.lat,
+            lon: savedMatch.lng,
+            displayName: displayName,
+            query: savedMatch.address || (savedMatch.lat + ',' + savedMatch.lng)
+          };
+        }
+
+        // 簡化台灣地址中的「巷、弄」提升 Nominatim 命中率，同時保留完整地址供 Google Maps 精準導航
+        var simplifiedQuery = searchQuery.replace(/\d+巷.*$/, '').trim() || searchQuery;
+        var candidates = [searchQuery];
+        if (simplifiedQuery !== searchQuery) candidates.push(simplifiedQuery);
+
+        for (var i = 0; i < candidates.length; i++) {
+          try {
+            var url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tw&q=' + encodeURIComponent(candidates[i]);
+            var resp = await fetchWithTimeout(url, {
+              headers: { 'Accept-Language': 'zh-TW,zh;q=0.9' }
+            }, 6000);
+            if (resp && resp.ok) {
+              var arr = await resp.json();
+              if (Array.isArray(arr) && arr.length > 0) {
+                return {
+                  lat: parseFloat(arr[0].lat),
+                  lon: parseFloat(arr[0].lon),
+                  displayName: displayName,
+                  query: searchQuery
+                };
+              }
+            }
+          } catch (e) {}
+        }
+
+        return {
+          lat: null,
+          lon: null,
+          displayName: displayName,
+          query: searchQuery
+        };
+      }
+
+      function formatManeuverTurn(maneuver) {
+        if (!maneuver) return '直行';
+        var mod = String(maneuver.modifier || '').toLowerCase();
+        var type = String(maneuver.type || '').toLowerCase();
+        if (type === 'arrive') return '抵達目的地';
+        if (type === 'depart') return '出發';
+        if (mod.indexOf('sharp left') !== -1) return '急左轉';
+        if (mod.indexOf('slight left') !== -1) return '靠左微轉';
+        if (mod.indexOf('left') !== -1) return '左轉';
+        if (mod.indexOf('sharp right') !== -1) return '急右轉';
+        if (mod.indexOf('slight right') !== -1) return '靠右微轉';
+        if (mod.indexOf('right') !== -1) return '右轉';
+        if (mod.indexOf('uturn') !== -1) return '迴轉';
+        return '直行';
+      }
+
+      window.executeRealRouteFlow = async function (rawOrigin, rawDest, mode, userPromptLabel) {
+        var cleanDest = String(rawDest || '').trim();
+        var cleanOrigin = String(rawOrigin || '').trim();
+        var travelMode = mode || 'driving';
+
+        if (!cleanDest) {
+          window.showToast('請指定要前往的目的地');
+          return;
+        }
+
+        state.lastRouteContext = {
+          originText: cleanOrigin,
+          destText: cleanDest,
+          mode: travelMode
+        };
+
+        state.messages.push({
+          role: 'user',
+          content: userPromptLabel || ('我要去「' + cleanDest + '」'),
+          timestamp: Date.now()
+        });
+
+        var replyIdx = state.messages.length;
+        state.messages.push({
+          role: 'assistant',
+          content: '正在取得 GPS 定位與真實路網資料（目的地：' + cleanDest + '）...',
+          timestamp: Date.now()
+        });
+        renderChatMessages();
+
+        try {
+          var originPoint = null;
+          var originSourceNote = '';
+
+          if (!cleanOrigin || /^(?:目前位置|現在位置|gps|定位)$/i.test(cleanOrigin)) {
+            var gps = await getAccurateCurrentCoords();
+            if (gps) {
+              originPoint = {
+                lat: gps.lat,
+                lon: gps.lon,
+                displayName: gps.label,
+                query: gps.query
+              };
+              originSourceNote = '（已即時取得手機 GPS 座標）';
+            } else {
+              var homePlace = findSavedPlaceByName('住家') || (state.savedPlaces.length > 0 ? state.savedPlaces[0] : null);
+              if (homePlace) {
+                originPoint = await geocodePlaceTaiwan(homePlace.name);
+                originSourceNote = '（瀏覽器未取得即時 GPS，已自動改用已儲存「' + homePlace.name + '」出發）';
+              } else {
+                originPoint = {
+                  lat: 23.0206,
+                  lon: 120.2575,
+                  displayName: '臺南市永康區（預設基準點）',
+                  query: '臺南市永康區'
+                };
+                originSourceNote = '（未取得 GPS 權限且尚未設定「住家」，暫以臺南市永康區基準點估算）';
+              }
+            }
+          } else {
+            originPoint = await geocodePlaceTaiwan(cleanOrigin);
+          }
+
+          var destPoint = await geocodePlaceTaiwan(cleanDest);
+          var gmapsMode = travelMode === 'walking' ? 'walking' : (travelMode === 'transit' ? 'transit' : 'driving');
+          var gmapsDirUrl = 'https://www.google.com/maps/dir/?api=1'
+            + '&origin=' + encodeURIComponent(originPoint.query)
+            + '&destination=' + encodeURIComponent(destPoint.query)
+            + '&travelmode=' + gmapsMode;
+
+          if (travelMode === 'transit') {
+            var transitMsg = '【大眾運輸／台鐵轉乘路線資訊】\n'
+              + '• 出發位置：' + originPoint.displayName + originSourceNote + '\n'
+              + '• 目的地：' + destPoint.displayName + '\n'
+              + '• 建議搭乘方式：請點擊下方按鈕開啟 Google Maps 即時大眾運輸／台鐵班次與轉乘月台資訊（支援最近車站步行接駁與即時時刻表）。';
+
+            state.messages[replyIdx] = {
+              role: 'assistant',
+              content: transitMsg,
+              routeActions: [
+                { label: '🚆 開啟 Google Maps 查火車/大眾運輸', url: gmapsDirUrl, isPrimary: true },
+                { label: '🚗 改看開車最短路線', url: gmapsDirUrl.replace('travelmode=transit', 'travelmode=driving'), isPrimary: false }
+              ],
+              timestamp: Date.now()
+            };
+            renderChatMessages();
+            window.pushCloudVault(false);
+            return;
+          }
+
+          var routeLines = [];
+          if (originPoint.lat && originPoint.lon && destPoint.lat && destPoint.lon) {
+            var osrmProfile = travelMode === 'walking' ? 'foot' : 'driving';
+            var osrmUrl = 'https://router.project-osrm.org/route/v1/' + osrmProfile + '/'
+              + originPoint.lon + ',' + originPoint.lat + ';'
+              + destPoint.lon + ',' + destPoint.lat
+              + '?overview=false&steps=true&alternatives=true';
+
+            var rResp = await fetchWithTimeout(osrmUrl, {}, 7500).catch(function () { return null; });
+            if (rResp && rResp.ok) {
+              var rData = await rResp.json();
+              if (rData && Array.isArray(rData.routes) && rData.routes.length > 0) {
+                var routes = rData.routes.slice().sort(function (a, b) { return a.distance - b.distance; });
+                var shortest = routes[0];
+                var fastest = rData.routes[0];
+                var distKm = (shortest.distance / 1000).toFixed(1);
+                var durMin = Math.max(1, Math.round(shortest.duration / 60));
+
+                routeLines.push('• 最短距離：約 ' + distKm + ' 公里（預估車程約 ' + durMin + ' 分鐘）');
+                if (fastest && fastest !== shortest && Math.abs(fastest.distance - shortest.distance) > 500) {
+                  routeLines.push('• 最快時間備選：約 ' + (fastest.distance / 1000).toFixed(1) + ' 公里（預估約 ' + Math.max(1, Math.round(fastest.duration / 60)) + ' 分鐘）');
+                }
+
+                var steps = (shortest.legs && shortest.legs[0] && Array.isArray(shortest.legs[0].steps))
+                  ? shortest.legs[0].steps
+                  : [];
+                var namedSteps = [];
+                var lastRoad = '';
+                for (var s = 0; s < steps.length; s++) {
+                  var st = steps[s];
+                  var roadName = String(st.name || '').trim();
+                  if (!roadName || roadName === lastRoad) continue;
+                  lastRoad = roadName;
+                  var turnText = formatManeuverTurn(st.maneuver);
+                  var stepKm = st.distance >= 1000 ? ((st.distance / 1000).toFixed(1) + ' 公里') : (Math.round(st.distance) + ' 公尺');
+                  namedSteps.push((namedSteps.length + 1) + '. ' + turnText + '進入「' + roadName + '」（約 ' + stepKm + '）');
+                  if (namedSteps.length >= 6) break;
+                }
+
+                if (namedSteps.length > 0) {
+                  routeLines.push('\n主要實際轉彎路名步驟：\n' + namedSteps.join('\n'));
+                }
+              }
+            }
+          }
+
+          if (routeLines.length === 0) {
+            routeLines.push('• 已完成起終點地址解析，請直接點擊下方按鈕啟動 Google Maps 即時防繞路導航。');
+          }
+
+          var modeTitle = travelMode === 'walking' ? '步行最短距離路線' : '開車最短距離路線';
+          var finalRouteText = '【' + modeTitle + '規劃結果】\n'
+            + '• 出發位置：' + originPoint.displayName + originSourceNote + '\n'
+            + '• 目的地：' + destPoint.displayName + '\n'
+            + routeLines.join('\n');
+
+          state.messages[replyIdx] = {
+            role: 'assistant',
+            content: finalRouteText,
+            routeActions: [
+              { label: '🧭 開啟 Google Maps 導航', url: gmapsDirUrl, isPrimary: true },
+              { label: '🚆 改看搭火車/大眾運輸', url: gmapsDirUrl.replace(/travelmode=[^&]+/, 'travelmode=transit'), isPrimary: false }
+            ],
+            timestamp: Date.now()
+          };
+        } catch (err) {
+          state.messages[replyIdx] = {
+            role: 'assistant',
+            content: '路線演算發生連線異常：' + String(err && err.message ? err.message : err),
+            timestamp: Date.now()
+          };
+        }
+
+        renderChatMessages();
+        window.pushCloudVault(false);
+      };
 
       /* =====================================================================
          Spotify 選歌點歌、已儲存歌單檢索、平行解析直撥 ID 與項目代號點播
@@ -1835,7 +2133,6 @@
             };
             window.launchSpotifyAppOrPlayStore('', cleanKw, '');
           } else {
-            // 在顯示清單前，平行解析所有單曲的 22 碼 Spotify Track ID（最多等待 3.2 秒）
             var resolveTasks = topResults.map(function (trItem) {
               if (trItem.isPlaylist) return Promise.resolve('');
               return resolveSpotifyTrackId(trItem, 3000);
@@ -1959,7 +2256,7 @@
       }
 
       /* =====================================================================
-         全功能中心「一鍵快捷指令」原生執行引擎
+         全功能中心「一鍵快捷指令」與「讀取地圖資料」原生執行引擎
          ===================================================================== */
       function weatherCodeToText(code) {
         var map = {
@@ -1971,30 +2268,11 @@
         return map[code] || '多雲時晴';
       }
 
-      function getCurrentCoords() {
-        return new Promise(function (resolve) {
-          if (!navigator.geolocation) {
-            resolve({ lat: 23.0206, lon: 120.2575, label: '臺南市永康區（預設座標）' });
-            return;
-          }
-          navigator.geolocation.getCurrentPosition(
-            function (pos) {
-              resolve({
-                lat: pos.coords.latitude,
-                lon: pos.coords.longitude,
-                label: '目前 GPS 定位（' + pos.coords.latitude.toFixed(4) + ', ' + pos.coords.longitude.toFixed(4) + '）'
-              });
-            },
-            function () {
-              resolve({ lat: 23.0206, lon: 120.2575, label: '臺南市永康區（未取得 GPS 權限，已切換預設位置）' });
-            },
-            { enableHighAccuracy: false, timeout: 4500, maximumAge: 180000 }
-          );
-        });
-      }
-
       async function runWeatherQuickCmd() {
-        var coords = await getCurrentCoords();
+        var gps = await getAccurateCurrentCoords();
+        var coords = gps
+          ? { lat: gps.lat, lon: gps.lon, label: gps.label }
+          : { lat: 23.0206, lon: 120.2575, label: '臺南市永康區（預設座標）' };
         var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + coords.lat
           + '&longitude=' + coords.lon
           + '&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m'
@@ -2040,30 +2318,50 @@
           + '\n\n點擊上方任一連結即可直接檢視最新行程。';
       }
 
-      function runPlacesQuickCmd() {
+      async function runPlacesQuickCmd() {
+        if ((!Array.isArray(state.savedPlaces) || state.savedPlaces.length === 0) && resolveActiveEmail()) {
+          await window.pullCloudVaultAndRender(false);
+        }
+
         if (!Array.isArray(state.savedPlaces) || state.savedPlaces.length === 0) {
-          return '【地圖收藏清單】\n'
-            + '目前尚未儲存任何地圖地點。\n\n'
-            + '您可以直接在對話框輸入「幫我把 住家 設為 臺南市永康區...」或輸入目的地名稱進行導航。';
+          return {
+            text: '【地圖資料與收藏清單】\n'
+              + '目前帳號中尚未儲存任何地圖地點。\n\n'
+              + '您可以直接輸入「把 住家 設為 臺南市永康區...」儲存常用地址，或點擊下方按鈕開啟 Google 地圖。',
+            actions: [
+              { label: '🗺 開啟 Google 地圖', url: 'https://www.google.com/maps', isPrimary: true }
+            ]
+          };
         }
 
         var grouped = {};
+        var actions = [];
         state.savedPlaces.forEach(function (p) {
-          var cat = String(p.category || p.tag || '一般收藏').trim();
+          var cat = String(p.category || p.tag || '常用地點').trim();
           if (!grouped[cat]) grouped[cat] = [];
           grouped[cat].push(p);
+          if (actions.length < 4) {
+            var destQ = encodeURIComponent(p.address || p.name || '');
+            actions.push({
+              label: '🧭 導航至「' + (p.name || '地點') + '」',
+              url: 'https://www.google.com/maps/dir/?api=1&destination=' + destQ + '&travelmode=driving',
+              isPrimary: actions.length === 0
+            });
+          }
         });
 
-        var out = ['【地圖收藏清單（共 ' + state.savedPlaces.length + ' 筆）】'];
+        var out = ['【已讀取地圖收藏資料（共 ' + state.savedPlaces.length + ' 筆）】'];
         Object.keys(grouped).forEach(function (cat) {
           out.push('\n分類：' + cat);
           grouped[cat].forEach(function (p, i) {
-            var q = encodeURIComponent((p.name || '') + ' ' + (p.address || ''));
-            out.push((i + 1) + '. ' + (p.name || '未命名地點') + (p.address ? '（' + p.address + '）' : '')
-              + '\n   導航：https://www.google.com/maps/search/?api=1&query=' + q);
+            out.push((i + 1) + '. ' + (p.name || '未命名地點') + (p.address ? '：' + p.address : ''));
           });
         });
-        return out.join('\n');
+
+        return {
+          text: out.join('\n'),
+          actions: actions
+        };
       }
 
       var lastQuickCmdStamp = 0;
@@ -2085,7 +2383,7 @@
         var labelMap = {
           weather: '查詢目前所在地的即時天氣與降雨機率',
           calendar: '讀取我所有已綁定 Google 日曆的近期行程',
-          places: '列出我目前所有已收藏的地圖地點分類'
+          places: '讀取地圖資料與已收藏地點清單'
         };
         var userLabel = labelMap[cmdType] || String(cmdType || '');
 
@@ -2098,27 +2396,30 @@
         var replyIdx = state.messages.length;
         state.messages.push({
           role: 'assistant',
-          content: '正在執行快捷指令...',
+          content: '正在讀取與執行中...',
           timestamp: Date.now()
         });
         renderChatMessages();
 
         try {
-          var resultText = '';
           if (cmdType === 'weather') {
-            resultText = await runWeatherQuickCmd();
+            var wText = await runWeatherQuickCmd();
+            state.messages[replyIdx] = { role: 'assistant', content: wText, timestamp: Date.now() };
           } else if (cmdType === 'calendar') {
-            resultText = runCalendarQuickCmd();
+            var cText = runCalendarQuickCmd();
+            state.messages[replyIdx] = { role: 'assistant', content: cText, timestamp: Date.now() };
           } else if (cmdType === 'places') {
-            resultText = runPlacesQuickCmd();
+            var pRes = await runPlacesQuickCmd();
+            state.messages[replyIdx] = {
+              role: 'assistant',
+              content: pRes.text,
+              routeActions: pRes.actions,
+              timestamp: Date.now()
+            };
           } else {
-            resultText = await callAiModel(userLabel, []);
+            var aiText = await callAiModel(userLabel, []);
+            state.messages[replyIdx] = { role: 'assistant', content: aiText, timestamp: Date.now() };
           }
-          state.messages[replyIdx] = {
-            role: 'assistant',
-            content: resultText,
-            timestamp: Date.now()
-          };
         } catch (err) {
           state.messages[replyIdx] = {
             role: 'assistant',
@@ -2511,7 +2812,7 @@
         if (filtered.length === 0) {
           var emptyHint = state.activeFilter === 'starred'
             ? '尚無收藏訊息（長按或雙擊任一對話氣泡即可收藏）'
-            : '輸入問題、輸入「點歌 + 歌名」或「我的歌單」點播，亦可點左下角「+」選取圖片';
+            : '輸入問題、輸入「點歌 + 歌名」、「讀取地圖資料」或「我要去 + 目的地」';
           chatEl.innerHTML = '<div class="empty-chat-hint">' + emptyHint + '</div>';
           return;
         }
@@ -2533,7 +2834,11 @@
             imgsHtml += '<div class="star-tag">[雲端同步紀錄：附帶 ' + item.imageCount + ' 張圖片]</div>';
           }
 
-          var safeText = escapeHtml(item.content || '')
+          var cleanedDisplay = String(item.content || '')
+            .replace(/\[(?:OPEN_APP|TOOL_CALL):[^\]]*\]/gi, '')
+            .trim();
+
+          var safeText = escapeHtml(cleanedDisplay)
             .replace(/(https?:\/\/[^\s<）)」』】]+)/g, function (urlMatch) {
               if (/spotify\.com|spotify\.link/i.test(urlMatch)) {
                 return '<a href="' + urlMatch + '" onclick="event.preventDefault();event.stopPropagation();launchSpotifyAppOrPlayStore(\'' + urlMatch.replace(/'/g, '') + '\',\'\',\'\')" style="color:#4ade80;text-decoration:underline;word-break:break-all;">' + urlMatch + '</a>';
@@ -2541,6 +2846,18 @@
               return '<a href="' + urlMatch + '" target="_blank" rel="noopener noreferrer" style="color:#60a5fa;text-decoration:underline;word-break:break-all;">' + urlMatch + '</a>';
             })
             .replace(/\n/g, '<br>');
+
+          var routeActionsHtml = '';
+          if (Array.isArray(item.routeActions) && item.routeActions.length > 0) {
+            routeActionsHtml += '<div class="route-action-bar">';
+            for (var rIdx = 0; rIdx < item.routeActions.length; rIdx++) {
+              var act = item.routeActions[rIdx];
+              var btnClass = act.isPrimary ? 'pill-btn compact-pill track-mini-btn maps-open' : 'pill-btn compact-pill track-mini-btn';
+              routeActionsHtml += '<a href="' + escapeHtml(act.url) + '" target="_blank" rel="noopener noreferrer" class="' + btnClass + '" onclick="event.stopPropagation()">'
+                + escapeHtml(act.label) + '</a>';
+            }
+            routeActionsHtml += '</div>';
+          }
 
           var tracksHtml = '';
           if (Array.isArray(item.tracks) && item.tracks.length > 0) {
@@ -2578,7 +2895,7 @@
             + ' ontouchend="handleMsgTouchEnd()"'
             + ' oncontextmenu="openMsgContextMenu(event,' + idx + ')"'
             + ' ondblclick="toggleMessageStar(' + idx + ',event)">'
-            + starBadge + imgsHtml + '<div>' + safeText + '</div>' + tracksHtml + '</div>'
+            + starBadge + imgsHtml + '<div>' + safeText + '</div>' + routeActionsHtml + tracksHtml + '</div>'
             + '</div>';
         }
 
@@ -2913,8 +3230,33 @@
       };
 
       /* =====================================================================
-         AI 呼叫引擎
+         多輪對話上下文組裝與 AI 呼叫引擎
          ===================================================================== */
+      function buildRecentConversationHistory(excludeLastCount) {
+        var limitIdx = Math.max(0, state.messages.length - (excludeLastCount || 0));
+        var slice = state.messages.slice(Math.max(0, limitIdx - 14), limitIdx);
+        var history = [];
+        for (var i = 0; i < slice.length; i++) {
+          var m = slice[i];
+          if (!m || !m.content) continue;
+          var cleanTxt = String(m.content).replace(/\[(?:OPEN_APP|TOOL_CALL):[^\]]*\]/gi, '').trim();
+          if (!cleanTxt || cleanTxt === '正在處理與分析中...' || cleanTxt === '正在讀取與執行中...') continue;
+          history.push({
+            role: m.role === 'assistant' ? 'assistant' : 'user',
+            text: cleanTxt.slice(0, 1200)
+          });
+        }
+        return history.slice(-12);
+      }
+
+      function sanitizeAiTextOutput(rawReply) {
+        return String(rawReply || '')
+          .replace(/\[(?:OPEN_APP|TOOL_CALL):[^\]]*\]/gi, '')
+          .replace(/\*\*/g, '')
+          .replace(/^\* /gm, '• ')
+          .trim();
+      }
+
       async function callAiModel(userText, attachments, onProgress) {
         harvestAllAvailableKeys();
 
@@ -2923,9 +3265,7 @@
           return '目前有效金鑰為 0 組。請點擊上方「使用者管理」貼上 AIzaSy... 或 gsk_... 金鑰並按新增。';
         }
 
-        var sysPrompt = (typeof SYSTEM_PROMPT !== 'undefined' && SYSTEM_PROMPT)
-          ? SYSTEM_PROMPT
-          : '你是 Kashin Assistant，請用繁體中文簡潔精準回答，禁止使用星號標記。';
+        var sysPrompt = '你是 Kashin Assistant，請用繁體中文簡潔精準回答，禁止使用星號標記（**），也禁止輸出任何 [OPEN_APP:...] 或 [TOOL_CALL:...] 原始指令標籤。必須結合先前的多輪對話上下文直接回答，不可忽略使用者上一句提供的地點或條件。';
 
         if (state.boundApps.length > 0) {
           var appSummary = state.boundApps.map(function (a) {
@@ -2941,24 +3281,39 @@
           sysPrompt += '\n使用者已收藏的地點清單：' + placeSummary;
         }
 
+        if (state.lastRouteContext && state.lastRouteContext.destText) {
+          sysPrompt += '\n目前對話正在討論的導航目的地為：「' + state.lastRouteContext.destText + '」，出發地為：「' + (state.lastRouteContext.originText || '目前位置/住家') + '」。';
+        }
+
+        // 取得最近對話上下文（排除剛推入的 user 與 thinking 兩則訊息）
+        var historyTurns = buildRecentConversationHistory(2);
         var errorLogs = [];
 
         if (state.geminiKeys.length > 0) {
-          var parts = [{ text: userText || '請解析這些圖片內容' }];
+          var geminiContents = [];
+          for (var h = 0; h < historyTurns.length; h++) {
+            geminiContents.push({
+              role: historyTurns[h].role === 'assistant' ? 'model' : 'user',
+              parts: [{ text: historyTurns[h].text }]
+            });
+          }
+
+          var currentParts = [{ text: userText || '請解析這些圖片內容' }];
           for (var i = 0; i < attachments.length; i++) {
             var att = attachments[i];
             if (att.isImage && att.dataUrl) {
               var base64Data = att.dataUrl.split(',')[1] || '';
-              parts.push({
+              currentParts.push({
                 inline_data: {
                   mime_type: att.mimeType || 'image/jpeg',
                   data: base64Data
                 }
               });
             } else if (att.textContent) {
-              parts.push({ text: '【附件檔案：' + att.name + '】\n' + att.textContent });
+              currentParts.push({ text: '【附件檔案：' + att.name + '】\n' + att.textContent });
             }
           }
+          geminiContents.push({ role: 'user', parts: currentParts });
 
           for (var k = 0; k < state.geminiKeys.length; k++) {
             var apiKey = state.geminiKeys[k];
@@ -2968,13 +3323,13 @@
               var modelName = geminiModels[m];
               if (onProgress) onProgress('正在連線 Gemini（' + modelName + '）...');
               try {
-                var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + models[m] + ':generateContent?key=' + encodeURIComponent(apiKey);
+                var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent?key=' + encodeURIComponent(apiKey);
                 var resp = await fetchWithTimeout(url, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
                     systemInstruction: { parts: [{ text: sysPrompt }] },
-                    contents: [{ role: 'user', parts: parts }]
+                    contents: geminiContents
                   })
                 }, 12000);
                 var json = await resp.json();
@@ -2993,7 +3348,7 @@
                   : '';
                 if (reply) {
                   state.keyStatuses[apiKey] = { ok: true, model: modelName, msg: '✅ 有效可用（' + modelName + '）' };
-                  return reply.replace(/\*\*/g, '').replace(/^\* /gm, '• ');
+                  return sanitizeAiTextOutput(reply);
                 }
               } catch (e) {
                 errorLogs.push(keyTag + ' [' + modelName + ']: ' + String(e && e.message ? e.message : e));
@@ -3003,6 +3358,15 @@
         }
 
         if (state.groqKeys.length > 0) {
+          var groqMessages = [{ role: 'system', content: sysPrompt }];
+          for (var gh = 0; gh < historyTurns.length; gh++) {
+            groqMessages.push({
+              role: historyTurns[gh].role === 'assistant' ? 'assistant' : 'user',
+              content: historyTurns[gh].text
+            });
+          }
+          groqMessages.push({ role: 'user', content: userText || '你好' });
+
           for (var g = 0; g < state.groqKeys.length; g++) {
             var gKey = state.groqKeys[g];
             var gTag = 'Groq #' + (g + 1) + ' (' + gKey.slice(0, 7) + '..' + gKey.slice(-4) + ')';
@@ -3019,10 +3383,7 @@
                   },
                   body: JSON.stringify({
                     model: gModelName,
-                    messages: [
-                      { role: 'system', content: sysPrompt },
-                      { role: 'user', content: userText || '你好' }
-                    ]
+                    messages: groqMessages
                   })
                 }, 12000);
                 var gJson = await gResp.json();
@@ -3040,7 +3401,7 @@
                   : '';
                 if (gReply) {
                   state.keyStatuses[gKey] = { ok: true, model: gModelName, msg: '✅ 有效可用（' + gModelName + '）' };
-                  return gReply.replace(/\*\*/g, '').replace(/^\* /gm, '• ');
+                  return sanitizeAiTextOutput(gReply);
                 }
               } catch (e) {
                 errorLogs.push(gTag + ' [' + gModelName + ']: ' + String(e && e.message ? e.message : e));
@@ -3050,6 +3411,78 @@
         }
 
         return '已嘗試 ' + totalKeys + ' 組 API 金鑰，但未能取得回覆：\n' + errorLogs.join('\n');
+      }
+
+      /* =====================================================================
+         自然語言意圖分流（點歌 / 讀取地圖 / 路線導航 / 上下文延續 / 對話）
+         ===================================================================== */
+      function parseNaturalRouteIntent(rawText) {
+        var clean = String(rawText || '').trim();
+
+        // 1. 明確起終點：「從 A 到 B」或「由 A 往 B」
+        var fromToMatch = clean.match(/^(?:請規劃|幫我查|查詢)?\s*(?:從|由)\s*[「「]?([^」」，,。？?]+?)[」」]?\s*(?:到|往|去)\s*[「「]?([^」」，,。？?]+?)[」」]?(?:的.*)?$/);
+        if (fromToMatch && fromToMatch[1] && fromToMatch[2]) {
+          var mode1 = /火車|高鐵|捷運|公車|大眾運輸|客運/.test(clean) ? 'transit' : (/步行|走路/.test(clean) ? 'walking' : 'driving');
+          return {
+            origin: fromToMatch[1].trim(),
+            dest: fromToMatch[2].trim(),
+            mode: mode1
+          };
+        }
+
+        // 2. 明確目的地：「我要去 X」、「帶我去 X」、「導航到 X」、「往 X」
+        var goToMatch = clean.match(/^(?:我要去|帶我去|導航到|導航至|前往|往)\s*[「「]?([^」」，,。？?]+?)[」」]?(?:[，,。].*)?$/);
+        if (goToMatch && goToMatch[1]) {
+          var destCandidate = goToMatch[1].trim();
+          var mode2 = /火車|高鐵|捷運|公車|大眾運輸|客運/.test(clean) ? 'transit' : (/步行|走路/.test(clean) ? 'walking' : 'driving');
+          return {
+            origin: '',
+            dest: destCandidate,
+            mode: mode2
+          };
+        }
+
+        // 3. 多輪上下文延續：上一輪已有導航目的地，使用者追問「搭火車呢」、「步行呢」、「定位已開」或直接輸入地名
+        if (state.lastRouteContext && state.lastRouteContext.destText) {
+          if (/^(?:搭火車|坐火車|火車|高鐵|大眾運輸|公車|捷運)呢?[？?]?$/.test(clean)) {
+            return {
+              origin: state.lastRouteContext.originText || '',
+              dest: state.lastRouteContext.destText,
+              mode: 'transit'
+            };
+          }
+          if (/^(?:步行|走路)呢?[？?]?$/.test(clean)) {
+            return {
+              origin: state.lastRouteContext.originText || '',
+              dest: state.lastRouteContext.destText,
+              mode: 'walking'
+            };
+          }
+          if (/^(?:開車|騎車)呢?[？?]?$/.test(clean)) {
+            return {
+              origin: state.lastRouteContext.originText || '',
+              dest: state.lastRouteContext.destText,
+              mode: 'driving'
+            };
+          }
+          if (/^(?:定位已開|已開定位|定位好了|重新定位)$/.test(clean)) {
+            return {
+              origin: '',
+              dest: state.lastRouteContext.destText,
+              mode: state.lastRouteContext.mode || 'driving'
+            };
+          }
+          var savedDestMatch = findSavedPlaceByName(clean);
+          if (savedDestMatch || /(?:車站|機場|大學|醫院|百貨|公園|市場|夜市|老街|交流道|路|街|號)$/.test(clean)) {
+            return {
+              origin: state.lastRouteContext.originText || '',
+              dest: clean,
+              mode: state.lastRouteContext.mode || 'driving'
+            };
+          }
+        }
+
+        return null;
       }
 
       window.handleUnifiedSendMessage = async function () {
@@ -3103,9 +3536,52 @@
             window.executeSpotifySongSearch(songCmdMatch[1].trim());
             return;
           }
+
+          // 3. 檢查是否為「讀取地圖資料 / 收藏地點 / 儲存地點」指令
+          if (/^(?:讀取地圖資料|地圖資料|讀取地圖|我的地圖|收藏地點|地圖收藏|查看地圖資料)$/.test(rawText)) {
+            if (inputEl) {
+              inputEl.value = '';
+              window.autoResizeComposerInput();
+            }
+            window.executeQuickCommand('places');
+            return;
+          }
+
+          var savePlaceMatch = rawText.match(/^(?:幫我)?(?:把|將)\s*[「「]?([^」」\s]+)[」」]?\s*(?:設為|設定為|儲存為|存為)\s*(.+)$/);
+          if (savePlaceMatch && savePlaceMatch[1] && savePlaceMatch[2]) {
+            if (inputEl) {
+              inputEl.value = '';
+              window.autoResizeComposerInput();
+            }
+            var pName = savePlaceMatch[1].trim();
+            var pAddr = savePlaceMatch[2].trim();
+            state.savedPlaces = state.savedPlaces.filter(function (p) { return String(p.name || '').trim() !== pName; });
+            state.savedPlaces.push({ name: pName, address: pAddr, category: '常用地點' });
+            persistStateToLocalVault();
+            state.messages.push({ role: 'user', content: rawText, timestamp: Date.now() });
+            state.messages.push({
+              role: 'assistant',
+              content: '已儲存地點「' + pName + '」：' + pAddr + '（已同步至雲端，之後可直接說「我要去' + pName + '」或「從' + pName + '到...」）。',
+              timestamp: Date.now()
+            });
+            renderChatMessages();
+            window.pushCloudVault(false);
+            return;
+          }
+
+          // 4. 檢查是否為真實路線規劃／導航指令（含多輪上下文追問）
+          var routeIntent = parseNaturalRouteIntent(rawText);
+          if (routeIntent) {
+            if (inputEl) {
+              inputEl.value = '';
+              window.autoResizeComposerInput();
+            }
+            window.executeRealRouteFlow(routeIntent.origin, routeIntent.dest, routeIntent.mode, rawText);
+            return;
+          }
         }
 
-        // 3. 一般對話送出時重設代號提示
+        // 5. 一般多輪對話送出
         if (inputEl && state.pendingSpotifyResults.length > 0) {
           inputEl.placeholder = '輸入指令、歌名或「我的歌單」...';
         }
@@ -3164,6 +3640,7 @@
         stopActivePreview(true);
         state.isSending = false;
         state.pendingSpotifyResults = [];
+        state.lastRouteContext = null;
         var inputEl = document.getElementById('input');
         if (inputEl) {
           inputEl.value = '';
@@ -3283,6 +3760,7 @@
         stopActivePreview(false);
         state.messages = [];
         state.pendingSpotifyResults = [];
+        state.lastRouteContext = null;
         window.messagesState = state.messages;
         renderChatMessages();
         window.pushCloudVault(false, { clearMessages: true });
@@ -3364,9 +3842,9 @@
         window.closeFeaturesModal();
         var modeLabel = mode === 'walking' ? '步行' : (mode === 'transit' ? '大眾運輸' : '開車最短距離');
         var prompt = origin.trim()
-          ? '請規劃從「' + origin.trim() + '」到「' + dest.trim() + '」的' + modeLabel + '路線（比對最短距離與最快時間並附轉彎路名）'
-          : '我要去「' + dest.trim() + '」，請規劃' + modeLabel + '路線（比對最短距離與最快時間並附轉彎路名）';
-        window.triggerPresetPrompt(prompt);
+          ? '請規劃從「' + origin.trim() + '」到「' + dest.trim() + '」的' + modeLabel + '路線'
+          : '我要去「' + dest.trim() + '」，請規劃' + modeLabel + '路線';
+        window.executeRealRouteFlow(origin.trim(), dest.trim(), mode, prompt);
       };
 
       window.openAvatarMenu = function (e) {
@@ -3423,7 +3901,7 @@
       window.menuActionCopyDiag = function () {
         harvestAllAvailableKeys();
         var totalKeys = state.geminiKeys.length + state.groqKeys.length;
-        var info = 'Kashin Assistant v1256 | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 對話: ' + state.messages.length + ' | 金鑰: ' + totalKeys + ' | 連結: ' + state.boundApps.length + ' | 地點: ' + state.savedPlaces.length;
+        var info = 'Kashin Assistant v1257 | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 對話: ' + state.messages.length + ' | 金鑰: ' + totalKeys + ' | 連結: ' + state.boundApps.length + ' | 地點: ' + state.savedPlaces.length;
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(info).catch(function () {});
         window.showToast('已複製完整同步統計與狀態資訊');
         closeAvatarMenu();
