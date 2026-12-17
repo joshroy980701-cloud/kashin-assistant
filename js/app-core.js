@@ -1,4 +1,4 @@
-/* Kashin Assistant - 核心狀態、雲端同步、多供應商金鑰池 CRUD、認證與彈窗控制（v1260） */
+/* Kashin Assistant - 核心狀態、雲端同步、多供應商金鑰池 CRUD、認證與彈窗控制（v1261） */
 (function () {
   'use strict';
 
@@ -457,6 +457,9 @@
       }
     } catch (e) {}
     harvestPresetSavedPlaces();
+    if (window.KashinApp && typeof window.KashinApp.repairSwappedSavedPlaces === 'function') {
+      window.KashinApp.repairSwappedSavedPlaces(true);
+    }
     harvestAllAvailableKeys();
     window.messagesState = state.messages;
     renderAllListsAndChat();
@@ -514,11 +517,19 @@
         var v = data.vault || data.data || {};
         mergeVaultIntoState(v, data.approvedUsers);
         harvestPresetSavedPlaces();
+        var repairedPlaces = false;
+        if (window.KashinApp && typeof window.KashinApp.repairSwappedSavedPlaces === 'function') {
+          repairedPlaces = window.KashinApp.repairSwappedSavedPlaces(true);
+        }
         harvestAllAvailableKeys();
 
         window.messagesState = state.messages;
         persistStateToLocalVault();
         renderAllListsAndChat();
+
+        if (repairedPlaces) {
+          window.pushCloudVault(false);
+        }
 
         var totalKeys = getTotalKeyCount();
         var summary = '對話 ' + state.messages.length + ' 則・金鑰 ' + totalKeys + ' 組・連結 ' + state.boundApps.length + ' 筆・地點 ' + state.savedPlaces.length + ' 筆';
@@ -1047,7 +1058,7 @@
     var breakdown = PROVIDERS.map(function (p) {
       return p.label + ':' + (state[p.stateKey] || []).length;
     }).join(', ');
-    var info = 'Kashin Assistant v1260 | 帳號: ' + (resolveActiveEmail() || 'guest')
+    var info = 'Kashin Assistant v1261 | 帳號: ' + (resolveActiveEmail() || 'guest')
       + ' | 對話: ' + state.messages.length
       + ' | 金鑰: ' + totalKeys + ' (' + breakdown + ')'
       + ' | 連結: ' + state.boundApps.length
