@@ -1,9 +1,12 @@
-/* Kashin Assistant - 模型探索、長按選單、對話渲染、附件/語音與 AI 意圖分流（v1257） */
+/* Kashin Assistant - 多供應商模型探索、長按選單、對話渲染、附件/語音與 AI 意圖分流（v1258） */
 (function () {
   'use strict';
 
   var app = window.KashinApp;
   var state = app.state;
+  var PROVIDERS = app.PROVIDERS;
+  var getProviderMeta = app.getProviderMeta;
+  var getTotalKeyCount = app.getTotalKeyCount;
   var fetchWithTimeout = app.fetchWithTimeout;
   var harvestAllAvailableKeys = app.harvestAllAvailableKeys;
   var saveRemovedKeys = app.saveRemovedKeys;
@@ -14,7 +17,7 @@
   var OUTLINE_STOP_SVG = app.OUTLINE_STOP_SVG;
 
   /* =====================================================================
-     動態模型自動探索引擎與金鑰驗證
+     動態模型自動探索引擎與 OpenAI 相容呼叫共用函式
      ===================================================================== */
   async function getGeminiCandidateModels(apiKey) {
     var priorityDefaults = ['gemini-3.8-flash', 'gemini-3.0-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
@@ -83,6 +86,218 @@
     return priorityDefaults;
   }
 
+  async function getOpenRouterCandidateModels(apiKey) {
+    var priorityDefaults = ['openrouter/auto', 'meta-llama/llama-3.3-70b-instruct:free', 'google/gemma-3-27b-it:free'];
+    if (Array.isArray(state.discoveredOpenRouterModels) && state.discoveredOpenRouterModels.length > 0) {
+      return state.discoveredOpenRouterModels;
+    }
+    try {
+      var headers = apiKey ? { 'Authorization': 'Bearer ' + apiKey } : {};
+      var resp = await fetchWithTimeout('https://openrouter.ai/api/v1/models', { headers: headers }, 8000);
+      var data = await resp.json();
+      if (resp.ok && data && Array.isArray(data.data)) {
+        var freeIds = [];
+        var paidIds = [];
+        for (var i = 0; i < data.data.length; i++) {
+          var m = data.data[i];
+          var id = String(m.id || '');
+          if (!id || /embedding|whisper|tts|audio|image|moderation|guard|rerank|diffusion/i.test(id)) continue;
+          var isFree = /:free$/i.test(id)
+            || (m.pricing && String(m.pricing.prompt) === '0' && String(m.pricing.completion) === '0');
+          if (isFree) freeIds.push(id);
+          else paidIds.push(id);
+        }
+        var merged = [];
+        priorityDefaults.forEach(function (p) {
+          if ((freeIds.indexOf(p) !== -1 || paidIds.indexOf(p) !== -1) && merged.indexOf(p) === -1) {
+            merged.push(p);
+          }
+        });
+        freeIds.forEach(function (f) {
+          if (merged.indexOf(f) === -1) merged.push(f);
+        });
+        if (merged.length === 0) {
+          paidIds.forEach(function (p) {
+            if (merged.indexOf(p) === -1) merged.push(p);
+          });
+        }
+        if (merged.length > 0) {
+          state.discoveredOpenRouterModels = merged.slice(0, 4);
+          return state.discoveredOpenRouterModels;
+        }
+      }
+    } catch (e) {}
+    return priorityDefaults;
+  }
+
+  async function getHuggingFaceCandidateModels(apiKey) {
+    var priorityDefaults = [
+      'meta-llama/Llama-3.3-70B-Instruct',
+      'Qwen/Qwen2.5-72B-Instruct',
+      'mistralai/Mistral-7B-Instruct-v0.3'
+    ];
+    if (Array.isArray(state.discoveredHfModels) && state.discoveredHfModels.length > 0) {
+      return state.discoveredHfModels;
+    }
+    try {
+      var resp = await fetchWithTimeout('https://router.huggingface.co/v1/models', {
+        headers: { 'Authorization': 'Bearer ' + apiKey }
+      }, 8000);
+      var data = await resp.json();
+      if (resp.ok && data && Array.isArray(data.data)) {
+        var chatIds = [];
+        for (var i = 0; i < data.data.length; i++) {
+          var id = String(data.data[i].id || '');
+          if (!id || /embed|whisper|tts|audio|flux|sdxl|diffusion|image|vision|guard|rerank|ocr|video/i.test(id)) continue;
+          chatIds.push(id);
+        }
+        var merged = [];
+        priorityDefaults.forEach(function (p) {
+          if (chatIds.indexOf(p) !== -1 && merged.indexOf(p) === -1) merged.push(p);
+        });
+        chatIds.filter(function (c) { return /instruct|chat|qwen|llama|mistral|gemma/i.test(c); }).forEach(function (c) {
+          if (merged.indexOf(c) === -1) merged.push(c);
+        });
+        chatIds.forEach(function (c) {
+          if (merged.indexOf(c) === -1) merged.push(c);
+        });
+        if (merged.length > 0) {
+          state.discoveredHfModels = merged.slice(0, 4);
+          return state.discoveredHfModels;
+        }
+      }
+    } catch (e) {}
+    return priorityDefaults;
+  }
+
+  async function getMistralCandidateModels(apiKey) {
+    var priorityDefaults = [
+      'mistral-small-latest',
+      'open-mistral-nemo',
+      'mistral-medium-latest',
+      'mistral-large-latest'
+    ];
+    if (Array.isArray(state.discoveredMistralModels) && state.discoveredMistralModels.length > 0) {
+      return state.discoveredMistralModels;
+    }
+    try {
+      var resp = await fetchWithTimeout('https://api.mistral.ai/v1/models', {
+        headers: { 'Authorization': 'Bearer ' + apiKey }
+      }, 8000);
+      var data = await resp.json();
+      if (resp.ok && data && Array.isArray(data.data)) {
+        var activeIds = [];
+        for (var i = 0; i < data.data.length; i++) {
+          var m = data.data[i];
+          var id = String(m.id || '');
+          if (!id || /embed|ocr|moderation|voxtral|audio|transcribe/i.test(id)) continue;
+          if (m.capabilities && m.capabilities.completion_chat === false) continue;
+          activeIds.push(id);
+        }
+        var merged = [];
+        priorityDefaults.forEach(function (p) {
+          if (activeIds.indexOf(p) !== -1 && merged.indexOf(p) === -1) merged.push(p);
+        });
+        activeIds.forEach(function (a) {
+          if (merged.indexOf(a) === -1) merged.push(a);
+        });
+        if (merged.length > 0) {
+          state.discoveredMistralModels = merged.slice(0, 4);
+          return state.discoveredMistralModels;
+        }
+      }
+    } catch (e) {}
+    return priorityDefaults;
+  }
+
+  function getOpenAiProviderConfig(type) {
+    if (type === 'Groq') {
+      return {
+        label: 'Groq',
+        endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+        getModels: getGroqCandidateModels,
+        extraHeaders: {}
+      };
+    }
+    if (type === 'OpenRouter') {
+      var orHeaders = { 'X-Title': 'Kashin Assistant' };
+      if (typeof location !== 'undefined' && /^https?:\/\//i.test(location.origin || '')) {
+        orHeaders['HTTP-Referer'] = location.origin;
+      }
+      return {
+        label: 'OpenRouter',
+        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        getModels: getOpenRouterCandidateModels,
+        extraHeaders: orHeaders
+      };
+    }
+    if (type === 'HuggingFace') {
+      return {
+        label: 'Hugging Face',
+        endpoint: 'https://router.huggingface.co/v1/chat/completions',
+        getModels: getHuggingFaceCandidateModels,
+        extraHeaders: {}
+      };
+    }
+    if (type === 'Mistral') {
+      return {
+        label: 'Mistral AI',
+        endpoint: 'https://api.mistral.ai/v1/chat/completions',
+        getModels: getMistralCandidateModels,
+        extraHeaders: {}
+      };
+    }
+    return null;
+  }
+
+  function extractOpenAiReplyText(json) {
+    var msgContent = json && json.choices && json.choices[0] && json.choices[0].message
+      ? json.choices[0].message.content
+      : '';
+    if (typeof msgContent === 'string') return msgContent;
+    if (Array.isArray(msgContent)) {
+      return msgContent.map(function (part) {
+        if (typeof part === 'string') return part;
+        if (part && typeof part.text === 'string') return part.text;
+        return '';
+      }).join('');
+    }
+    return '';
+  }
+
+  async function callOpenAiCompatibleChat(opts) {
+    var headers = Object.assign({
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + opts.apiKey
+    }, opts.extraHeaders || {});
+
+    var bodyPayload = {
+      model: opts.model,
+      messages: opts.messages
+    };
+    if (opts.maxTokens) bodyPayload.max_tokens = opts.maxTokens;
+
+    var resp = await fetchWithTimeout(opts.endpoint, {
+      method: 'POST',
+      headers: headers,
+      body: JSON.stringify(bodyPayload)
+    }, opts.timeoutMs || 12000);
+
+    var json = await resp.json().catch(function () { return {}; });
+    if (!resp.ok || (json && json.error)) {
+      var errMsg = (json && json.error && (json.error.message || json.error.error))
+        ? String(json.error.message || json.error.error)
+        : (json && json.message ? String(json.message) : ('HTTP ' + resp.status));
+      return { ok: false, status: resp.status, error: errMsg };
+    }
+
+    var reply = extractOpenAiReplyText(json);
+    if (reply) {
+      return { ok: true, status: resp.status, reply: reply };
+    }
+    return { ok: false, status: resp.status, error: '回傳內容為空' };
+  }
+
   async function probeSingleKey(type, keyStr) {
     if (type === 'Gemini') {
       var models = await getGeminiCandidateModels(keyStr);
@@ -95,7 +310,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'hi' }] }] })
           }, 12000);
-          var json = await resp.json();
+          var json = await resp.json().catch(function () { return {}; });
           if (resp.ok && json && json.candidates && json.candidates.length > 0) {
             return { ok: true, model: models[i], msg: '✅ 有效可用（' + models[i] + '）' };
           }
@@ -108,94 +323,87 @@
         }
       }
       return { ok: false, msg: '❌ 失效：' + lastErr };
-    } else {
-      var gModels = await getGroqCandidateModels(keyStr);
-      var gLastErr = '';
-      for (var j = 0; j < gModels.length; j++) {
-        try {
-          var gResp = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer ' + keyStr
-            },
-            body: JSON.stringify({
-              model: gModels[j],
-              max_tokens: 8,
-              messages: [{ role: 'user', content: 'hi' }]
-            })
-          }, 12000);
-          var gJson = await gResp.json();
-          if (gResp.ok && gJson && gJson.choices && gJson.choices.length > 0) {
-            return { ok: true, model: gModels[j], msg: '✅ 有效可用（' + gModels[j] + '）' };
-          }
-          var gMsg = (gJson && gJson.error && gJson.error.message) ? gJson.error.message : 'HTTP ' + gResp.status;
-          gLastErr = '[' + gResp.status + '] ' + gMsg;
-          if (gResp.status === 401 || gResp.status === 403) break;
-        } catch (e) {
-          gLastErr = String(e && e.message ? e.message : e);
-        }
-      }
-      return { ok: false, msg: '❌ 失效：' + gLastErr };
     }
+
+    var cfg = getOpenAiProviderConfig(type);
+    if (!cfg) {
+      return { ok: false, msg: '❌ 不支援的供應商類型：' + type };
+    }
+
+    var candidateModels = await cfg.getModels(keyStr);
+    var pLastErr = '';
+    for (var j = 0; j < candidateModels.length; j++) {
+      try {
+        var res = await callOpenAiCompatibleChat({
+          endpoint: cfg.endpoint,
+          apiKey: keyStr,
+          model: candidateModels[j],
+          messages: [{ role: 'user', content: 'hi' }],
+          maxTokens: 16,
+          extraHeaders: cfg.extraHeaders,
+          timeoutMs: 12000
+        });
+        if (res.ok) {
+          return { ok: true, model: candidateModels[j], msg: '✅ 有效可用（' + candidateModels[j] + '）' };
+        }
+        pLastErr = '[' + res.status + '] ' + res.error;
+        if (res.status === 401 || res.status === 402 || res.status === 403) break;
+      } catch (e) {
+        pLastErr = String(e && e.message ? e.message : e);
+      }
+    }
+    return { ok: false, msg: '❌ 失效：' + pLastErr };
   }
 
   window.testSingleApiKey = async function (type, idx) {
-    var keyStr = type === 'Groq' ? state.groqKeys[idx] : state.geminiKeys[idx];
+    var meta = getProviderMeta(type);
+    if (!meta) return;
+    var keyStr = (state[meta.stateKey] || [])[idx];
     if (!keyStr) return;
     state.keyStatuses[keyStr] = { testing: true, msg: '⏳ 正在自動匹配最新模型並驗證金鑰...' };
     renderAllListsAndChat();
-    var result = await probeSingleKey(type, keyStr);
+    var result = await probeSingleKey(meta.type, keyStr);
     state.keyStatuses[keyStr] = result;
     renderAllListsAndChat();
-    window.showToast(result.ok ? '該組 ' + type + ' 金鑰驗證通過！' : '該組 ' + type + ' 金鑰驗證失敗');
+    window.showToast(result.ok ? '該組 ' + meta.label + ' 金鑰驗證通過！' : '該組 ' + meta.label + ' 金鑰驗證失敗');
   };
 
   window.testAllApiKeys = async function () {
     harvestAllAvailableKeys();
-    var total = state.geminiKeys.length + state.groqKeys.length;
+    var total = getTotalKeyCount();
     if (total === 0) {
       window.showToast('目前沒有可檢測的金鑰');
       return;
     }
-    window.showToast('正在自動匹配最新模型並檢測 ' + total + ' 組金鑰...');
-    for (var i = 0; i < state.geminiKeys.length; i++) {
-      var gk = state.geminiKeys[i];
-      state.keyStatuses[gk] = { testing: true, msg: '⏳ 檢測中...' };
-      renderAllListsAndChat();
-      state.keyStatuses[gk] = await probeSingleKey('Gemini', gk);
-      renderAllListsAndChat();
-    }
-    for (var j = 0; j < state.groqKeys.length; j++) {
-      var qk = state.groqKeys[j];
-      state.keyStatuses[qk] = { testing: true, msg: '⏳ 檢測中...' };
-      renderAllListsAndChat();
-      state.keyStatuses[qk] = await probeSingleKey('Groq', qk);
-      renderAllListsAndChat();
+    window.showToast('正在自動匹配可用模型並檢測 ' + total + ' 組金鑰...');
+    for (var pIdx = 0; pIdx < PROVIDERS.length; pIdx++) {
+      var p = PROVIDERS[pIdx];
+      var list = state[p.stateKey] || [];
+      for (var i = 0; i < list.length; i++) {
+        var k = list[i];
+        state.keyStatuses[k] = { testing: true, msg: '⏳ 檢測中...' };
+        renderAllListsAndChat();
+        state.keyStatuses[k] = await probeSingleKey(p.type, k);
+        renderAllListsAndChat();
+      }
     }
     window.showToast('全部金鑰檢測完成');
   };
 
   window.purgeInvalidApiKeys = function () {
     var removedCount = 0;
-    state.geminiKeys = state.geminiKeys.filter(function (k) {
-      var st = state.keyStatuses[k];
-      if (st && st.ok === false) {
-        if (state.removedKeys.indexOf(k) === -1) state.removedKeys.push(k);
-        removedCount++;
-        return false;
-      }
-      return true;
+    PROVIDERS.forEach(function (p) {
+      state[p.stateKey] = (state[p.stateKey] || []).filter(function (k) {
+        var st = state.keyStatuses[k];
+        if (st && st.ok === false) {
+          if (state.removedKeys.indexOf(k) === -1) state.removedKeys.push(k);
+          removedCount++;
+          return false;
+        }
+        return true;
+      });
     });
-    state.groqKeys = state.groqKeys.filter(function (k) {
-      var st = state.keyStatuses[k];
-      if (st && st.ok === false) {
-        if (state.removedKeys.indexOf(k) === -1) state.removedKeys.push(k);
-        removedCount++;
-        return false;
-      }
-      return true;
-    });
+
     if (removedCount === 0) {
       window.showToast('目前沒有標記為失效的金鑰');
       return;
@@ -648,7 +856,7 @@
   };
 
   /* =====================================================================
-     多輪對話上下文組裝與 AI 呼叫引擎
+     多輪對話上下文組裝與多供應商 AI 備援呼叫引擎
      ===================================================================== */
   function buildRecentConversationHistory(excludeLastCount) {
     var limitIdx = Math.max(0, state.messages.length - (excludeLastCount || 0));
@@ -678,9 +886,9 @@
   async function callAiModel(userText, attachments, onProgress) {
     harvestAllAvailableKeys();
 
-    var totalKeys = state.geminiKeys.length + state.groqKeys.length;
+    var totalKeys = getTotalKeyCount();
     if (totalKeys === 0) {
-      return '目前有效金鑰為 0 組。請點擊上方「使用者管理」貼上 AIzaSy... 或 gsk_... 金鑰並按新增。';
+      return '目前有效金鑰為 0 組。請點擊上方「使用者管理」新增 Gemini、Groq、OpenRouter、Hugging Face 或 Mistral AI 金鑰。';
     }
 
     var sysPrompt = '你是 Kashin Assistant，請用繁體中文簡潔精準回答，禁止使用星號標記（**），也禁止輸出任何 [OPEN_APP:...] 或 [TOOL_CALL:...] 原始指令標籤。必須結合先前的多輪對話上下文直接回答，不可忽略使用者上一句提供的地點或條件。';
@@ -704,8 +912,10 @@
     }
 
     var historyTurns = buildRecentConversationHistory(2);
+    var safeAtts = Array.isArray(attachments) ? attachments : [];
     var errorLogs = [];
 
+    /* 1. Gemini（支援圖片多模態 + 文字附件） */
     if (state.geminiKeys.length > 0) {
       var geminiContents = [];
       for (var h = 0; h < historyTurns.length; h++) {
@@ -716,8 +926,8 @@
       }
 
       var currentParts = [{ text: userText || '請解析這些圖片內容' }];
-      for (var i = 0; i < attachments.length; i++) {
-        var att = attachments[i];
+      for (var i = 0; i < safeAtts.length; i++) {
+        var att = safeAtts[i];
         if (att.isImage && att.dataUrl) {
           var base64Data = att.dataUrl.split(',')[1] || '';
           currentParts.push({
@@ -749,7 +959,7 @@
                 contents: geminiContents
               })
             }, 12000);
-            var json = await resp.json();
+            var json = await resp.json().catch(function () { return {}; });
             if (!resp.ok || (json && json.error)) {
               var errCode = (json && json.error && json.error.code) ? json.error.code : resp.status;
               var errMsg = (json && json.error && json.error.message) ? json.error.message : 'HTTP ' + resp.status;
@@ -774,54 +984,65 @@
       }
     }
 
-    if (state.groqKeys.length > 0) {
-      var groqMessages = [{ role: 'system', content: sysPrompt }];
-      for (var gh = 0; gh < historyTurns.length; gh++) {
-        groqMessages.push({
-          role: historyTurns[gh].role === 'assistant' ? 'assistant' : 'user',
-          content: historyTurns[gh].text
-        });
+    /* 2. OpenAI 相容供應商依序備援（Groq -> OpenRouter -> Hugging Face -> Mistral AI） */
+    var textChunks = [userText || '你好'];
+    var imgFallbackCount = 0;
+    for (var ta = 0; ta < safeAtts.length; ta++) {
+      if (safeAtts[ta].isImage) {
+        imgFallbackCount++;
+      } else if (safeAtts[ta].textContent) {
+        textChunks.push('【附件檔案：' + safeAtts[ta].name + '】\n' + safeAtts[ta].textContent);
       }
-      groqMessages.push({ role: 'user', content: userText || '你好' });
+    }
+    if (imgFallbackCount > 0) {
+      textChunks.push('（系統提示：使用者另附 ' + imgFallbackCount + ' 張圖片，目前備援通道僅解析文字內容。）');
+    }
+    var oaiUserText = textChunks.join('\n\n');
 
-      for (var g = 0; g < state.groqKeys.length; g++) {
-        var gKey = state.groqKeys[g];
-        var gTag = 'Groq #' + (g + 1) + ' (' + gKey.slice(0, 7) + '..' + gKey.slice(-4) + ')';
-        var groqModels = await getGroqCandidateModels(gKey);
-        for (var gm = 0; gm < groqModels.length; gm++) {
-          var gModelName = groqModels[gm];
-          if (onProgress) onProgress('正在切換 Groq 備援（' + gModelName + '）...');
+    var oaiMessages = [{ role: 'system', content: sysPrompt }];
+    for (var oh = 0; oh < historyTurns.length; oh++) {
+      oaiMessages.push({
+        role: historyTurns[oh].role === 'assistant' ? 'assistant' : 'user',
+        content: historyTurns[oh].text
+      });
+    }
+    oaiMessages.push({ role: 'user', content: oaiUserText });
+
+    for (var pIdx = 0; pIdx < PROVIDERS.length; pIdx++) {
+      var prov = PROVIDERS[pIdx];
+      if (prov.type === 'Gemini') continue;
+      var keysArr = state[prov.stateKey] || [];
+      if (keysArr.length === 0) continue;
+      var cfg = getOpenAiProviderConfig(prov.type);
+      if (!cfg) continue;
+
+      for (var kIdx = 0; kIdx < keysArr.length; kIdx++) {
+        var curKey = keysArr[kIdx];
+        var tag = cfg.label + ' #' + (kIdx + 1) + ' (' + curKey.slice(0, 6) + '..' + curKey.slice(-4) + ')';
+        var modelList = await cfg.getModels(curKey);
+        for (var mIdx = 0; mIdx < modelList.length; mIdx++) {
+          var curModel = modelList[mIdx];
+          if (onProgress) onProgress('正在切換 ' + cfg.label + ' 備援（' + curModel + '）...');
           try {
-            var gResp = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + gKey
-              },
-              body: JSON.stringify({
-                model: gModelName,
-                messages: groqMessages
-              })
-            }, 12000);
-            var gJson = await gResp.json();
-            if (!gResp.ok || (gJson && gJson.error)) {
-              var gMsg = (gJson && gJson.error && gJson.error.message) ? gJson.error.message : 'HTTP ' + gResp.status;
-              errorLogs.push(gTag + ' [' + gModelName + '][' + gResp.status + ']: ' + gMsg);
-              if (gResp.status === 401 || gResp.status === 403) {
-                state.keyStatuses[gKey] = { ok: false, msg: '❌ 失效：[' + gResp.status + '] ' + gMsg };
-                break;
-              }
-              continue;
+            var res = await callOpenAiCompatibleChat({
+              endpoint: cfg.endpoint,
+              apiKey: curKey,
+              model: curModel,
+              messages: oaiMessages,
+              extraHeaders: cfg.extraHeaders,
+              timeoutMs: 12000
+            });
+            if (res.ok) {
+              state.keyStatuses[curKey] = { ok: true, model: curModel, msg: '✅ 有效可用（' + curModel + '）' };
+              return sanitizeAiTextOutput(res.reply);
             }
-            var gReply = gJson && gJson.choices && gJson.choices[0] && gJson.choices[0].message
-              ? gJson.choices[0].message.content
-              : '';
-            if (gReply) {
-              state.keyStatuses[gKey] = { ok: true, model: gModelName, msg: '✅ 有效可用（' + gModelName + '）' };
-              return sanitizeAiTextOutput(gReply);
+            errorLogs.push(tag + ' [' + curModel + '][' + res.status + ']: ' + res.error);
+            if (res.status === 401 || res.status === 402 || res.status === 403) {
+              state.keyStatuses[curKey] = { ok: false, msg: '❌ 失效：[' + res.status + '] ' + res.error };
+              break;
             }
           } catch (e) {
-            errorLogs.push(gTag + ' [' + gModelName + ']: ' + String(e && e.message ? e.message : e));
+            errorLogs.push(tag + ' [' + curModel + ']: ' + String(e && e.message ? e.message : e));
           }
         }
       }
