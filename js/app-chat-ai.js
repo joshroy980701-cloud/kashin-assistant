@@ -1,4 +1,4 @@
-/* Kashin Assistant - 多供應商模型探索、長按選單、對話渲染、附件/語音與 AI 意圖分流（v1259） */
+/* Kashin Assistant - 多供應商模型探索、長按選單、對話渲染、附件/語音與 AI 意圖分流（v1260） */
 (function () {
   'use strict';
 
@@ -88,10 +88,14 @@
 
   async function getOpenRouterCandidateModels(apiKey) {
     var priorityDefaults = [
-      'google/gemma-4-31b-it:free',
-      'google/gemma-4-26b-a4b-it:free',
       'openrouter/free',
-      'nvidia/nemotron-3.5-lightning:free'
+      'nvidia/nemotron-3.5-lightning:free',
+      'nvidia/nemotron-3-ultra-550b-a55b:free',
+      'meta/muse-ember-1.1:free',
+      'recursive/flint-v1.1:free',
+      'liquid/lfm-3-1.7b:free',
+      'google/gemma-4-26b-a4b-it:free',
+      'google/gemma-4-31b-it:free'
     ];
     if (Array.isArray(state.discoveredOpenRouterModels) && state.discoveredOpenRouterModels.length > 0) {
       return state.discoveredOpenRouterModels;
@@ -106,15 +110,16 @@
         for (var i = 0; i < data.data.length; i++) {
           var m = data.data[i];
           var id = String(m.id || '');
-          if (!id || /embedding|whisper|tts|audio|image|moderation|guard|rerank|diffusion|lyria|content-safety|toolcall/i.test(id)) continue;
-          var isFree = /:free$/i.test(id)
+          if (!id || /embedding|embed|whisper|tts|audio|image|moderation|guard|rerank|diffusion|lyria|content-safety|toolcall|decider|decision|voice|transcribe/i.test(id)) continue;
+          var isFree = id === 'openrouter/free'
+            || /:free$/i.test(id)
             || (m.pricing && String(m.pricing.prompt) === '0' && String(m.pricing.completion) === '0');
           if (isFree) freeIds.push(id);
           else paidIds.push(id);
         }
         var merged = [];
         priorityDefaults.forEach(function (p) {
-          if ((freeIds.indexOf(p) !== -1 || paidIds.indexOf(p) !== -1) && merged.indexOf(p) === -1) {
+          if ((p === 'openrouter/free' || freeIds.indexOf(p) !== -1 || paidIds.indexOf(p) !== -1) && merged.indexOf(p) === -1) {
             merged.push(p);
           }
         });
@@ -132,7 +137,7 @@
           });
         }
         if (merged.length > 0) {
-          state.discoveredOpenRouterModels = merged.slice(0, 4);
+          state.discoveredOpenRouterModels = merged.slice(0, 6);
           return state.discoveredOpenRouterModels;
         }
       }
@@ -295,10 +300,25 @@
 
     var json = await resp.json().catch(function () { return {}; });
     if (!resp.ok || (json && json.error)) {
-      var errMsg = (json && json.error && (json.error.message || json.error.error))
-        ? String(json.error.message || json.error.error)
+      var errObj = (json && json.error) ? json.error : {};
+      var errMeta = errObj.metadata || {};
+      var errMsg = (errObj.message || errObj.error)
+        ? String(errObj.message || errObj.error)
         : (json && json.message ? String(json.message) : ('HTTP ' + resp.status));
-      return { ok: false, status: resp.status, error: errMsg };
+      var detailParts = [];
+      if (errMeta.raw) detailParts.push(String(errMeta.raw));
+      if (errMeta.limit_source) detailParts.push('source:' + String(errMeta.limit_source));
+      if (errMeta.provider_name) detailParts.push('provider:' + String(errMeta.provider_name));
+      if (detailParts.length > 0 && errMsg.indexOf(detailParts[0]) === -1) {
+        errMsg += ' | ' + detailParts.join(' / ');
+      }
+      return {
+        ok: false,
+        status: resp.status,
+        error: errMsg,
+        limitSource: String(errMeta.limit_source || ''),
+        rawError: String(errMeta.raw || '')
+      };
     }
 
     var choice = json && json.choices && json.choices[0] ? json.choices[0] : null;
@@ -369,6 +389,7 @@
       return { ok: false, msg: '❌ 不支援的供應商類型：' + type };
     }
 
+    var openRouterKeyValid = false;
     if (type === 'OpenRouter') {
       try {
         var keyResp = await fetchWithTimeout('https://openrouter.ai/api/v1/key', {
@@ -381,12 +402,14 @@
             : ('HTTP ' + keyResp.status);
           return { ok: false, msg: '❌ 失效：[' + keyResp.status + '] ' + keyErrMsg };
         }
+        if (keyResp.ok) openRouterKeyValid = true;
       } catch (e) {}
     }
 
     var candidateModels = await cfg.getModels(keyStr);
-    var maxAttempts = (type === 'OpenRouter') ? Math.min(candidateModels.length, 2) : candidateModels.length;
+    var maxAttempts = (type === 'OpenRouter') ? Math.min(candidateModels.length, 4) : candidateModels.length;
     var pLastErr = '';
+    var pLastStatus = 0;
     for (var j = 0; j < maxAttempts; j++) {
       try {
         var res = await callOpenAiCompatibleChat({
@@ -402,11 +425,18 @@
           var usedModel = res.actualModel || candidateModels[j];
           return { ok: true, model: usedModel, msg: '✅ 有效可用（' + usedModel + '）' };
         }
+        pLastStatus = res.status;
         pLastErr = '[' + res.status + '] ' + res.error;
         if (res.status === 401 || res.status === 402 || res.status === 403) break;
+        if (type === 'OpenRouter' && (res.limitSource === 'openrouter_free_tier_per_minute' || /free-models-per-day/i.test(res.rawError || res.error))) {
+          break;
+        }
       } catch (e) {
         pLastErr = String(e && e.message ? e.message : e);
       }
+    }
+    if (type === 'OpenRouter' && openRouterKeyValid && pLastStatus === 429) {
+      return { ok: null, rateLimited: true, msg: '⚠️ 金鑰有效（暫時限流）：' + pLastErr };
     }
     return { ok: false, msg: '❌ 失效：' + pLastErr };
   }
@@ -421,7 +451,11 @@
     var result = await probeSingleKey(meta.type, keyStr);
     state.keyStatuses[keyStr] = result;
     renderAllListsAndChat();
-    window.showToast(result.ok ? '該組 ' + meta.label + ' 金鑰驗證通過！' : '該組 ' + meta.label + ' 金鑰驗證失敗');
+    window.showToast(
+      result.ok
+        ? '該組 ' + meta.label + ' 金鑰驗證通過！'
+        : (result.rateLimited ? '該組 ' + meta.label + ' 金鑰有效，但目前暫時限流' : '該組 ' + meta.label + ' 金鑰驗證失敗')
+    );
   };
 
   window.testAllApiKeys = async function () {
@@ -1096,6 +1130,10 @@
             errorLogs.push(tag + ' [' + curModel + '][' + res.status + ']: ' + res.error);
             if (res.status === 401 || res.status === 402 || res.status === 403) {
               state.keyStatuses[curKey] = { ok: false, msg: '❌ 失效：[' + res.status + '] ' + res.error };
+              break;
+            }
+            if (prov.type === 'OpenRouter' && (res.limitSource === 'openrouter_free_tier_per_minute' || /free-models-per-day/i.test(res.rawError || res.error))) {
+              state.keyStatuses[curKey] = { ok: null, rateLimited: true, msg: '⚠️ 金鑰有效（暫時限流）：[' + res.status + '] ' + res.error };
               break;
             }
           } catch (e) {
