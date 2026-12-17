@@ -13,11 +13,70 @@
   <link rel="apple-touch-icon" href="4893.png">
 
   <!-- 最優先執行：在任何外部 CSS / JS 載入前徹底封鎖所有重複瀑布流動畫引擎 -->
-  <script src="js/anti-waterfall.js?v=1258"></script>
+  <script src="js/anti-waterfall.js?v=1259"></script>
 
-  <link rel="stylesheet" href="css/style.css?v=1258">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1258">
-  <link rel="stylesheet" href="css/inline-patch.css?v=1258">
+  <link rel="stylesheet" href="css/style.css?v=1259">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1259">
+  <link rel="stylesheet" href="css/inline-patch.css?v=1259">
+
+  <style id="modal-layout-patch-v1259">
+    /* 管理彈窗手機版排版與圖示裁切修正 */
+    #admin-users-modal .modal-header {
+      gap: 10px;
+      align-items: center;
+    }
+
+    #admin-users-modal .modal-header h3 {
+      font-size: 17px;
+      line-height: 1.35;
+      text-wrap: balance;
+      word-break: keep-all;
+    }
+
+    #admin-users-modal .section-title,
+    #admin-users-modal .section-title.icon-label-row {
+      overflow: visible;
+      min-height: 24px;
+      line-height: 1.4;
+      align-items: center;
+    }
+
+    #admin-users-modal .section-title .ui-icon {
+      width: 20px;
+      height: 20px;
+      min-width: 20px;
+      min-height: 20px;
+      flex-shrink: 0;
+      overflow: visible;
+    }
+
+    #admin-keys-list .list-item-row {
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    #admin-keys-list .list-item-info {
+      flex: 1 1 190px;
+      min-width: 0;
+    }
+
+    #admin-keys-list .list-item-title,
+    #admin-keys-list .list-item-sub,
+    #admin-keys-list .key-status-ok,
+    #admin-keys-list .key-status-err {
+      white-space: normal;
+      overflow: visible;
+      text-overflow: unset;
+      word-break: break-word;
+    }
+
+    #admin-keys-list .list-item-row .inline-btn-group {
+      flex-shrink: 0;
+      margin-left: auto;
+    }
+  </style>
+
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body class="low-power-static">
@@ -27,7 +86,7 @@
     <div class="auth-card">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h1 class="auth-title">Kashin Assistant</h1>
-      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1258）</p>
+      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1259）</p>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
@@ -64,7 +123,7 @@
           <span id="user-name" class="user-name-text">使用者</span>
         </div>
         <span id="hz-badge" class="status-pill hz-pill">120Hz</span>
-        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1258</span>
+        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1259</span>
         <span id="role-badge" class="status-pill role-pill">● 管理員</span>
         <div class="top-right-actions">
           <button type="button" class="pill-btn spring-btn" onclick="startNewTopic()">+ 新話題</button>
@@ -517,17 +576,17 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1258"></script>
-  <script src="js/refresh-120hz.js?v=1258"></script>
-  <script src="js/auth-sync.js?v=1258"></script>
-  <script src="js/tools-services.js?v=1258"></script>
-  <script src="js/app-launcher.js?v=1258"></script>
-  <script src="js/ai-chat.js?v=1258"></script>
-  <script src="js/voice.js?v=1258"></script>
+  <script src="js/config.js?v=1259"></script>
+  <script src="js/refresh-120hz.js?v=1259"></script>
+  <script src="js/auth-sync.js?v=1259"></script>
+  <script src="js/tools-services.js?v=1259"></script>
+  <script src="js/app-launcher.js?v=1259"></script>
+  <script src="js/ai-chat.js?v=1259"></script>
+  <script src="js/voice.js?v=1259"></script>
 
-  <!-- 全功能統一整合引擎（分段模組，v1258） -->
-  <script src="js/app-core.js?v=1258"></script>
-  <script src="js/app-services.js?v=1258"></script>
-  <script src="js/app-chat-ai.js?v=1258"></script>
+  <!-- 全功能統一整合引擎（分段模組，v1259） -->
+  <script src="js/app-core.js?v=1259"></script>
+  <script src="js/app-services.js?v=1259"></script>
+  <script src="js/app-chat-ai.js?v=1259"></script>
 </body>
 </html>
