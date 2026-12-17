@@ -1,4 +1,4 @@
-/* Kashin Assistant - 核心狀態、雲端同步、多供應商金鑰池 CRUD、認證與彈窗控制（v1258） */
+/* Kashin Assistant - 核心狀態、雲端同步、多供應商金鑰池 CRUD、認證與彈窗控制（v1259） */
 (function () {
   'use strict';
 
@@ -1047,7 +1047,7 @@
     var breakdown = PROVIDERS.map(function (p) {
       return p.label + ':' + (state[p.stateKey] || []).length;
     }).join(', ');
-    var info = 'Kashin Assistant v1258 | 帳號: ' + (resolveActiveEmail() || 'guest')
+    var info = 'Kashin Assistant v1259 | 帳號: ' + (resolveActiveEmail() || 'guest')
       + ' | 對話: ' + state.messages.length
       + ' | 金鑰: ' + totalKeys + ' (' + breakdown + ')'
       + ' | 連結: ' + state.boundApps.length
