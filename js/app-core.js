@@ -1,4 +1,4 @@
-/* Kashin Assistant - 核心狀態、雲端同步、CRUD、認證與彈窗控制（v1257） */
+/* Kashin Assistant - 核心狀態、雲端同步、多供應商金鑰池 CRUD、認證與彈窗控制（v1258） */
 (function () {
   'use strict';
 
@@ -18,14 +18,48 @@
   var OUTLINE_MIC_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><path d="M12 17v4M8 21h8"></path></svg>';
   var OUTLINE_STOP_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>';
 
+  /* 多供應商統一註冊表（決定列表順序與自動備援優先權） */
+  var PROVIDERS = [
+    { type: 'Gemini', label: 'Gemini', stateKey: 'geminiKeys', windowKey: 'geminiKeys' },
+    { type: 'Groq', label: 'Groq', stateKey: 'groqKeys', windowKey: 'groqKeys' },
+    { type: 'OpenRouter', label: 'OpenRouter', stateKey: 'openrouterKeys', windowKey: 'openrouterKeys' },
+    { type: 'HuggingFace', label: 'Hugging Face', stateKey: 'hfKeys', windowKey: 'hfKeys' },
+    { type: 'Mistral', label: 'Mistral AI', stateKey: 'mistralKeys', windowKey: 'mistralKeys' }
+  ];
+
+  function getProviderMeta(type) {
+    var norm = normalizeProviderType(type);
+    for (var i = 0; i < PROVIDERS.length; i++) {
+      if (PROVIDERS[i].type === norm) return PROVIDERS[i];
+    }
+    return null;
+  }
+
+  function normalizeProviderType(raw) {
+    var s = String(raw || '').trim().toLowerCase().replace(/[\s_\-]+/g, '');
+    if (!s || s === 'auto') return '';
+    if (s === 'gemini' || s === 'google' || s === 'googlegemini') return 'Gemini';
+    if (s === 'groq') return 'Groq';
+    if (s === 'openrouter' || s === 'or') return 'OpenRouter';
+    if (s === 'huggingface' || s === 'hf') return 'HuggingFace';
+    if (s === 'mistral' || s === 'mistralai') return 'Mistral';
+    return '';
+  }
+
   var state = {
     messages: [],
     geminiKeys: [],
     groqKeys: [],
+    openrouterKeys: [],
+    hfKeys: [],
+    mistralKeys: [],
     removedKeys: [],
     keyStatuses: {},
     discoveredGeminiModels: null,
     discoveredGroqModels: null,
+    discoveredOpenRouterModels: null,
+    discoveredHfModels: null,
+    discoveredMistralModels: null,
     boundApps: [],
     savedPlaces: [],
     approvedUsers: [],
@@ -39,6 +73,14 @@
     isSending: false,
     contextMsgIndex: -1
   };
+
+  function getTotalKeyCount() {
+    var total = 0;
+    for (var i = 0; i < PROVIDERS.length; i++) {
+      total += (state[PROVIDERS[i].stateKey] || []).length;
+    }
+    return total;
+  }
 
   /* 基礎工具函式 */
   window.autoResizeComposerInput = function () {
@@ -127,66 +169,147 @@
     return '';
   }
 
-  function extractKeyString(entry) {
-    if (!entry) return '';
-    if (typeof entry === 'string') return entry.trim();
-    if (typeof entry === 'object') {
-      var candidate = entry.key || entry.apiKey || entry.api_key || entry.token || entry.value || '';
-      return String(candidate || '').trim();
+  function extractKeyEntry(entry, forcedProvider) {
+    if (!entry) return { key: '', provider: '' };
+    var rawKey = '';
+    var entryProvider = typeof forcedProvider === 'string' ? normalizeProviderType(forcedProvider) : '';
+
+    if (typeof entry === 'string') {
+      rawKey = entry.trim();
+    } else if (typeof entry === 'object') {
+      rawKey = String(entry.key || entry.apiKey || entry.api_key || entry.token || entry.value || '').trim();
+      if (!entryProvider) {
+        entryProvider = normalizeProviderType(entry.provider || entry.type || entry.vendor || '');
+      }
+    }
+
+    var tagMatch = rawKey.match(/^(gemini|google|groq|openrouter|or|huggingface|hf|mistral|mistralai)\s*:\s*(.+)$/i);
+    if (tagMatch) {
+      if (!entryProvider) entryProvider = normalizeProviderType(tagMatch[1]);
+      rawKey = tagMatch[2].trim();
+    }
+
+    return { key: rawKey, provider: entryProvider };
+  }
+
+  function detectKeyProvider(cleanKey, explicitProvider, allowUnprefixedMistral) {
+    var norm = normalizeProviderType(explicitProvider);
+    if (norm) return norm;
+    if (cleanKey.indexOf('AIza') === 0) return 'Gemini';
+    if (cleanKey.indexOf('gsk_') === 0) return 'Groq';
+    if (/^sk-or-/i.test(cleanKey)) return 'OpenRouter';
+    if (/^hf_/i.test(cleanKey)) return 'HuggingFace';
+    if (allowUnprefixedMistral && /^[A-Za-z0-9]{32}$/.test(cleanKey)) return 'Mistral';
+    return '';
+  }
+
+  function registerRawKey(rawEntry, forcedProvider, options) {
+    var opts = options || {};
+    var parsed = extractKeyEntry(rawEntry, forcedProvider);
+    var clean = parsed.key;
+    if (!clean || clean.length < 16 || clean.indexOf('YOUR_') !== -1) return '';
+    if (!opts.allowRemoved && state.removedKeys.indexOf(clean) !== -1) return '';
+
+    var providerType = detectKeyProvider(clean, parsed.provider, Boolean(opts.allowUnprefixedMistral));
+    var meta = getProviderMeta(providerType);
+    if (!meta) return '';
+
+    var list = state[meta.stateKey];
+    if (list.indexOf(clean) === -1) {
+      list.push(clean);
+      return meta.type;
     }
     return '';
   }
 
-  function registerRawKey(rawEntry) {
-    var clean = extractKeyString(rawEntry);
-    if (!clean || clean.length < 16 || clean.indexOf('YOUR_') !== -1) return;
-    if (state.removedKeys.indexOf(clean) !== -1) return;
-    if (clean.indexOf('gsk_') === 0) {
-      if (state.groqKeys.indexOf(clean) === -1) state.groqKeys.push(clean);
-    } else if (clean.indexOf('AIza') === 0) {
-      if (state.geminiKeys.indexOf(clean) === -1) state.geminiKeys.push(clean);
+  function registerKeyPool(pool, forcedProvider) {
+    if (Array.isArray(pool)) {
+      pool.forEach(function (item) { registerRawKey(item, forcedProvider); });
+    } else if (typeof pool === 'string') {
+      pool.split(/[\s,;]+/).forEach(function (item) { registerRawKey(item, forcedProvider); });
     }
   }
 
   function harvestAllAvailableKeys() {
     loadRemovedKeys();
-    var prevGemini = state.geminiKeys.slice();
-    var prevGroq = state.groqKeys.slice();
-    state.geminiKeys = [];
-    state.groqKeys = [];
-    prevGemini.forEach(registerRawKey);
-    prevGroq.forEach(registerRawKey);
+    var prevSnapshot = {};
+    PROVIDERS.forEach(function (p) {
+      prevSnapshot[p.stateKey] = (state[p.stateKey] || []).slice();
+      state[p.stateKey] = [];
+    });
+    PROVIDERS.forEach(function (p) {
+      prevSnapshot[p.stateKey].forEach(function (k) {
+        registerRawKey(k, p.type);
+      });
+    });
 
-    var globalCandidates = [
-      window.SHARED_GEMINI_KEYS, window.GEMINI_KEYS, window.GEMINI_API_KEYS, window.DEFAULT_GEMINI_KEYS,
-      window.SHARED_GROQ_KEYS, window.GROQ_KEYS, window.GROQ_API_KEYS, window.DEFAULT_GROQ_KEYS,
-      window.API_KEYS, window.apiKeys, window.geminiKeys, window.groqKeys
-    ];
-    for (var i = 0; i < globalCandidates.length; i++) {
-      var pool = globalCandidates[i];
-      if (Array.isArray(pool)) {
-        pool.forEach(registerRawKey);
-      } else if (typeof pool === 'string') {
-        pool.split(/[\s,;]+/).forEach(registerRawKey);
-      }
-    }
-    var singleGlobals = [window.GEMINI_API_KEY, window.DEFAULT_GEMINI_KEY, window.GROQ_API_KEY, window.DEFAULT_GROQ_KEY];
-    singleGlobals.forEach(registerRawKey);
+    /* 掃描全域預設金鑰陣列 */
+    registerKeyPool(window.SHARED_GEMINI_KEYS, 'Gemini');
+    registerKeyPool(window.GEMINI_KEYS, 'Gemini');
+    registerKeyPool(window.GEMINI_API_KEYS, 'Gemini');
+    registerKeyPool(window.DEFAULT_GEMINI_KEYS, 'Gemini');
+    registerKeyPool(window.geminiKeys, 'Gemini');
+    registerRawKey(window.GEMINI_API_KEY, 'Gemini');
+    registerRawKey(window.DEFAULT_GEMINI_KEY, 'Gemini');
 
+    registerKeyPool(window.SHARED_GROQ_KEYS, 'Groq');
+    registerKeyPool(window.GROQ_KEYS, 'Groq');
+    registerKeyPool(window.GROQ_API_KEYS, 'Groq');
+    registerKeyPool(window.DEFAULT_GROQ_KEYS, 'Groq');
+    registerKeyPool(window.groqKeys, 'Groq');
+    registerRawKey(window.GROQ_API_KEY, 'Groq');
+    registerRawKey(window.DEFAULT_GROQ_KEY, 'Groq');
+
+    registerKeyPool(window.SHARED_OPENROUTER_KEYS, 'OpenRouter');
+    registerKeyPool(window.OPENROUTER_KEYS, 'OpenRouter');
+    registerKeyPool(window.OPENROUTER_API_KEYS, 'OpenRouter');
+    registerKeyPool(window.DEFAULT_OPENROUTER_KEYS, 'OpenRouter');
+    registerKeyPool(window.openrouterKeys, 'OpenRouter');
+    registerRawKey(window.OPENROUTER_API_KEY, 'OpenRouter');
+    registerRawKey(window.DEFAULT_OPENROUTER_KEY, 'OpenRouter');
+
+    registerKeyPool(window.SHARED_HF_KEYS, 'HuggingFace');
+    registerKeyPool(window.HF_KEYS, 'HuggingFace');
+    registerKeyPool(window.HUGGINGFACE_KEYS, 'HuggingFace');
+    registerKeyPool(window.HUGGINGFACE_API_KEYS, 'HuggingFace');
+    registerKeyPool(window.DEFAULT_HF_KEYS, 'HuggingFace');
+    registerKeyPool(window.hfKeys, 'HuggingFace');
+    registerRawKey(window.HF_API_KEY, 'HuggingFace');
+    registerRawKey(window.HUGGINGFACE_API_KEY, 'HuggingFace');
+    registerRawKey(window.DEFAULT_HF_KEY, 'HuggingFace');
+
+    registerKeyPool(window.SHARED_MISTRAL_KEYS, 'Mistral');
+    registerKeyPool(window.MISTRAL_KEYS, 'Mistral');
+    registerKeyPool(window.MISTRAL_API_KEYS, 'Mistral');
+    registerKeyPool(window.DEFAULT_MISTRAL_KEYS, 'Mistral');
+    registerKeyPool(window.mistralKeys, 'Mistral');
+    registerRawKey(window.MISTRAL_API_KEY, 'Mistral');
+    registerRawKey(window.DEFAULT_MISTRAL_KEY, 'Mistral');
+
+    /* 混合陣列（依前綴或 provider 欄位自動分流） */
+    registerKeyPool(window.API_KEYS, '');
+    registerKeyPool(window.apiKeys, '');
+
+    /* 僅對具備唯一安全前綴的金鑰掃描 localStorage（避免誤抓 Mistral 或一般 token） */
     try {
       for (var idx = 0; idx < localStorage.length; idx++) {
         var storageKey = localStorage.key(idx);
         if (!storageKey || storageKey === 'kashin_removed_keys') continue;
         var rawVal = localStorage.getItem(storageKey) || '';
         var geminiMatches = rawVal.match(/AIza[0-9A-Za-z\-_]{25,}/g);
-        if (geminiMatches) geminiMatches.forEach(registerRawKey);
+        if (geminiMatches) geminiMatches.forEach(function (m) { registerRawKey(m, 'Gemini'); });
         var groqMatches = rawVal.match(/gsk_[0-9A-Za-z\-_]{25,}/g);
-        if (groqMatches) groqMatches.forEach(registerRawKey);
+        if (groqMatches) groqMatches.forEach(function (m) { registerRawKey(m, 'Groq'); });
+        var orMatches = rawVal.match(/sk-or-(?:v1-)?[0-9A-Za-z\-_]{20,}/g);
+        if (orMatches) orMatches.forEach(function (m) { registerRawKey(m, 'OpenRouter'); });
+        var hfMatches = rawVal.match(/hf_[0-9A-Za-z]{20,}/g);
+        if (hfMatches) hfMatches.forEach(function (m) { registerRawKey(m, 'HuggingFace'); });
       }
     } catch (e) {}
 
-    window.geminiKeys = state.geminiKeys;
-    window.groqKeys = state.groqKeys;
+    PROVIDERS.forEach(function (p) {
+      window[p.windowKey] = state[p.stateKey];
+    });
   }
 
   window.showToast = function (msg) {
@@ -248,15 +371,22 @@
       });
     }
 
-    var gKeys = v.geminiKeys || v.gemini_keys || v.geminiApiKeys || [];
-    if (Array.isArray(gKeys)) gKeys.forEach(registerRawKey);
+    registerKeyPool(v.geminiKeys || v.gemini_keys || v.geminiApiKeys, 'Gemini');
+    registerRawKey(v.geminiKey, 'Gemini');
 
-    var qKeys = v.groqKeys || v.groq_keys || v.groqApiKeys || [];
-    if (Array.isArray(qKeys)) qKeys.forEach(registerRawKey);
+    registerKeyPool(v.groqKeys || v.groq_keys || v.groqApiKeys, 'Groq');
+    registerRawKey(v.groqKey, 'Groq');
 
-    if (Array.isArray(v.keys)) v.keys.forEach(registerRawKey);
-    if (v.geminiKey) registerRawKey(v.geminiKey);
-    if (v.groqKey) registerRawKey(v.groqKey);
+    registerKeyPool(v.openrouterKeys || v.openrouter_keys || v.openRouterKeys || v.openrouterApiKeys, 'OpenRouter');
+    registerRawKey(v.openrouterKey || v.openRouterKey, 'OpenRouter');
+
+    registerKeyPool(v.hfKeys || v.hf_keys || v.huggingfaceKeys || v.huggingface_keys || v.hfApiKeys || v.huggingfaceApiKeys, 'HuggingFace');
+    registerRawKey(v.hfKey || v.huggingfaceKey, 'HuggingFace');
+
+    registerKeyPool(v.mistralKeys || v.mistral_keys || v.mistralApiKeys, 'Mistral');
+    registerRawKey(v.mistralKey, 'Mistral');
+
+    registerKeyPool(v.keys, '');
 
     var incomingApps = v.boundApps || v.apps || v.links || v.bound_apps;
     if (Array.isArray(incomingApps) && incomingApps.length > 0) {
@@ -282,7 +412,11 @@
     var reserved = {
       messages: 1, chatHistory: 1, chats: 1, history: 1,
       geminiKeys: 1, gemini_keys: 1, geminiApiKeys: 1, geminiKey: 1,
-      groqKeys: 1, groq_keys: 1, groqApiKeys: 1, groqKey: 1, keys: 1,
+      groqKeys: 1, groq_keys: 1, groqApiKeys: 1, groqKey: 1,
+      openrouterKeys: 1, openrouter_keys: 1, openRouterKeys: 1, openrouterApiKeys: 1, openrouterKey: 1, openRouterKey: 1,
+      hfKeys: 1, hf_keys: 1, huggingfaceKeys: 1, huggingface_keys: 1, hfApiKeys: 1, huggingfaceApiKeys: 1, hfKey: 1, huggingfaceKey: 1,
+      mistralKeys: 1, mistral_keys: 1, mistralApiKeys: 1, mistralKey: 1,
+      keys: 1,
       boundApps: 1, apps: 1, links: 1, bound_apps: 1,
       savedPlaces: 1, places: 1, locations: 1, favorites: 1,
       approvedUsers: 1
@@ -348,6 +482,9 @@
       messages: localMsgs,
       geminiKeys: state.geminiKeys,
       groqKeys: state.groqKeys,
+      openrouterKeys: state.openrouterKeys,
+      hfKeys: state.hfKeys,
+      mistralKeys: state.mistralKeys,
       boundApps: state.boundApps,
       savedPlaces: state.savedPlaces,
       approvedUsers: state.approvedUsers,
@@ -383,7 +520,7 @@
         persistStateToLocalVault();
         renderAllListsAndChat();
 
-        var totalKeys = state.geminiKeys.length + state.groqKeys.length;
+        var totalKeys = getTotalKeyCount();
         var summary = '對話 ' + state.messages.length + ' 則・金鑰 ' + totalKeys + ' 組・連結 ' + state.boundApps.length + ' 筆・地點 ' + state.savedPlaces.length + ' 筆';
         if (badge) badge.textContent = '狀態：已完整同步（' + summary + '）';
         if (notifyUser) window.showToast('拉取完成：' + summary);
@@ -416,6 +553,9 @@
       messages: cloudSafeMessages,
       geminiKeys: state.geminiKeys,
       groqKeys: state.groqKeys,
+      openrouterKeys: state.openrouterKeys,
+      hfKeys: state.hfKeys,
+      mistralKeys: state.mistralKeys,
       boundApps: state.boundApps,
       savedPlaces: state.savedPlaces
     });
@@ -447,7 +587,7 @@
   window.syncAccountWithCloud = window.pullCloudVaultAndRender;
   window.saveAccountVault = function () { return window.pushCloudVault(false); };
 
-  /* 清單渲染與連結／金鑰 CRUD */
+  /* 清單渲染與連結／多供應商金鑰 CRUD */
   function renderAllListsAndChat() {
     harvestAllAvailableKeys();
     if (typeof window.renderChatMessages === 'function') {
@@ -480,10 +620,16 @@
 
     var keysListEl = document.getElementById('admin-keys-list');
     if (keysListEl) {
-      var allKeys = state.geminiKeys.map(function (k, i) { return { type: 'Gemini', key: k, idx: i }; })
-        .concat(state.groqKeys.map(function (k, i) { return { type: 'Groq', key: k, idx: i }; }));
+      var allKeys = [];
+      PROVIDERS.forEach(function (p) {
+        var arr = state[p.stateKey] || [];
+        for (var i = 0; i < arr.length; i++) {
+          allKeys.push({ type: p.type, label: p.label, key: arr[i], idx: i });
+        }
+      });
+
       if (allKeys.length === 0) {
-        keysListEl.innerHTML = '<div class="section-desc">目前共有 0 組金鑰。請貼上 AIzaSy... 或 gsk_... 後點擊新增。</div>';
+        keysListEl.innerHTML = '<div class="section-desc">目前共有 0 組金鑰。支援 Gemini、Groq、OpenRouter、Hugging Face、Mistral AI。</div>';
       } else {
         keysListEl.innerHTML = allKeys.map(function (item) {
           var masked = item.key.slice(0, 6) + '••••••' + item.key.slice(-4);
@@ -494,7 +640,7 @@
             statusHtml = '<div class="' + cls + '">' + escapeHtml(st.msg) + '</div>';
           }
           return '<div class="list-item-row">'
-            + '<div class="list-item-info"><div class="list-item-title">' + item.type + ' API 金鑰</div>'
+            + '<div class="list-item-info"><div class="list-item-title">' + escapeHtml(item.label) + ' API 金鑰</div>'
             + '<div class="list-item-sub">' + escapeHtml(masked) + '</div>' + statusHtml + '</div>'
             + '<div class="inline-btn-group">'
             + '<button type="button" class="pill-btn compact-pill" onclick="testSingleApiKey(\'' + item.type + '\',' + item.idx + ')">測試</button>'
@@ -562,31 +708,44 @@
 
   window.addAdminApiKey = async function () {
     var input = document.getElementById('admin-key-input');
+    var providerSelect = document.getElementById('admin-key-provider');
+    var selectedProvider = providerSelect ? normalizeProviderType(providerSelect.value) : '';
     var rawVal = input ? String(input.value || '').trim() : '';
     if (!rawVal) {
       window.showToast('請貼上 API 金鑰');
       return;
     }
+
     var parts = rawVal.split(/[\s,;]+/);
     var addedList = [];
-    parts.forEach(function (k) {
-      var clean = k.trim();
-      if (!clean) return;
+    var removedChanged = false;
+
+    parts.forEach(function (entry) {
+      var parsed = extractKeyEntry(entry, selectedProvider);
+      var clean = parsed.key;
+      if (!clean || clean.length < 16) return;
+
+      var detectedType = detectKeyProvider(clean, parsed.provider, true);
+      var meta = getProviderMeta(detectedType);
+      if (!meta) return;
+
       var rmIdx = state.removedKeys.indexOf(clean);
       if (rmIdx !== -1) {
         state.removedKeys.splice(rmIdx, 1);
-        saveRemovedKeys();
+        removedChanged = true;
       }
-      if (clean.indexOf('gsk_') === 0 && state.groqKeys.indexOf(clean) === -1) {
-        state.groqKeys.push(clean);
-        addedList.push({ type: 'Groq', key: clean });
-      } else if (clean.indexOf('AIza') === 0 && state.geminiKeys.indexOf(clean) === -1) {
-        state.geminiKeys.push(clean);
-        addedList.push({ type: 'Gemini', key: clean });
+
+      var list = state[meta.stateKey];
+      if (list.indexOf(clean) === -1) {
+        list.push(clean);
+        addedList.push({ type: meta.type, label: meta.label, key: clean });
       }
     });
+
+    if (removedChanged) saveRemovedKeys();
+
     if (addedList.length === 0) {
-      window.showToast('未識別到有效的新金鑰（需以 AIza 或 gsk_ 開頭）');
+      window.showToast('未識別到有效的新金鑰（請確認前綴或於下拉選單指定供應商）');
       return;
     }
     input.value = '';
@@ -603,21 +762,19 @@
   };
 
   window.removeAdminApiKey = function (type, idx) {
-    var removedKey = '';
-    if (type === 'Groq') {
-      removedKey = state.groqKeys[idx] || '';
-      state.groqKeys.splice(idx, 1);
-    } else {
-      removedKey = state.geminiKeys[idx] || '';
-      state.geminiKeys.splice(idx, 1);
-    }
+    var meta = getProviderMeta(type);
+    if (!meta) return;
+    var list = state[meta.stateKey];
+    var removedKey = list[idx] || '';
+    list.splice(idx, 1);
+
     if (removedKey && state.removedKeys.indexOf(removedKey) === -1) {
       state.removedKeys.push(removedKey);
       saveRemovedKeys();
     }
     renderAllListsAndChat();
     window.pushCloudVault(false);
-    window.showToast('已永久移除該組金鑰');
+    window.showToast('已永久移除該組 ' + meta.label + ' 金鑰');
   };
 
   /* 話題切換、登入認證與工作區切換 */
@@ -886,8 +1043,15 @@
   };
   window.menuActionCopyDiag = function () {
     harvestAllAvailableKeys();
-    var totalKeys = state.geminiKeys.length + state.groqKeys.length;
-    var info = 'Kashin Assistant v1257 | 帳號: ' + (resolveActiveEmail() || 'guest') + ' | 對話: ' + state.messages.length + ' | 金鑰: ' + totalKeys + ' | 連結: ' + state.boundApps.length + ' | 地點: ' + state.savedPlaces.length;
+    var totalKeys = getTotalKeyCount();
+    var breakdown = PROVIDERS.map(function (p) {
+      return p.label + ':' + (state[p.stateKey] || []).length;
+    }).join(', ');
+    var info = 'Kashin Assistant v1258 | 帳號: ' + (resolveActiveEmail() || 'guest')
+      + ' | 對話: ' + state.messages.length
+      + ' | 金鑰: ' + totalKeys + ' (' + breakdown + ')'
+      + ' | 連結: ' + state.boundApps.length
+      + ' | 地點: ' + state.savedPlaces.length;
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(info).catch(function () {});
     window.showToast('已複製完整同步統計與狀態資訊');
     window.closeAvatarMenu();
@@ -954,6 +1118,9 @@
     RETIRED_GAS_TOKENS: RETIRED_GAS_TOKENS,
     OUTLINE_MIC_SVG: OUTLINE_MIC_SVG,
     OUTLINE_STOP_SVG: OUTLINE_STOP_SVG,
+    PROVIDERS: PROVIDERS,
+    getProviderMeta: getProviderMeta,
+    getTotalKeyCount: getTotalKeyCount,
     state: state,
     fetchWithTimeout: fetchWithTimeout,
     normalizeUrl: normalizeUrl,
@@ -991,6 +1158,16 @@
         if (e.key === 'Enter') {
           e.preventDefault();
           window.submitSpotifyModalSearch();
+        }
+      });
+    }
+
+    var adminKeyInput = document.getElementById('admin-key-input');
+    if (adminKeyInput) {
+      adminKeyInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          window.addAdminApiKey();
         }
       });
     }
