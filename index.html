@@ -13,11 +13,11 @@
   <link rel="apple-touch-icon" href="4893.png">
 
   <!-- 最優先執行：在任何外部 CSS / JS 載入前徹底封鎖所有重複瀑布流動畫引擎 -->
-  <script src="js/anti-waterfall.js?v=1257"></script>
+  <script src="js/anti-waterfall.js?v=1258"></script>
 
-  <link rel="stylesheet" href="css/style.css?v=1257">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1257">
-  <link rel="stylesheet" href="css/inline-patch.css?v=1257">
+  <link rel="stylesheet" href="css/style.css?v=1258">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1258">
+  <link rel="stylesheet" href="css/inline-patch.css?v=1258">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body class="low-power-static">
@@ -27,7 +27,7 @@
     <div class="auth-card">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h1 class="auth-title">Kashin Assistant</h1>
-      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1257）</p>
+      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1258）</p>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
@@ -64,7 +64,7 @@
           <span id="user-name" class="user-name-text">使用者</span>
         </div>
         <span id="hz-badge" class="status-pill hz-pill">120Hz</span>
-        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1257</span>
+        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1258</span>
         <span id="role-badge" class="status-pill role-pill">● 管理員</span>
         <div class="top-right-actions">
           <button type="button" class="pill-btn spring-btn" onclick="startNewTopic()">+ 新話題</button>
@@ -299,11 +299,11 @@
     </div>
   </div>
 
-  <!-- 6. 使用者管理與金鑰池彈窗 -->
+  <!-- 6. 使用者管理與多供應商金鑰池彈窗 -->
   <div id="admin-users-modal" class="modal-overlay hidden" onclick="closeAdminUsersModal(event)">
     <div class="apps-modal-card" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <h3>使用者權限與 API 金鑰管理</h3>
+        <h3>使用者權限與多供應商 API 金鑰管理</h3>
         <button type="button" class="pill-btn compact-pill" onclick="closeAdminUsersModal()">關閉</button>
       </div>
       <div class="apps-modal-body">
@@ -314,9 +314,18 @@
               <path d="m21 2-9.6 9.6"></path>
               <path d="m15.5 7.5 3 3L22 7l-3-3"></path>
             </svg>
-            <span>新增 Gemini / Groq API 金鑰（自動匹配最新可用模型）</span>
+            <span>新增多供應商 API 金鑰（自動依序備援與匹配模型）</span>
           </div>
-          <input id="admin-key-input" type="text" class="flat-input" placeholder="貼上 AIzaSy... 或 gsk_... 金鑰" autocomplete="off">
+          <div class="section-desc">支援 Gemini（AIza...）、Groq（gsk_...）、OpenRouter（sk-or-...）、Hugging Face（hf_...）、Mistral AI（請選 Mistral 或加上 mistral: 前綴）。備援順序依序切換。</div>
+          <select id="admin-key-provider" class="flat-input" style="color-scheme:dark;">
+            <option value="auto">自動偵測供應商（推薦）</option>
+            <option value="Gemini">Gemini（AIza...）</option>
+            <option value="Groq">Groq（gsk_...）</option>
+            <option value="OpenRouter">OpenRouter（sk-or-...）</option>
+            <option value="HuggingFace">Hugging Face（hf_...）</option>
+            <option value="Mistral">Mistral AI（無固定前綴）</option>
+          </select>
+          <input id="admin-key-input" type="text" class="flat-input" placeholder="貼上 AIzaSy... / gsk_... / sk-or-... / hf_... 或 Mistral 金鑰" autocomplete="off">
           <div class="inline-btn-group">
             <button type="button" class="pill-btn compact-pill primary-btn" onclick="addAdminApiKey()">新增並自動檢測</button>
             <button type="button" class="pill-btn compact-pill" onclick="testAllApiKeys()">一鍵檢測全部金鑰</button>
@@ -508,17 +517,17 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1257"></script>
-  <script src="js/refresh-120hz.js?v=1257"></script>
-  <script src="js/auth-sync.js?v=1257"></script>
-  <script src="js/tools-services.js?v=1257"></script>
-  <script src="js/app-launcher.js?v=1257"></script>
-  <script src="js/ai-chat.js?v=1257"></script>
-  <script src="js/voice.js?v=1257"></script>
+  <script src="js/config.js?v=1258"></script>
+  <script src="js/refresh-120hz.js?v=1258"></script>
+  <script src="js/auth-sync.js?v=1258"></script>
+  <script src="js/tools-services.js?v=1258"></script>
+  <script src="js/app-launcher.js?v=1258"></script>
+  <script src="js/ai-chat.js?v=1258"></script>
+  <script src="js/voice.js?v=1258"></script>
 
-  <!-- 全功能統一整合引擎（分段模組，v1257） -->
-  <script src="js/app-core.js?v=1257"></script>
-  <script src="js/app-services.js?v=1257"></script>
-  <script src="js/app-chat-ai.js?v=1257"></script>
+  <!-- 全功能統一整合引擎（分段模組，v1258） -->
+  <script src="js/app-core.js?v=1258"></script>
+  <script src="js/app-services.js?v=1258"></script>
+  <script src="js/app-chat-ai.js?v=1258"></script>
 </body>
 </html>
