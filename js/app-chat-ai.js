@@ -1,4 +1,4 @@
-/* Kashin Assistant - 多供應商模型探索、長按選單、對話渲染、附件/語音與 AI 意圖分流（v1258） */
+/* Kashin Assistant - 多供應商模型探索、長按選單、對話渲染、附件/語音與 AI 意圖分流（v1259） */
 (function () {
   'use strict';
 
@@ -87,7 +87,12 @@
   }
 
   async function getOpenRouterCandidateModels(apiKey) {
-    var priorityDefaults = ['openrouter/auto', 'meta-llama/llama-3.3-70b-instruct:free', 'google/gemma-3-27b-it:free'];
+    var priorityDefaults = [
+      'google/gemma-4-31b-it:free',
+      'google/gemma-4-26b-a4b-it:free',
+      'openrouter/free',
+      'nvidia/nemotron-3.5-lightning:free'
+    ];
     if (Array.isArray(state.discoveredOpenRouterModels) && state.discoveredOpenRouterModels.length > 0) {
       return state.discoveredOpenRouterModels;
     }
@@ -101,7 +106,7 @@
         for (var i = 0; i < data.data.length; i++) {
           var m = data.data[i];
           var id = String(m.id || '');
-          if (!id || /embedding|whisper|tts|audio|image|moderation|guard|rerank|diffusion/i.test(id)) continue;
+          if (!id || /embedding|whisper|tts|audio|image|moderation|guard|rerank|diffusion|lyria|content-safety|toolcall/i.test(id)) continue;
           var isFree = /:free$/i.test(id)
             || (m.pricing && String(m.pricing.prompt) === '0' && String(m.pricing.completion) === '0');
           if (isFree) freeIds.push(id);
@@ -114,8 +119,13 @@
           }
         });
         freeIds.forEach(function (f) {
-          if (merged.indexOf(f) === -1) merged.push(f);
+          if (!/reasoning|thinking/i.test(f) && merged.indexOf(f) === -1) merged.push(f);
         });
+        if (merged.length === 0) {
+          freeIds.forEach(function (f) {
+            if (merged.indexOf(f) === -1) merged.push(f);
+          });
+        }
         if (merged.length === 0) {
           paidIds.forEach(function (p) {
             if (merged.indexOf(p) === -1) merged.push(p);
@@ -281,7 +291,7 @@
       method: 'POST',
       headers: headers,
       body: JSON.stringify(bodyPayload)
-    }, opts.timeoutMs || 12000);
+    }, opts.timeoutMs || 15000);
 
     var json = await resp.json().catch(function () { return {}; });
     if (!resp.ok || (json && json.error)) {
@@ -291,11 +301,40 @@
       return { ok: false, status: resp.status, error: errMsg };
     }
 
-    var reply = extractOpenAiReplyText(json);
-    if (reply) {
-      return { ok: true, status: resp.status, reply: reply };
+    var choice = json && json.choices && json.choices[0] ? json.choices[0] : null;
+    if (choice && (choice.error || choice.finish_reason === 'error')) {
+      var choiceErr = (choice.error && choice.error.message)
+        ? String(choice.error.message)
+        : '上游供應商失敗（finish_reason: error）';
+      return { ok: false, status: resp.status, error: choiceErr };
     }
-    return { ok: false, status: resp.status, error: '回傳內容為空' };
+
+    var reply = extractOpenAiReplyText(json);
+    if (reply && reply.trim()) {
+      return {
+        ok: true,
+        status: resp.status,
+        reply: reply,
+        actualModel: (json && json.model) ? String(json.model) : opts.model
+      };
+    }
+
+    var msgObj = choice && choice.message ? choice.message : {};
+    var reasoningTokens = (json && json.usage && json.usage.completion_tokens_details)
+      ? json.usage.completion_tokens_details.reasoning_tokens
+      : 0;
+    if (choice && choice.finish_reason === 'length' && (reasoningTokens > 0 || msgObj.reasoning || msgObj.reasoning_content)) {
+      return {
+        ok: false,
+        status: resp.status,
+        error: '推理 token 用盡 max_tokens（' + (json.model || opts.model) + '）'
+      };
+    }
+    return {
+      ok: false,
+      status: resp.status,
+      error: '回傳內容為空（finish_reason: ' + ((choice && choice.finish_reason) || 'unknown') + '）'
+    };
   }
 
   async function probeSingleKey(type, keyStr) {
@@ -330,21 +369,38 @@
       return { ok: false, msg: '❌ 不支援的供應商類型：' + type };
     }
 
+    if (type === 'OpenRouter') {
+      try {
+        var keyResp = await fetchWithTimeout('https://openrouter.ai/api/v1/key', {
+          headers: { 'Authorization': 'Bearer ' + keyStr }
+        }, 8000);
+        if (keyResp.status === 401 || keyResp.status === 403) {
+          var keyErrJson = await keyResp.json().catch(function () { return {}; });
+          var keyErrMsg = (keyErrJson && keyErrJson.error && keyErrJson.error.message)
+            ? keyErrJson.error.message
+            : ('HTTP ' + keyResp.status);
+          return { ok: false, msg: '❌ 失效：[' + keyResp.status + '] ' + keyErrMsg };
+        }
+      } catch (e) {}
+    }
+
     var candidateModels = await cfg.getModels(keyStr);
+    var maxAttempts = (type === 'OpenRouter') ? Math.min(candidateModels.length, 2) : candidateModels.length;
     var pLastErr = '';
-    for (var j = 0; j < candidateModels.length; j++) {
+    for (var j = 0; j < maxAttempts; j++) {
       try {
         var res = await callOpenAiCompatibleChat({
           endpoint: cfg.endpoint,
           apiKey: keyStr,
           model: candidateModels[j],
-          messages: [{ role: 'user', content: 'hi' }],
-          maxTokens: 16,
+          messages: [{ role: 'user', content: '請回覆 ok' }],
+          maxTokens: 256,
           extraHeaders: cfg.extraHeaders,
-          timeoutMs: 12000
+          timeoutMs: 15000
         });
         if (res.ok) {
-          return { ok: true, model: candidateModels[j], msg: '✅ 有效可用（' + candidateModels[j] + '）' };
+          var usedModel = res.actualModel || candidateModels[j];
+          return { ok: true, model: usedModel, msg: '✅ 有效可用（' + usedModel + '）' };
         }
         pLastErr = '[' + res.status + '] ' + res.error;
         if (res.status === 401 || res.status === 402 || res.status === 403) break;
@@ -1030,10 +1086,11 @@
               model: curModel,
               messages: oaiMessages,
               extraHeaders: cfg.extraHeaders,
-              timeoutMs: 12000
+              timeoutMs: 15000
             });
             if (res.ok) {
-              state.keyStatuses[curKey] = { ok: true, model: curModel, msg: '✅ 有效可用（' + curModel + '）' };
+              var usedModel = res.actualModel || curModel;
+              state.keyStatuses[curKey] = { ok: true, model: usedModel, msg: '✅ 有效可用（' + usedModel + '）' };
               return sanitizeAiTextOutput(res.reply);
             }
             errorLogs.push(tag + ' [' + curModel + '][' + res.status + ']: ' + res.error);
