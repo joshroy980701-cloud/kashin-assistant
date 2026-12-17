@@ -1,0 +1,1056 @@
+/* Kashin Assistant - 模型探索、長按選單、對話渲染、附件/語音與 AI 意圖分流（v1257） */
+(function () {
+  'use strict';
+
+  var app = window.KashinApp;
+  var state = app.state;
+  var fetchWithTimeout = app.fetchWithTimeout;
+  var harvestAllAvailableKeys = app.harvestAllAvailableKeys;
+  var saveRemovedKeys = app.saveRemovedKeys;
+  var escapeHtml = app.escapeHtml;
+  var persistStateToLocalVault = app.persistStateToLocalVault;
+  var renderAllListsAndChat = app.renderAllListsAndChat;
+  var OUTLINE_MIC_SVG = app.OUTLINE_MIC_SVG;
+  var OUTLINE_STOP_SVG = app.OUTLINE_STOP_SVG;
+
+  /* =====================================================================
+     動態模型自動探索引擎與金鑰驗證
+     ===================================================================== */
+  async function getGeminiCandidateModels(apiKey) {
+    var priorityDefaults = ['gemini-3.8-flash', 'gemini-3.0-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+    if (Array.isArray(state.discoveredGeminiModels) && state.discoveredGeminiModels.length > 0) {
+      return state.discoveredGeminiModels;
+    }
+    try {
+      var resp = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(apiKey), {}, 8000);
+      var data = await resp.json();
+      if (resp.ok && data && Array.isArray(data.models)) {
+        var validFlash = [];
+        for (var i = 0; i < data.models.length; i++) {
+          var m = data.models[i];
+          var methods = m.supportedGenerationMethods || [];
+          if (methods.indexOf('generateContent') === -1) continue;
+          var id = String(m.name || '').replace(/^models\//, '');
+          if (!id || /embedding|imagen|veo|tts|robotics|aqa|bison|audio|live|image|computer-use|deep-research|learnlm/i.test(id)) continue;
+          if (/flash/i.test(id)) validFlash.push(id);
+        }
+        var merged = [];
+        priorityDefaults.forEach(function (p) {
+          if (validFlash.indexOf(p) !== -1 && merged.indexOf(p) === -1) merged.push(p);
+        });
+        validFlash.forEach(function (v) {
+          if (merged.indexOf(v) === -1) merged.push(v);
+        });
+        if (merged.length > 0) {
+          state.discoveredGeminiModels = merged.slice(0, 4);
+          return state.discoveredGeminiModels;
+        }
+      }
+    } catch (e) {}
+    return priorityDefaults;
+  }
+
+  async function getGroqCandidateModels(apiKey) {
+    var priorityDefaults = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+    if (Array.isArray(state.discoveredGroqModels) && state.discoveredGroqModels.length > 0) {
+      return state.discoveredGroqModels;
+    }
+    try {
+      var resp = await fetchWithTimeout('https://api.groq.com/openai/v1/models', {
+        headers: { 'Authorization': 'Bearer ' + apiKey }
+      }, 8000);
+      var data = await resp.json();
+      if (resp.ok && data && Array.isArray(data.data)) {
+        var activeIds = [];
+        for (var i = 0; i < data.data.length; i++) {
+          var id = String(data.data[i].id || '');
+          if (!id || /whisper|orpheus|guard|tts|audio|safeguard/i.test(id)) continue;
+          activeIds.push(id);
+        }
+        var merged = [];
+        priorityDefaults.forEach(function (p) {
+          if (activeIds.indexOf(p) !== -1 && merged.indexOf(p) === -1) merged.push(p);
+        });
+        activeIds.forEach(function (a) {
+          if (merged.indexOf(a) === -1) merged.push(a);
+        });
+        if (merged.length > 0) {
+          state.discoveredGroqModels = merged.slice(0, 4);
+          return state.discoveredGroqModels;
+        }
+      }
+    } catch (e) {}
+    return priorityDefaults;
+  }
+
+  async function probeSingleKey(type, keyStr) {
+    if (type === 'Gemini') {
+      var models = await getGeminiCandidateModels(keyStr);
+      var lastErr = '';
+      for (var i = 0; i < models.length; i++) {
+        try {
+          var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent?key=' + encodeURIComponent(keyStr);
+          var resp = await fetchWithTimeout(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'hi' }] }] })
+          }, 12000);
+          var json = await resp.json();
+          if (resp.ok && json && json.candidates && json.candidates.length > 0) {
+            return { ok: true, model: models[i], msg: '✅ 有效可用（' + models[i] + '）' };
+          }
+          var code = (json && json.error && json.error.code) ? json.error.code : resp.status;
+          var msg = (json && json.error && json.error.message) ? json.error.message : 'HTTP ' + resp.status;
+          lastErr = '[' + code + '] ' + msg;
+          if (code === 400 || code === 403) break;
+        } catch (e) {
+          lastErr = String(e && e.message ? e.message : e);
+        }
+      }
+      return { ok: false, msg: '❌ 失效：' + lastErr };
+    } else {
+      var gModels = await getGroqCandidateModels(keyStr);
+      var gLastErr = '';
+      for (var j = 0; j < gModels.length; j++) {
+        try {
+          var gResp = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + keyStr
+            },
+            body: JSON.stringify({
+              model: gModels[j],
+              max_tokens: 8,
+              messages: [{ role: 'user', content: 'hi' }]
+            })
+          }, 12000);
+          var gJson = await gResp.json();
+          if (gResp.ok && gJson && gJson.choices && gJson.choices.length > 0) {
+            return { ok: true, model: gModels[j], msg: '✅ 有效可用（' + gModels[j] + '）' };
+          }
+          var gMsg = (gJson && gJson.error && gJson.error.message) ? gJson.error.message : 'HTTP ' + gResp.status;
+          gLastErr = '[' + gResp.status + '] ' + gMsg;
+          if (gResp.status === 401 || gResp.status === 403) break;
+        } catch (e) {
+          gLastErr = String(e && e.message ? e.message : e);
+        }
+      }
+      return { ok: false, msg: '❌ 失效：' + gLastErr };
+    }
+  }
+
+  window.testSingleApiKey = async function (type, idx) {
+    var keyStr = type === 'Groq' ? state.groqKeys[idx] : state.geminiKeys[idx];
+    if (!keyStr) return;
+    state.keyStatuses[keyStr] = { testing: true, msg: '⏳ 正在自動匹配最新模型並驗證金鑰...' };
+    renderAllListsAndChat();
+    var result = await probeSingleKey(type, keyStr);
+    state.keyStatuses[keyStr] = result;
+    renderAllListsAndChat();
+    window.showToast(result.ok ? '該組 ' + type + ' 金鑰驗證通過！' : '該組 ' + type + ' 金鑰驗證失敗');
+  };
+
+  window.testAllApiKeys = async function () {
+    harvestAllAvailableKeys();
+    var total = state.geminiKeys.length + state.groqKeys.length;
+    if (total === 0) {
+      window.showToast('目前沒有可檢測的金鑰');
+      return;
+    }
+    window.showToast('正在自動匹配最新模型並檢測 ' + total + ' 組金鑰...');
+    for (var i = 0; i < state.geminiKeys.length; i++) {
+      var gk = state.geminiKeys[i];
+      state.keyStatuses[gk] = { testing: true, msg: '⏳ 檢測中...' };
+      renderAllListsAndChat();
+      state.keyStatuses[gk] = await probeSingleKey('Gemini', gk);
+      renderAllListsAndChat();
+    }
+    for (var j = 0; j < state.groqKeys.length; j++) {
+      var qk = state.groqKeys[j];
+      state.keyStatuses[qk] = { testing: true, msg: '⏳ 檢測中...' };
+      renderAllListsAndChat();
+      state.keyStatuses[qk] = await probeSingleKey('Groq', qk);
+      renderAllListsAndChat();
+    }
+    window.showToast('全部金鑰檢測完成');
+  };
+
+  window.purgeInvalidApiKeys = function () {
+    var removedCount = 0;
+    state.geminiKeys = state.geminiKeys.filter(function (k) {
+      var st = state.keyStatuses[k];
+      if (st && st.ok === false) {
+        if (state.removedKeys.indexOf(k) === -1) state.removedKeys.push(k);
+        removedCount++;
+        return false;
+      }
+      return true;
+    });
+    state.groqKeys = state.groqKeys.filter(function (k) {
+      var st = state.keyStatuses[k];
+      if (st && st.ok === false) {
+        if (state.removedKeys.indexOf(k) === -1) state.removedKeys.push(k);
+        removedCount++;
+        return false;
+      }
+      return true;
+    });
+    if (removedCount === 0) {
+      window.showToast('目前沒有標記為失效的金鑰');
+      return;
+    }
+    saveRemovedKeys();
+    renderAllListsAndChat();
+    window.pushCloudVault(false);
+    window.showToast('已永久清除 ' + removedCount + ' 組失效金鑰');
+  };
+
+  /* =====================================================================
+     對話氣泡長按（Touch / ContextMenu）、篩選與收藏操作選單
+     ===================================================================== */
+  var longPressTimer = null;
+  var touchStartX = 0;
+  var touchStartY = 0;
+  var pressingEl = null;
+
+  window.handleMsgTouchStart = function (e, idx) {
+    if (e.target && e.target.closest && e.target.closest('button, a')) return;
+    if (!e.touches || e.touches.length !== 1) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+    pressingEl = e.currentTarget;
+    if (pressingEl) pressingEl.classList.add('pressing');
+    clearTimeout(longPressTimer);
+    longPressTimer = setTimeout(function () {
+      if (pressingEl) pressingEl.classList.remove('pressing');
+      window.openMsgContextMenu(null, idx);
+    }, 420);
+  };
+
+  window.handleMsgTouchMove = function (e) {
+    if (!longPressTimer || !e.touches || e.touches.length !== 1) return;
+    var dx = Math.abs(e.touches[0].clientX - touchStartX);
+    var dy = Math.abs(e.touches[0].clientY - touchStartY);
+    if (dx > 10 || dy > 10) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+      if (pressingEl) pressingEl.classList.remove('pressing');
+    }
+  };
+
+  window.handleMsgTouchEnd = function () {
+    clearTimeout(longPressTimer);
+    longPressTimer = null;
+    if (pressingEl) {
+      pressingEl.classList.remove('pressing');
+      pressingEl = null;
+    }
+  };
+
+  window.openMsgContextMenu = function (e, idx) {
+    if (e && e.target && e.target.closest && e.target.closest('button, a')) return;
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    var msg = state.messages[idx];
+    if (!msg) return;
+    state.contextMsgIndex = idx;
+
+    var previewEl = document.getElementById('msg-context-preview');
+    var starBtn = document.getElementById('msg-ctx-star-btn');
+    if (previewEl) {
+      previewEl.textContent = String(msg.content || '').replace(/\s+/g, ' ').slice(0, 60) || '訊息操作';
+    }
+    if (starBtn) {
+      starBtn.innerHTML = msg.starred
+        ? '<span>☆ 取消收藏此訊息</span><span class="menu-arrow">›</span>'
+        : '<span>★ 加入收藏</span><span class="menu-arrow">›</span>';
+    }
+    var overlay = document.getElementById('msg-context-overlay');
+    if (overlay) overlay.classList.add('open');
+  };
+
+  window.closeMsgContextMenu = function (e) {
+    if (e && e.target && e.target.id !== 'msg-context-overlay') return;
+    var overlay = document.getElementById('msg-context-overlay');
+    if (overlay) overlay.classList.remove('open');
+  };
+
+  window.ctxActionStar = function () {
+    var idx = state.contextMsgIndex;
+    window.closeMsgContextMenu();
+    if (idx >= 0) window.toggleMessageStar(idx);
+  };
+
+  window.ctxActionCopy = function () {
+    var idx = state.contextMsgIndex;
+    window.closeMsgContextMenu();
+    var msg = state.messages[idx];
+    if (!msg) return;
+    var text = String(msg.content || '');
+    if (Array.isArray(msg.tracks) && msg.tracks.length > 0) {
+      text += '\n' + msg.tracks.map(function (t) {
+        return t.code + '. ' + (t.isPlaylist ? '【已儲存歌單】' : '') + t.trackName + ' — ' + t.artistName;
+      }).join('\n');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        window.showToast('已複製訊息內容');
+      }).catch(function () {
+        window.showToast('複製完成');
+      });
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      window.showToast('已複製訊息內容');
+    }
+  };
+
+  window.ctxActionSpeak = function () {
+    var idx = state.contextMsgIndex;
+    window.closeMsgContextMenu();
+    var msg = state.messages[idx];
+    if (!msg || !msg.content) return;
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        var utter = new SpeechSynthesisUtterance(String(msg.content));
+        utter.lang = 'zh-TW';
+        window.speechSynthesis.speak(utter);
+        window.showToast('正在語音朗讀...');
+      } catch (e) {
+        window.showToast('目前裝置不支援語音朗讀');
+      }
+    } else {
+      window.showToast('目前瀏覽器不支援語音朗讀');
+    }
+  };
+
+  window.ctxActionDelete = function () {
+    var idx = state.contextMsgIndex;
+    window.closeMsgContextMenu();
+    if (idx < 0 || !state.messages[idx]) return;
+    if (app.stopActivePreview) app.stopActivePreview(false);
+    state.messages.splice(idx, 1);
+    window.messagesState = state.messages;
+    persistStateToLocalVault();
+    window.renderChatMessages();
+    window.pushCloudVault(false);
+    window.showToast('已刪除此則訊息');
+  };
+
+  window.setChatFilter = function (filterMode, btnEl) {
+    state.activeFilter = filterMode || 'all';
+    var btns = document.querySelectorAll('.filter-row .pill-btn');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.remove('active');
+    }
+    if (btnEl) btnEl.classList.add('active');
+    window.renderChatMessages();
+  };
+
+  window.filterChatMessages = function (keyword) {
+    state.searchQuery = String(keyword || '').trim().toLowerCase();
+    window.renderChatMessages();
+  };
+
+  window.toggleMessageStar = function (index, e) {
+    if (e && e.target && e.target.closest && e.target.closest('button, a')) return;
+    if (!state.messages[index]) return;
+    state.messages[index].starred = !state.messages[index].starred;
+    persistStateToLocalVault();
+    window.renderChatMessages();
+    window.pushCloudVault(false);
+    window.showToast(state.messages[index].starred ? '已加入收藏並同步' : '已取消收藏');
+  };
+
+  /* =====================================================================
+     對話訊息渲染引擎
+     ===================================================================== */
+  window.renderChatMessages = function () {
+    var chatEl = document.getElementById('chat');
+    if (!chatEl) return;
+
+    var filtered = [];
+    for (var i = 0; i < state.messages.length; i++) {
+      var m = state.messages[i];
+      if (!m) continue;
+      if (state.activeFilter === 'assistant' && m.role !== 'assistant') continue;
+      if (state.activeFilter === 'starred' && !m.starred) continue;
+      if (state.searchQuery) {
+        var contentLower = String(m.content || '').toLowerCase();
+        var tracksLower = Array.isArray(m.tracks)
+          ? m.tracks.map(function (t) { return (t.trackName + ' ' + t.artistName + ' ' + (t.albumName || '')).toLowerCase(); }).join(' ')
+          : '';
+        if (contentLower.indexOf(state.searchQuery) === -1 && tracksLower.indexOf(state.searchQuery) === -1) continue;
+      }
+      filtered.push({ msg: m, origIndex: i });
+    }
+
+    if (filtered.length === 0) {
+      var emptyHint = state.activeFilter === 'starred'
+        ? '尚無收藏訊息（長按或雙擊任一對話氣泡即可收藏）'
+        : '輸入問題、輸入「點歌 + 歌名」、「讀取地圖資料」或「我要去 + 目的地」';
+      chatEl.innerHTML = '<div class="empty-chat-hint">' + emptyHint + '</div>';
+      return;
+    }
+
+    var currentPreviewKey = app.getActivePreviewKey ? app.getActivePreviewKey() : '';
+    var html = '';
+    for (var j = 0; j < filtered.length; j++) {
+      var item = filtered[j].msg;
+      var idx = filtered[j].origIndex;
+      var roleClass = item.role === 'user' ? 'user' : 'assistant';
+      var starBadge = item.starred ? '<span class="star-tag">★ 已收藏</span>' : '';
+      var imgsHtml = '';
+      if (Array.isArray(item.images) && item.images.length > 0) {
+        imgsHtml += '<div class="msg-images-grid">';
+        for (var k = 0; k < item.images.length; k++) {
+          imgsHtml += '<img src="' + item.images[k] + '" alt="附件圖片" class="msg-attached-img">';
+        }
+        imgsHtml += '</div>';
+      } else if (item.imageCount && item.imageCount > 0) {
+        imgsHtml += '<div class="star-tag">[雲端同步紀錄：附帶 ' + item.imageCount + ' 張圖片]</div>';
+      }
+
+      var cleanedDisplay = String(item.content || '')
+        .replace(/\[(?:OPEN_APP|TOOL_CALL):[^\]]*\]/gi, '')
+        .trim();
+
+      var safeText = escapeHtml(cleanedDisplay)
+        .replace(/(https?:\/\/[^\s<）)」』】]+)/g, function (urlMatch) {
+          if (/spotify\.com|spotify\.link/i.test(urlMatch)) {
+            return '<a href="' + urlMatch + '" onclick="event.preventDefault();event.stopPropagation();launchSpotifyAppOrPlayStore(\'' + urlMatch.replace(/'/g, '') + '\',\'\',\'\')" style="color:#4ade80;text-decoration:underline;word-break:break-all;">' + urlMatch + '</a>';
+          }
+          return '<a href="' + urlMatch + '" target="_blank" rel="noopener noreferrer" style="color:#60a5fa;text-decoration:underline;word-break:break-all;">' + urlMatch + '</a>';
+        })
+        .replace(/\n/g, '<br>');
+
+      var routeActionsHtml = '';
+      if (Array.isArray(item.routeActions) && item.routeActions.length > 0) {
+        routeActionsHtml += '<div class="route-action-bar">';
+        for (var rIdx = 0; rIdx < item.routeActions.length; rIdx++) {
+          var act = item.routeActions[rIdx];
+          var btnClass = act.isPrimary ? 'pill-btn compact-pill track-mini-btn maps-open' : 'pill-btn compact-pill track-mini-btn';
+          routeActionsHtml += '<a href="' + escapeHtml(act.url) + '" target="_blank" rel="noopener noreferrer" class="' + btnClass + '" onclick="event.stopPropagation()">'
+            + escapeHtml(act.label) + '</a>';
+        }
+        routeActionsHtml += '</div>';
+      }
+
+      var tracksHtml = '';
+      if (Array.isArray(item.tracks) && item.tracks.length > 0) {
+        tracksHtml += '<div class="spotify-track-list">';
+        for (var tIdx = 0; tIdx < item.tracks.length; tIdx++) {
+          var tr = item.tracks[tIdx];
+          var isPlaylistItem = Boolean(tr.isPlaylist);
+          var isThisPlaying = (currentPreviewKey === (idx + ':' + tIdx));
+          var previewBtnHtml = (!isPlaylistItem && tr.previewUrl)
+            ? '<button type="button" class="pill-btn compact-pill track-mini-btn' + (isThisPlaying ? ' previewing' : '') + '" onclick="toggleTrackPreview(' + idx + ',' + tIdx + ',event)">'
+              + (isThisPlaying ? '⏹ 停止' : '▶ 試聽') + '</button>'
+            : '';
+          var playBtnLabel = isPlaylistItem ? '▶ 播放歌單' : '播放';
+          var playBtnHtml = '<button type="button" class="pill-btn compact-pill track-mini-btn spotify-open" onclick="playSpotifyTrackDirect(' + idx + ',' + tIdx + ',event)">' + playBtnLabel + '</button>';
+          var badgeHtml = isPlaylistItem
+            ? '<span class="spotify-playlist-badge">已儲存歌單</span>'
+            : (tr.spotifyTrackId ? '<span class="spotify-ready-badge">直撥就緒</span>' : '');
+          var subLabel = escapeHtml(tr.artistName || '') + (tr.albumName ? ' · ' + escapeHtml(tr.albumName) : '');
+
+          tracksHtml += '<div class="spotify-track-item' + (isPlaylistItem ? ' is-playlist' : '') + '">'
+            + '<div class="spotify-track-info">'
+            + '<div class="spotify-track-title">' + escapeHtml(String(tr.code) + '. ') + escapeHtml(tr.trackName) + badgeHtml + '</div>'
+            + '<div class="spotify-track-artist">' + subLabel + '</div>'
+            + '</div>'
+            + '<div class="spotify-track-actions">' + previewBtnHtml + playBtnHtml + '</div>'
+            + '</div>';
+        }
+        tracksHtml += '</div>';
+      }
+
+      html += '<div class="msg-row ' + roleClass + '">'
+        + '<div class="msg-bubble"'
+        + ' ontouchstart="handleMsgTouchStart(event,' + idx + ')"'
+        + ' ontouchmove="handleMsgTouchMove(event)"'
+        + ' ontouchend="handleMsgTouchEnd()"'
+        + ' oncontextmenu="openMsgContextMenu(event,' + idx + ')"'
+        + ' ondblclick="toggleMessageStar(' + idx + ',event)">'
+        + starBadge + imgsHtml + '<div>' + safeText + '</div>' + routeActionsHtml + tracksHtml + '</div>'
+        + '</div>';
+    }
+
+    chatEl.innerHTML = html;
+    chatEl.scrollTop = chatEl.scrollHeight;
+  };
+
+  /* =====================================================================
+     附件上傳壓縮與語音辨識輸入
+     ===================================================================== */
+  window.triggerAttachmentUpload = function () {
+    var fileInput = document.getElementById('file-upload-input');
+    if (fileInput) {
+      fileInput.value = '';
+      fileInput.click();
+    }
+  };
+
+  function compressImageFileToDataUrl(file) {
+    return new Promise(function (resolve) {
+      var reader = new FileReader();
+      reader.onload = function (ev) {
+        var img = new Image();
+        img.onload = function () {
+          var maxDim = 1280;
+          var w = img.width;
+          var h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+            else { w = Math.round(w * maxDim / h); h = maxDim; }
+          }
+          var canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          var ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.onerror = function () { resolve(ev.target.result); };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  window.handleFilesSelected = async function (e) {
+    var files = e && e.target && e.target.files ? Array.from(e.target.files) : [];
+    if (files.length === 0) return;
+
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      if (f.type && f.type.indexOf('image/') === 0) {
+        var dataUrl = await compressImageFileToDataUrl(f);
+        state.pendingAttachments.push({
+          name: f.name,
+          mimeType: 'image/jpeg',
+          dataUrl: dataUrl,
+          isImage: true
+        });
+      } else {
+        var textContent = await f.text().catch(function () { return ''; });
+        state.pendingAttachments.push({
+          name: f.name,
+          mimeType: f.type || 'text/plain',
+          textContent: textContent.slice(0, 12000),
+          isImage: false
+        });
+      }
+    }
+    renderAttachmentPreviewStrip();
+    window.showToast('已加入 ' + files.length + ' 個附件');
+  };
+
+  window.removePendingAttachment = function (idx) {
+    state.pendingAttachments.splice(idx, 1);
+    renderAttachmentPreviewStrip();
+  };
+
+  function renderAttachmentPreviewStrip() {
+    var strip = document.getElementById('attachment-preview-strip');
+    if (!strip) return;
+    if (state.pendingAttachments.length === 0) {
+      strip.style.display = 'none';
+      strip.innerHTML = '';
+      return;
+    }
+    strip.style.display = 'flex';
+    strip.innerHTML = state.pendingAttachments.map(function (att, idx) {
+      if (att.isImage) {
+        return '<div class="preview-thumb-card">'
+          + '<img src="' + att.dataUrl + '" alt="' + escapeHtml(att.name) + '">'
+          + '<button type="button" class="preview-remove-btn" onclick="removePendingAttachment(' + idx + ')" aria-label="移除">×</button>'
+          + '</div>';
+      }
+      return '<div class="preview-file-chip">'
+        + '<span>' + escapeHtml(att.name) + '</span>'
+        + '<button type="button" class="preview-remove-btn" onclick="removePendingAttachment(' + idx + ')" aria-label="移除">×</button>'
+        + '</div>';
+    }).join('');
+  }
+
+  var speechRec = null;
+  var isRecordingVoice = false;
+
+  window.toggleVoiceInput = function () {
+    var voiceBtn = document.getElementById('voice-btn');
+    var inputEl = document.getElementById('input');
+    var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      window.showToast('目前瀏覽器不支援網頁語音辨識，請改用鍵盤語音輸入');
+      if (inputEl) inputEl.focus();
+      return;
+    }
+
+    if (isRecordingVoice && speechRec) {
+      try { speechRec.stop(); } catch (e) {}
+      return;
+    }
+
+    speechRec = new SpeechRecognition();
+    speechRec.lang = 'zh-TW';
+    speechRec.interimResults = true;
+    speechRec.continuous = false;
+
+    var baseText = inputEl ? inputEl.value : '';
+
+    speechRec.onstart = function () {
+      isRecordingVoice = true;
+      if (voiceBtn) {
+        voiceBtn.classList.add('recording');
+        voiceBtn.innerHTML = OUTLINE_STOP_SVG;
+      }
+      window.showToast('正在聆聽語音，請說話...');
+    };
+
+    speechRec.onresult = function (event) {
+      var transcript = '';
+      for (var i = event.resultIndex; i < event.results.length; i++) {
+        transcript += event.results[i][0].transcript;
+      }
+      if (inputEl) {
+        inputEl.value = (baseText ? baseText + ' ' : '') + transcript;
+        window.autoResizeComposerInput();
+      }
+    };
+
+    speechRec.onerror = function (ev) {
+      window.showToast('語音辨識中斷（' + (ev.error || '請確認麥克風權限') + '）');
+    };
+
+    speechRec.onend = function () {
+      isRecordingVoice = false;
+      if (voiceBtn) {
+        voiceBtn.classList.remove('recording');
+        voiceBtn.innerHTML = OUTLINE_MIC_SVG;
+      }
+    };
+
+    try {
+      speechRec.start();
+    } catch (err) {
+      window.showToast('無法啟動麥克風，請允許麥克風權限');
+    }
+  };
+
+  /* =====================================================================
+     多輪對話上下文組裝與 AI 呼叫引擎
+     ===================================================================== */
+  function buildRecentConversationHistory(excludeLastCount) {
+    var limitIdx = Math.max(0, state.messages.length - (excludeLastCount || 0));
+    var slice = state.messages.slice(Math.max(0, limitIdx - 14), limitIdx);
+    var history = [];
+    for (var i = 0; i < slice.length; i++) {
+      var m = slice[i];
+      if (!m || !m.content) continue;
+      var cleanTxt = String(m.content).replace(/\[(?:OPEN_APP|TOOL_CALL):[^\]]*\]/gi, '').trim();
+      if (!cleanTxt || cleanTxt === '正在處理與分析中...' || cleanTxt === '正在讀取與執行中...') continue;
+      history.push({
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        text: cleanTxt.slice(0, 1200)
+      });
+    }
+    return history.slice(-12);
+  }
+
+  function sanitizeAiTextOutput(rawReply) {
+    return String(rawReply || '')
+      .replace(/\[(?:OPEN_APP|TOOL_CALL):[^\]]*\]/gi, '')
+      .replace(/\*\*/g, '')
+      .replace(/^\* /gm, '• ')
+      .trim();
+  }
+
+  async function callAiModel(userText, attachments, onProgress) {
+    harvestAllAvailableKeys();
+
+    var totalKeys = state.geminiKeys.length + state.groqKeys.length;
+    if (totalKeys === 0) {
+      return '目前有效金鑰為 0 組。請點擊上方「使用者管理」貼上 AIzaSy... 或 gsk_... 金鑰並按新增。';
+    }
+
+    var sysPrompt = '你是 Kashin Assistant，請用繁體中文簡潔精準回答，禁止使用星號標記（**），也禁止輸出任何 [OPEN_APP:...] 或 [TOOL_CALL:...] 原始指令標籤。必須結合先前的多輪對話上下文直接回答，不可忽略使用者上一句提供的地點或條件。';
+
+    if (state.boundApps.length > 0) {
+      var appSummary = state.boundApps.map(function (a) {
+        return a.name + (a.label ? '(' + a.label + ')' : '') + ': ' + a.url;
+      }).join('；');
+      sysPrompt += '\n使用者已綁定的應用程式清單：' + appSummary;
+    }
+
+    if (state.savedPlaces.length > 0) {
+      var placeSummary = state.savedPlaces.map(function (p) {
+        return (p.name || '') + '(' + (p.address || '') + ')';
+      }).join('；');
+      sysPrompt += '\n使用者已收藏的地點清單：' + placeSummary;
+    }
+
+    if (state.lastRouteContext && state.lastRouteContext.destText) {
+      sysPrompt += '\n目前對話正在討論的導航目的地為：「' + state.lastRouteContext.destText + '」，出發地為：「' + (state.lastRouteContext.originText || '目前位置/住家') + '」。';
+    }
+
+    var historyTurns = buildRecentConversationHistory(2);
+    var errorLogs = [];
+
+    if (state.geminiKeys.length > 0) {
+      var geminiContents = [];
+      for (var h = 0; h < historyTurns.length; h++) {
+        geminiContents.push({
+          role: historyTurns[h].role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: historyTurns[h].text }]
+        });
+      }
+
+      var currentParts = [{ text: userText || '請解析這些圖片內容' }];
+      for (var i = 0; i < attachments.length; i++) {
+        var att = attachments[i];
+        if (att.isImage && att.dataUrl) {
+          var base64Data = att.dataUrl.split(',')[1] || '';
+          currentParts.push({
+            inline_data: {
+              mime_type: att.mimeType || 'image/jpeg',
+              data: base64Data
+            }
+          });
+        } else if (att.textContent) {
+          currentParts.push({ text: '【附件檔案：' + att.name + '】\n' + att.textContent });
+        }
+      }
+      geminiContents.push({ role: 'user', parts: currentParts });
+
+      for (var k = 0; k < state.geminiKeys.length; k++) {
+        var apiKey = state.geminiKeys[k];
+        var keyTag = 'Gemini #' + (k + 1) + ' (' + apiKey.slice(0, 6) + '..' + apiKey.slice(-4) + ')';
+        var geminiModels = await getGeminiCandidateModels(apiKey);
+        for (var m = 0; m < geminiModels.length; m++) {
+          var modelName = geminiModels[m];
+          if (onProgress) onProgress('正在連線 Gemini（' + modelName + '）...');
+          try {
+            var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent?key=' + encodeURIComponent(apiKey);
+            var resp = await fetchWithTimeout(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: sysPrompt }] },
+                contents: geminiContents
+              })
+            }, 12000);
+            var json = await resp.json();
+            if (!resp.ok || (json && json.error)) {
+              var errCode = (json && json.error && json.error.code) ? json.error.code : resp.status;
+              var errMsg = (json && json.error && json.error.message) ? json.error.message : 'HTTP ' + resp.status;
+              errorLogs.push(keyTag + ' [' + modelName + '][' + errCode + ']: ' + errMsg);
+              if (errCode === 400 || errCode === 403) {
+                state.keyStatuses[apiKey] = { ok: false, msg: '❌ 失效：[' + errCode + '] ' + errMsg };
+                break;
+              }
+              continue;
+            }
+            var reply = json && json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts
+              ? json.candidates[0].content.parts.map(function (p) { return p.text || ''; }).join('')
+              : '';
+            if (reply) {
+              state.keyStatuses[apiKey] = { ok: true, model: modelName, msg: '✅ 有效可用（' + modelName + '）' };
+              return sanitizeAiTextOutput(reply);
+            }
+          } catch (e) {
+            errorLogs.push(keyTag + ' [' + modelName + ']: ' + String(e && e.message ? e.message : e));
+          }
+        }
+      }
+    }
+
+    if (state.groqKeys.length > 0) {
+      var groqMessages = [{ role: 'system', content: sysPrompt }];
+      for (var gh = 0; gh < historyTurns.length; gh++) {
+        groqMessages.push({
+          role: historyTurns[gh].role === 'assistant' ? 'assistant' : 'user',
+          content: historyTurns[gh].text
+        });
+      }
+      groqMessages.push({ role: 'user', content: userText || '你好' });
+
+      for (var g = 0; g < state.groqKeys.length; g++) {
+        var gKey = state.groqKeys[g];
+        var gTag = 'Groq #' + (g + 1) + ' (' + gKey.slice(0, 7) + '..' + gKey.slice(-4) + ')';
+        var groqModels = await getGroqCandidateModels(gKey);
+        for (var gm = 0; gm < groqModels.length; gm++) {
+          var gModelName = groqModels[gm];
+          if (onProgress) onProgress('正在切換 Groq 備援（' + gModelName + '）...');
+          try {
+            var gResp = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + gKey
+              },
+              body: JSON.stringify({
+                model: gModelName,
+                messages: groqMessages
+              })
+            }, 12000);
+            var gJson = await gResp.json();
+            if (!gResp.ok || (gJson && gJson.error)) {
+              var gMsg = (gJson && gJson.error && gJson.error.message) ? gJson.error.message : 'HTTP ' + gResp.status;
+              errorLogs.push(gTag + ' [' + gModelName + '][' + gResp.status + ']: ' + gMsg);
+              if (gResp.status === 401 || gResp.status === 403) {
+                state.keyStatuses[gKey] = { ok: false, msg: '❌ 失效：[' + gResp.status + '] ' + gMsg };
+                break;
+              }
+              continue;
+            }
+            var gReply = gJson && gJson.choices && gJson.choices[0] && gJson.choices[0].message
+              ? gJson.choices[0].message.content
+              : '';
+            if (gReply) {
+              state.keyStatuses[gKey] = { ok: true, model: gModelName, msg: '✅ 有效可用（' + gModelName + '）' };
+              return sanitizeAiTextOutput(gReply);
+            }
+          } catch (e) {
+            errorLogs.push(gTag + ' [' + gModelName + ']: ' + String(e && e.message ? e.message : e));
+          }
+        }
+      }
+    }
+
+    return '已嘗試 ' + totalKeys + ' 組 API 金鑰，但未能取得回覆：\n' + errorLogs.join('\n');
+  }
+
+  /* =====================================================================
+     自然語言意圖分流（點歌 / 讀取地圖 / 路線導航 / 上下文延續 / 對話）
+     ===================================================================== */
+  function parseNaturalRouteIntent(rawText) {
+    var clean = String(rawText || '').trim();
+
+    var fromToMatch = clean.match(/^(?:請規劃|幫我查|查詢)?\s*(?:從|由)\s*[「「]?([^」」，,。？?]+?)[」」]?\s*(?:到|往|去)\s*[「「]?([^」」，,。？?]+?)[」」]?(?:的.*)?$/);
+    if (fromToMatch && fromToMatch[1] && fromToMatch[2]) {
+      var mode1 = /火車|高鐵|捷運|公車|大眾運輸|客運/.test(clean) ? 'transit' : (/步行|走路/.test(clean) ? 'walking' : 'driving');
+      return {
+        origin: fromToMatch[1].trim(),
+        dest: fromToMatch[2].trim(),
+        mode: mode1
+      };
+    }
+
+    var goToMatch = clean.match(/^(?:我要去|帶我去|導航到|導航至|前往|往)\s*[「「]?([^」」，,。？?]+?)[」」]?(?:[，,。].*)?$/);
+    if (goToMatch && goToMatch[1]) {
+      var destCandidate = goToMatch[1].trim();
+      var mode2 = /火車|高鐵|捷運|公車|大眾運輸|客運/.test(clean) ? 'transit' : (/步行|走路/.test(clean) ? 'walking' : 'driving');
+      return {
+        origin: '',
+        dest: destCandidate,
+        mode: mode2
+      };
+    }
+
+    if (state.lastRouteContext && state.lastRouteContext.destText) {
+      if (/^(?:搭火車|坐火車|火車|高鐵|大眾運輸|公車|捷運)呢?[？?]?$/.test(clean)) {
+        return {
+          origin: state.lastRouteContext.originText || '',
+          dest: state.lastRouteContext.destText,
+          mode: 'transit'
+        };
+      }
+      if (/^(?:步行|走路)呢?[？?]?$/.test(clean)) {
+        return {
+          origin: state.lastRouteContext.originText || '',
+          dest: state.lastRouteContext.destText,
+          mode: 'walking'
+        };
+      }
+      if (/^(?:開車|騎車)呢?[？?]?$/.test(clean)) {
+        return {
+          origin: state.lastRouteContext.originText || '',
+          dest: state.lastRouteContext.destText,
+          mode: 'driving'
+        };
+      }
+      if (/^(?:定位已開|已開定位|定位好了|重新定位)$/.test(clean)) {
+        return {
+          origin: '',
+          dest: state.lastRouteContext.destText,
+          mode: state.lastRouteContext.mode || 'driving'
+        };
+      }
+      var savedDestMatch = app.findSavedPlaceByName(clean);
+      if (savedDestMatch || /(?:車站|機場|大學|醫院|百貨|公園|市場|夜市|老街|交流道|路|街|號)$/.test(clean)) {
+        return {
+          origin: state.lastRouteContext.originText || '',
+          dest: clean,
+          mode: state.lastRouteContext.mode || 'driving'
+        };
+      }
+    }
+
+    return null;
+  }
+
+  window.handleUnifiedSendMessage = async function () {
+    if (state.isSending) return;
+    var inputEl = document.getElementById('input');
+    var rawText = inputEl ? String(inputEl.value || '').trim() : '';
+    var currentAtts = state.pendingAttachments.slice();
+
+    if (!rawText && currentAtts.length === 0) {
+      window.showToast('請輸入訊息或選擇圖片');
+      return;
+    }
+
+    // 1. Spotify 項目代號選擇
+    if (currentAtts.length === 0 && state.pendingSpotifyResults.length > 0) {
+      var codeMatch = rawText.match(/^(?:選|選擇|播放|點播|代號|第)?\s*#?\s*(\d{1,2})\s*(?:號|首|項|組)?$/i);
+      if (codeMatch) {
+        if (inputEl) {
+          inputEl.value = '';
+          window.autoResizeComposerInput();
+        }
+        app.handleSpotifyCodeSelection(parseInt(codeMatch[1], 10), rawText);
+        return;
+      }
+    }
+
+    // 2. 點歌／歌單指令
+    if (currentAtts.length === 0) {
+      if (/^(?:spotify|點歌|選歌|點播)$/i.test(rawText)) {
+        if (inputEl) {
+          inputEl.value = '';
+          window.autoResizeComposerInput();
+        }
+        window.openSpotifySearchModal();
+        return;
+      }
+      if (/^(?:spotify\s*)?(?:我的)?(?:全部|所有)?(?:歌單|播放清單)$/i.test(rawText)) {
+        if (inputEl) {
+          inputEl.value = '';
+          window.autoResizeComposerInput();
+        }
+        window.executeSpotifySongSearch('我的歌單');
+        return;
+      }
+      var songCmdMatch = rawText.match(/^(?:spotify\s*(?:點歌|選歌|搜尋|播放|歌單)?|點歌|點播歌單|播放歌單|選歌單|點播|選歌|播歌|想聽)\s*[:：]?\s*(.+)$/i);
+      if (songCmdMatch && songCmdMatch[1] && songCmdMatch[1].trim()) {
+        if (inputEl) {
+          inputEl.value = '';
+          window.autoResizeComposerInput();
+        }
+        window.executeSpotifySongSearch(songCmdMatch[1].trim());
+        return;
+      }
+
+      // 3. 讀取地圖資料／儲存地點
+      if (/^(?:讀取地圖資料|地圖資料|讀取地圖|我的地圖|收藏地點|地圖收藏|查看地圖資料)$/.test(rawText)) {
+        if (inputEl) {
+          inputEl.value = '';
+          window.autoResizeComposerInput();
+        }
+        window.executeQuickCommand('places');
+        return;
+      }
+
+      var savePlaceMatch = rawText.match(/^(?:幫我)?(?:把|將)\s*[「「]?([^」」\s]+)[」」]?\s*(?:設為|設定為|儲存為|存為)\s*(.+)$/);
+      if (savePlaceMatch && savePlaceMatch[1] && savePlaceMatch[2]) {
+        if (inputEl) {
+          inputEl.value = '';
+          window.autoResizeComposerInput();
+        }
+        var pName = savePlaceMatch[1].trim();
+        var pAddr = savePlaceMatch[2].trim();
+        state.savedPlaces = state.savedPlaces.filter(function (p) { return String(p.name || '').trim() !== pName; });
+        state.savedPlaces.push({ name: pName, address: pAddr, category: '常用地點' });
+        persistStateToLocalVault();
+        state.messages.push({ role: 'user', content: rawText, timestamp: Date.now() });
+        state.messages.push({
+          role: 'assistant',
+          content: '已儲存地點「' + pName + '」：' + pAddr + '（已同步至雲端，之後可直接說「我要去' + pName + '」或「從' + pName + '到...」）。',
+          timestamp: Date.now()
+        });
+        window.renderChatMessages();
+        window.pushCloudVault(false);
+        return;
+      }
+
+      // 4. 真實路線規劃／導航指令
+      var routeIntent = parseNaturalRouteIntent(rawText);
+      if (routeIntent) {
+        if (inputEl) {
+          inputEl.value = '';
+          window.autoResizeComposerInput();
+        }
+        window.executeRealRouteFlow(routeIntent.origin, routeIntent.dest, routeIntent.mode, rawText);
+        return;
+      }
+    }
+
+    // 5. 一般多輪對話送出
+    if (inputEl && state.pendingSpotifyResults.length > 0) {
+      inputEl.placeholder = '輸入指令、歌名或「我的歌單」...';
+    }
+
+    state.isSending = true;
+    if (inputEl) {
+      inputEl.value = '';
+      window.autoResizeComposerInput();
+    }
+    state.pendingAttachments = [];
+    renderAttachmentPreviewStrip();
+
+    var imageUrls = currentAtts.filter(function (a) { return a.isImage; }).map(function (a) { return a.dataUrl; });
+    state.messages.push({
+      role: 'user',
+      content: rawText || ('已傳送 ' + imageUrls.length + ' 張圖片'),
+      images: imageUrls,
+      timestamp: Date.now()
+    });
+
+    var thinkingIdx = state.messages.length;
+    state.messages.push({
+      role: 'assistant',
+      content: '正在處理與分析中...',
+      timestamp: Date.now()
+    });
+    window.renderChatMessages();
+
+    try {
+      var replyText = await callAiModel(rawText, currentAtts, function (statusLine) {
+        if (state.messages[thinkingIdx]) {
+          state.messages[thinkingIdx].content = statusLine;
+          window.renderChatMessages();
+        }
+      });
+      state.messages[thinkingIdx] = {
+        role: 'assistant',
+        content: replyText,
+        timestamp: Date.now()
+      };
+    } catch (err) {
+      state.messages[thinkingIdx] = {
+        role: 'assistant',
+        content: '執行發生錯誤：' + String(err && err.message ? err.message : err),
+        timestamp: Date.now()
+      };
+    } finally {
+      state.isSending = false;
+      window.renderChatMessages();
+      window.pushCloudVault(false);
+    }
+  };
+  window.sendMessage = window.handleUnifiedSendMessage;
+
+  /* 掛載給其他模組呼叫的 AI 介面 */
+  app.probeSingleKey = probeSingleKey;
+  app.callAiModel = callAiModel;
+})();
