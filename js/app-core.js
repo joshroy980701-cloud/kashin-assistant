@@ -378,17 +378,42 @@
     return null;
   }
 
-  function getActiveIdToken() {
-    if (window.currentUser && window.currentUser.idToken && isJwtUnexpired(window.currentUser.idToken)) {
+ function isValidTokenForEmail(token, expectedEmail) {
+    if (!token || !isJwtUnexpired(token)) return false;
+    if (!expectedEmail) return true;
+    var payload = decodeJwtPayload(token);
+    if (!payload || !payload.email) return false;
+    return String(payload.email).trim().toLowerCase() === String(expectedEmail).trim().toLowerCase();
+  }
+
+  function isMissingAuthError(msg) {
+    return /Google\s*登入憑證|idToken|憑證已過期|尚未提供.*憑證/i.test(String(msg || ''));
+  }
+
+  function getActiveIdToken(expectedEmail) {
+    var targetEmail = String(expectedEmail || resolveActiveEmail() || '').trim().toLowerCase();
+    if (window.currentUser && window.currentUser.clearToken && String(window.currentUser.email || '').trim().toLowerCase() === targetEmail) {
+      return '';
+    }
+    if (window.currentUser && window.currentUser.idToken && isValidTokenForEmail(window.currentUser.idToken, targetEmail)) {
       return window.currentUser.idToken;
     }
     var saved = getSavedSession();
-    if (saved && saved.idToken) return saved.idToken;
+    if (saved && saved.idToken && isValidTokenForEmail(saved.idToken, targetEmail)) {
+      return saved.idToken;
+    }
+    if (Auth && typeof Auth.getIdToken === 'function') {
+      var stored = Auth.getIdToken();
+      if (stored && isValidTokenForEmail(stored, targetEmail)) {
+        return stored;
+      }
+    }
     return '';
   }
 
   function attachAuthFields(payloadObj) {
-    var token = getActiveIdToken();
+    var targetEmail = (payloadObj && payloadObj.email) ? payloadObj.email : resolveActiveEmail();
+    var token = getActiveIdToken(targetEmail);
     if (token && payloadObj && typeof payloadObj === 'object') {
       payloadObj.idToken = token;
     }
@@ -402,6 +427,17 @@
       name: profile.name || String(profile.email).split('@')[0],
       picture: profile.picture || '4893.png'
     };
+
+    if (profile.clearToken) {
+      if (window.currentUser && String(window.currentUser.email || '').trim().toLowerCase() === clean.email) {
+        delete window.currentUser.idToken;
+        window.currentUser.clearToken = true;
+      }
+      if (Auth && typeof Auth.clearIdToken === 'function') Auth.clearIdToken();
+      try { localStorage.setItem('kashin_google_session', JSON.stringify(clean)); } catch (e) {}
+      return;
+    }
+
     var candidateToken = profile.idToken || '';
     if (!candidateToken && window.currentUser && window.currentUser.email === clean.email) {
       candidateToken = window.currentUser.idToken || '';
@@ -410,12 +446,14 @@
       var prev = getSavedSession();
       if (prev && prev.email === clean.email && prev.idToken) candidateToken = prev.idToken;
     }
-    if (candidateToken && isJwtUnexpired(candidateToken)) {
+    if (isValidTokenForEmail(candidateToken, clean.email)) {
       clean.idToken = candidateToken;
+      if (Auth && typeof Auth.setIdToken === 'function') Auth.setIdToken(candidateToken);
+    } else if (Auth && typeof Auth.clearIdToken === 'function') {
+      Auth.clearIdToken();
     }
     try { localStorage.setItem('kashin_google_session', JSON.stringify(clean)); } catch (e) {}
   }
-
   /* 金鑰解析與多供應商池管理 */
   function extractKeyEntry(entry, forcedProvider) {
     if (!entry) return { key: '', provider: '' };
