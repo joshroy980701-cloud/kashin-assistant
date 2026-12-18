@@ -21,6 +21,112 @@
 
   <style id="modal-layout-patch-v1266">
     /* 管理彈窗手機版排版、圖示防裁切、限流提示與權限審核樣式 */
+/* v1266 補充：修正頂部第一列頭像被裁切/重疊與「確定刪對話」溢出 */
+#app-screen .top-bar {
+  box-sizing: border-box !important;
+  height: auto !important;
+  max-height: none !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+}
+
+#app-screen .top-bar-row.identity-row {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 6px 8px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 34px !important;
+  box-sizing: border-box !important;
+  overflow: visible !important;
+}
+
+#app-screen #avatar-trigger-area.avatar-trigger-area {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 32px !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  position: relative !important;
+  z-index: 2 !important;
+}
+
+#app-screen #user-avatar.user-avatar {
+  display: block !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  max-width: 32px !important;
+  max-height: 32px !important;
+  flex: 0 0 32px !important;
+  aspect-ratio: 1 / 1 !important;
+  box-sizing: border-box !important;
+  border-radius: 50% !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  position: static !important;
+}
+
+#app-screen #user-name.user-name-text {
+  max-width: 84px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+#app-screen #hz-badge,
+#app-screen #ver-badge,
+#app-screen #role-badge {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+  position: static !important;
+  margin: 0 !important;
+}
+
+#app-screen .top-right-actions {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+  margin-left: auto !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+#app-screen .top-right-actions .pill-btn {
+  flex: 0 1 auto !important;
+  white-space: nowrap !important;
+  max-width: 100% !important;
+}
+
+@media (max-width: 480px) {
+  #app-screen #user-name.user-name-text {
+    display: none !important;
+  }
+
+  #app-screen .top-right-actions {
+    width: 100% !important;
+    justify-content: flex-end !important;
+  }
+
+  #app-screen .top-right-actions .pill-btn {
+    padding-left: 11px !important;
+    padding-right: 11px !important;
+  }
+}
     #admin-users-modal .modal-header {
       gap: 10px;
       align-items: center;
