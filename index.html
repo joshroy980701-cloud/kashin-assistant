@@ -685,6 +685,8 @@
       flex-wrap: wrap;
       margin-top: 2px;
     }
+
+    /* Hello KA 語音喚醒脈衝動畫 */
     #voice-btn.wake-ready {
       animation: kashinWakePulse 1.15s ease-in-out infinite;
     }
@@ -1174,7 +1176,7 @@
             </svg>
             <span>新增天氣通知排程（免金鑰 Open-Meteo）</span>
           </div>
-          <div class="section-desc">網頁開啟期間會定時檢查氣溫與降雨機率並通知；關閉瀏覽器時純前端無法背景推播，建議對常看時段匯出 `.ics` 每日提醒。</div>
+          <div class="section-desc">網頁開啟期間會定時檢查氣溫與降雨機率並通知；關閉瀏覽器時純前端無法背景推播，建議對常看時段匯出 .ics 每日提醒。</div>
           <div class="p3-grid-2">
             <div>
               <label class="field-label-v1265" for="weather-alert-time">提醒時間</label>
@@ -1507,7 +1509,7 @@
             </div>
             <div class="merged-tool-item">
               <div class="merged-tool-title">讀取與新增 Google 日曆行程</div>
-              <div class="merged-tool-desc">自動檢視所有綁定日曆，或透過表單快速預填 Google 日曆／匯出 `.ics`</div>
+              <div class="merged-tool-desc">自動檢視所有綁定日曆，或透過表單快速預填 Google 日曆／匯出 .ics</div>
               <div class="inline-btn-group">
                 <button type="button" class="pill-btn compact-pill" onclick="closeFeaturesModal(); executeQuickCommand('calendar')">讀取已綁定日曆</button>
                 <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeFeaturesModal(); openCalendarAddModal()">快速新增行程</button>
