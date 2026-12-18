@@ -1,8 +1,8 @@
-/* Kashin Assistant - 免 API 帳號連結引擎（Spotify / 多郵箱 / Hello KA 喚醒）、GPS 路網導航與快捷指令（v1265） */
+/* Kashin Assistant - 免 API 帳號連結引擎（Spotify / 多郵箱 / Hello KA 喚醒）、GPS 路網導航與快捷指令（v1266・第 1 段對接版） */
 (function () {
   'use strict';
 
-  var app = window.KashinApp || {};
+  var app = window.KashinApp = window.KashinApp || {};
   var state = app.state || {};
   var fetchWithTimeout = app.fetchWithTimeout;
   var normalizeUrl = app.normalizeUrl || function (u) { return String(u || '').trim(); };
@@ -26,6 +26,12 @@
   }
   if (state.extraVaultFields.mailComposeMode !== 'mailto' && state.extraVaultFields.mailComposeMode !== 'web') {
     state.extraVaultFields.mailComposeMode = 'web';
+  }
+  if (!Array.isArray(state.extraVaultFields.alarms)) {
+    state.extraVaultFields.alarms = [];
+  }
+  if (!Array.isArray(state.extraVaultFields.weatherAlerts)) {
+    state.extraVaultFields.weatherAlerts = [];
   }
 
   function isHttpUrl(rawUrl) {
@@ -95,6 +101,10 @@
     if (typeof window.closeSpotifySearchModal === 'function') window.closeSpotifySearchModal();
     if (typeof window.closeMailAccountsModal === 'function') window.closeMailAccountsModal();
     if (typeof window.closeWakeShortcutModal === 'function') window.closeWakeShortcutModal();
+    if (typeof window.closeAlarmModal === 'function') window.closeAlarmModal();
+    if (typeof window.closeCalendarAddModal === 'function') window.closeCalendarAddModal();
+    if (typeof window.closeWeatherAlertModal === 'function') window.closeWeatherAlertModal();
+    if (typeof window.closePlacesTreeModal === 'function') window.closePlacesTreeModal();
   }
 
   function copyTextSafe(text, okMsg) {
@@ -953,6 +963,9 @@
   };
 
   function checkMailRemindersTick() {
+    if (typeof app.checkExtraSchedulesTick === 'function') {
+      try { app.checkExtraSchedulesTick(); } catch (e) {}
+    }
     var arr = state.extraVaultFields && Array.isArray(state.extraVaultFields.mailReminders)
       ? state.extraVaultFields.mailReminders
       : [];
@@ -1261,7 +1274,7 @@
   };
 
   /* =====================================================================
-     真實 GPS 定位、收藏地點精準解析與真實路網演算引擎（維持原邏輯不變）
+     真實 GPS 定位、收藏地點精準解析與真實路網演算引擎（擴充結構化行政區回傳）
      ===================================================================== */
   function haversineDistanceKm(lat1, lon1, lat2, lon2) {
     var toRad = function (d) { return (d * Math.PI) / 180; };
@@ -1360,7 +1373,14 @@
       var sLat = parseNumericCoord(savedMatch.lat);
       var sLon = parseNumericCoord(savedMatch.lng !== undefined ? savedMatch.lng : savedMatch.lon);
       if (sLat !== null && sLon !== null) {
-        return { lat: sLat, lon: sLon, displayName: displayName, query: savedMatch.address || (sLat + ',' + sLon) };
+        return {
+          lat: sLat,
+          lon: sLon,
+          displayName: displayName,
+          query: savedMatch.address || (sLat + ',' + sLon),
+          address: savedMatch.geoAddress || null,
+          countryCode: savedMatch.countryCode || ''
+        };
       }
     }
 
@@ -1375,19 +1395,51 @@
       for (var s = 0; s < scopes.length; s++) {
         try {
           var cc = scopes[s] ? ('&countrycodes=' + scopes[s]) : '';
-          var url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1' + cc + '&q=' + encodeURIComponent(candidates[i]);
+          var url = 'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1' + cc + '&q=' + encodeURIComponent(candidates[i]);
           var resp = await fetchWithTimeout(url, { headers: { 'Accept-Language': 'zh-TW,zh;q=0.9' } }, 6000);
           if (resp && resp.ok) {
             var arr = await resp.json();
             if (Array.isArray(arr) && arr.length > 0) {
-              return { lat: parseFloat(arr[0].lat), lon: parseFloat(arr[0].lon), displayName: displayName, query: searchQuery };
+              var addr = arr[0].address || null;
+              return {
+                lat: parseFloat(arr[0].lat),
+                lon: parseFloat(arr[0].lon),
+                displayName: displayName,
+                query: searchQuery,
+                address: addr,
+                countryCode: addr && addr.country_code ? String(addr.country_code).toUpperCase() : ''
+              };
             }
           }
         } catch (e) {}
       }
     }
 
-    return { lat: null, lon: null, displayName: displayName, query: searchQuery };
+    return { lat: null, lon: null, displayName: displayName, query: searchQuery, address: null, countryCode: '' };
+  }
+
+  async function reverseGeocodeCoord(lat, lon) {
+    var nLat = parseNumericCoord(lat);
+    var nLon = parseNumericCoord(lon);
+    if (nLat === null || nLon === null) return null;
+    try {
+      var url = 'https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&accept-language=zh-TW,zh;q=0.9&lat='
+        + encodeURIComponent(nLat) + '&lon=' + encodeURIComponent(nLon);
+      var resp = await fetchWithTimeout(url, { headers: { 'Accept-Language': 'zh-TW,zh;q=0.9' } }, 6500);
+      if (!resp || !resp.ok) return null;
+      var data = await resp.json();
+      if (!data) return null;
+      var addr = data.address || null;
+      return {
+        lat: nLat,
+        lon: nLon,
+        displayName: data.display_name || (nLat.toFixed(5) + ', ' + nLon.toFixed(5)),
+        address: addr,
+        countryCode: addr && addr.country_code ? String(addr.country_code).toUpperCase() : ''
+      };
+    } catch (e) {
+      return null;
+    }
   }
 
   function formatManeuverTurn(maneuver) {
@@ -1629,7 +1681,7 @@
   };
 
   /* =====================================================================
-     全功能中心「一鍵快捷指令」引擎（擴充 mail / wake 項目）
+     全功能中心「一鍵快捷指令」引擎（已擴充 alarm / calendar_add / weather_alert / places_tree）
      ===================================================================== */
   function weatherCodeToText(code) {
     var map = {
@@ -1643,24 +1695,45 @@
     return map[code] || ('未知天氣（代碼 ' + code + '）');
   }
 
-  async function runWeatherQuickCmd() {
+  async function fetchWeatherSummary(targetLocation) {
+    var target = String(targetLocation || '').trim();
     var coords = null;
-    var gps = await getAccurateCurrentCoords();
-    if (gps) {
-      coords = { lat: gps.lat, lon: gps.lon, label: gps.label };
+
+    if (target) {
+      var targetGeo = await geocodePlaceSmart(target);
+      if (targetGeo && targetGeo.lat !== null && targetGeo.lon !== null) {
+        coords = { lat: targetGeo.lat, lon: targetGeo.lon, label: targetGeo.displayName };
+      } else {
+        return {
+          ok: false,
+          label: target,
+          text: '【無法解析天氣地點】\n找不到「' + target + '」的座標，請確認城市名稱或改用完整地址後再試。'
+        };
+      }
     } else {
-      await ensureVaultLoadedOnce(!Array.isArray(state.savedPlaces) || state.savedPlaces.length === 0);
-      var homePlace = findSavedPlaceByName('住家');
-      if (homePlace) {
-        var homeGeo = await geocodePlaceSmart(homePlace.name);
-        if (homeGeo && homeGeo.lat !== null && homeGeo.lon !== null) {
-          coords = { lat: homeGeo.lat, lon: homeGeo.lon, label: homeGeo.displayName + '（未取得 GPS，暫用「住家」座標）' };
+      var gps = await getAccurateCurrentCoords();
+      if (gps) {
+        coords = { lat: gps.lat, lon: gps.lon, label: gps.label };
+      } else {
+        await ensureVaultLoadedOnce(!Array.isArray(state.savedPlaces) || state.savedPlaces.length === 0);
+        var homePlace = findSavedPlaceByName('住家');
+        if (homePlace) {
+          var homeGeo = await geocodePlaceSmart(homePlace.name);
+          if (homeGeo && homeGeo.lat !== null && homeGeo.lon !== null) {
+            coords = { lat: homeGeo.lat, lon: homeGeo.lon, label: homeGeo.displayName + '（未取得 GPS，暫用「住家」座標）' };
+          }
         }
       }
     }
+
     if (!coords) {
-      return '【無法查詢即時天氣】\n目前尚未取得裝置 GPS 定位，且帳號中也未設定「住家」地點。\n請開啟定位權限，或輸入「把 住家 設為 ○○」後再試。';
+      return {
+        ok: false,
+        label: '',
+        text: '【無法查詢即時天氣】\n目前尚未取得裝置 GPS 定位，且帳號中也未設定「住家」地點。\n請開啟定位權限，或輸入「把 住家 設為 ○○」後再試。'
+      };
     }
+
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + coords.lat + '&longitude=' + coords.lon
       + '&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m'
       + '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto';
@@ -1673,13 +1746,33 @@
     var minT = (Array.isArray(d.temperature_2m_min) && d.temperature_2m_min[0] != null) ? d.temperature_2m_min[0] : '-';
     var maxRain = (Array.isArray(d.precipitation_probability_max) && d.precipitation_probability_max[0] != null)
       ? d.precipitation_probability_max[0] : (c.precipitation_probability != null ? c.precipitation_probability : 0);
+    var weatherText = weatherCodeToText(c.weather_code);
 
-    return '【即時天氣與降雨預報】\n• 查詢位置：' + coords.label
-      + '\n• 目前天氣：' + weatherCodeToText(c.weather_code)
+    var text = '【即時天氣與降雨預報】\n• 查詢位置：' + coords.label
+      + '\n• 目前天氣：' + weatherText
       + '\n• 目前氣溫：' + c.temperature_2m + '°C（體感 ' + c.apparent_temperature + '°C）'
       + '\n• 今日高低溫：' + minT + '°C ～ ' + maxT + '°C'
       + '\n• 降雨機率：' + maxRain + '%'
       + '\n• 相對濕度：' + c.relative_humidity_2m + '%｜風速：' + c.wind_speed_10m + ' km/h';
+
+    return {
+      ok: true,
+      label: coords.label,
+      weatherText: weatherText,
+      temp: c.temperature_2m,
+      apparentTemp: c.apparent_temperature,
+      minTemp: minT,
+      maxTemp: maxT,
+      rainProb: maxRain,
+      humidity: c.relative_humidity_2m,
+      windSpeed: c.wind_speed_10m,
+      text: text
+    };
+  }
+
+  async function runWeatherQuickCmd(targetLocation) {
+    var summary = await fetchWeatherSummary(targetLocation);
+    return summary.text;
   }
 
   async function runCalendarQuickCmd() {
@@ -1740,7 +1833,7 @@
   }
 
   var lastQuickCmdStamp = 0;
-  window.executeQuickCommand = async function (cmdType) {
+  window.executeQuickCommand = async function (cmdType, payload) {
     var now = Date.now();
     if (now - lastQuickCmdStamp < 350) return;
     lastQuickCmdStamp = now;
@@ -1750,14 +1843,23 @@
     if (cmdType === 'spotify') { window.openSpotifySearchModal(); return; }
     if (cmdType === 'mail_modal') { window.openMailAccountsModal(); return; }
     if (cmdType === 'wake') { window.openWakeShortcutModal(); return; }
+    if (cmdType === 'alarm_modal' && typeof window.openAlarmModal === 'function') { window.openAlarmModal(payload); return; }
+    if (cmdType === 'calendar_add_modal' && typeof window.openCalendarAddModal === 'function') { window.openCalendarAddModal(payload); return; }
+    if (cmdType === 'weather_alert_modal' && typeof window.openWeatherAlertModal === 'function') { window.openWeatherAlertModal(payload); return; }
+    if (cmdType === 'places_tree_modal' && typeof window.openPlacesTreeModal === 'function') { window.openPlacesTreeModal(payload); return; }
 
+    var opts = (payload && typeof payload === 'object') ? payload : {};
     var labelMap = {
-      weather: '查詢目前所在地的即時天氣與降雨機率',
+      weather: opts.location ? ('查詢「' + opts.location + '」的即時天氣與降雨機率') : '查詢目前所在地的即時天氣與降雨機率',
       calendar: '讀取我所有已綁定 Google 日曆的近期行程',
       places: '讀取地圖資料與已收藏地點清單',
-      mail: '查看已連結的郵箱帳號與通知提醒設定'
+      mail: '查看已連結的郵箱帳號與通知提醒設定',
+      alarm: '查看或設定鬧鐘提醒',
+      calendar_add: '新增日曆行程',
+      weather_alert: '查看或設定天氣通知排程',
+      places_tree: '依「洲 → 國家 → 縣市」分類已儲存的地圖地點'
     };
-    var userLabel = labelMap[cmdType] || String(cmdType || '');
+    var userLabel = opts.userLabel || labelMap[cmdType] || String(cmdType || '');
 
     state.messages.push({ id: makeMsgId(), role: 'user', content: userLabel, timestamp: Date.now() });
     var placeholderMsg = { id: makeMsgId(), role: 'assistant', content: '正在讀取與執行中...', timestamp: Date.now() };
@@ -1766,20 +1868,42 @@
 
     try {
       var replaced = false;
+      var result = null;
       if (cmdType === 'weather') {
-        replaced = replacePlaceholder(placeholderMsg, { role: 'assistant', content: await runWeatherQuickCmd() });
+        replaced = replacePlaceholder(placeholderMsg, { role: 'assistant', content: await runWeatherQuickCmd(opts.location || '') });
       } else if (cmdType === 'calendar') {
-        var cRes = await runCalendarQuickCmd();
-        replaced = replacePlaceholder(placeholderMsg, { role: 'assistant', content: cRes.text, routeActions: cRes.actions });
+        result = await runCalendarQuickCmd();
+        replaced = replacePlaceholder(placeholderMsg, { role: 'assistant', content: result.text, routeActions: result.actions });
       } else if (cmdType === 'places') {
-        var pRes = await runPlacesQuickCmd();
-        replaced = replacePlaceholder(placeholderMsg, { role: 'assistant', content: pRes.text, routeActions: pRes.actions });
+        result = await runPlacesQuickCmd();
+        replaced = replacePlaceholder(placeholderMsg, { role: 'assistant', content: result.text, routeActions: result.actions });
       } else if (cmdType === 'mail') {
-        var mRes = await runMailQuickCmd();
-        replaced = replacePlaceholder(placeholderMsg, { role: 'assistant', content: mRes.text, routeActions: mRes.actions });
+        result = await runMailQuickCmd();
+        replaced = replacePlaceholder(placeholderMsg, { role: 'assistant', content: result.text, routeActions: result.actions });
+      } else if (cmdType === 'alarm' && typeof app.runAlarmQuickCmd === 'function') {
+        result = await app.runAlarmQuickCmd(opts);
+      } else if (cmdType === 'calendar_add' && typeof app.runCalendarAddQuickCmd === 'function') {
+        result = await app.runCalendarAddQuickCmd(opts);
+      } else if (cmdType === 'weather_alert' && typeof app.runWeatherAlertQuickCmd === 'function') {
+        result = await app.runWeatherAlertQuickCmd(opts);
+      } else if (cmdType === 'places_tree' && typeof app.runPlacesTreeQuickCmd === 'function') {
+        result = await app.runPlacesTreeQuickCmd(opts);
       } else {
         replaced = replacePlaceholder(placeholderMsg, { role: 'assistant', content: await app.callAiModel(userLabel, []) });
       }
+
+      if (!replaced && result) {
+        if (typeof result === 'string') {
+          replaced = replacePlaceholder(placeholderMsg, { role: 'assistant', content: result });
+        } else {
+          replaced = replacePlaceholder(placeholderMsg, {
+            role: 'assistant',
+            content: result.text || '',
+            routeActions: result.routeActions || result.actions || []
+          });
+        }
+      }
+
       if (replaced) {
         window.renderChatMessages();
         safePushCloudVault(false);
@@ -1809,6 +1933,34 @@
   app.findSavedPlaceByName = findSavedPlaceByName;
   app.handleSpotifyCodeSelection = handleSpotifyCodeSelection;
   app.runMailQuickCmd = runMailQuickCmd;
+
+  /* 對接給 js/app-extras.js 的共用底層 */
+  app.ensureVaultLoadedOnce = ensureVaultLoadedOnce;
+  app.safePersistLocal = safePersistLocal;
+  app.safePushCloudVault = safePushCloudVault;
+  app.safeCloseOverlays = safeCloseOverlays;
+  app.replacePlaceholder = replacePlaceholder;
+  app.copyTextSafe = copyTextSafe;
+  app.escapeAttr = escapeAttr;
+  app.toast = toast;
+  app.escapeHtml = (typeof app.escapeHtml === 'function')
+    ? app.escapeHtml
+    : function (str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      };
+  app.getAccurateCurrentCoords = getAccurateCurrentCoords;
+  app.geocodePlaceSmart = geocodePlaceSmart;
+  app.reverseGeocodeCoord = reverseGeocodeCoord;
+  app.weatherCodeToText = weatherCodeToText;
+  app.fetchWeatherSummary = fetchWeatherSummary;
+  app.runWeatherQuickCmd = runWeatherQuickCmd;
+  app.runCalendarQuickCmd = runCalendarQuickCmd;
+  app.runPlacesQuickCmd = runPlacesQuickCmd;
 
   window.KashinAccountLinks = {
     normalizeSpotifyHttpsUrl: normalizeSpotifyHttpsUrl,
