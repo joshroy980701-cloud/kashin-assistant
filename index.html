@@ -13,13 +13,13 @@
   <link rel="apple-touch-icon" href="4893.png">
 
   <!-- 最優先執行：在任何外部 CSS / JS 載入前徹底封鎖所有重複瀑布流動畫引擎 -->
-  <script src="js/anti-waterfall.js?v=1265"></script>
+  <script src="js/anti-waterfall.js?v=1266"></script>
 
-  <link rel="stylesheet" href="css/style.css?v=1265">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1265">
-  <link rel="stylesheet" href="css/inline-patch.css?v=1265">
+  <link rel="stylesheet" href="css/style.css?v=1266">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1266">
+  <link rel="stylesheet" href="css/inline-patch.css?v=1266">
 
-  <style id="modal-layout-patch-v1265">
+  <style id="modal-layout-patch-v1266">
     /* 管理彈窗手機版排版、圖示防裁切、限流提示與權限審核樣式 */
     #admin-users-modal .modal-header {
       gap: 10px;
@@ -389,6 +389,48 @@
       0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.65); }
       50% { box-shadow: 0 0 0 9px rgba(59, 130, 246, 0); }
     }
+
+    /* v1266：原工具匣項目合併至全功能中心 */
+    .merged-tool-list {
+      display: flex;
+      flex-direction: column;
+      margin-top: 4px;
+    }
+
+    .merged-tool-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px 0;
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    .merged-tool-item:first-child {
+      padding-top: 4px;
+      border-top: none;
+    }
+
+    .merged-tool-item:last-child {
+      padding-bottom: 2px;
+    }
+
+    .merged-tool-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #f1f5f9;
+      line-height: 1.4;
+    }
+
+    .merged-tool-desc {
+      font-size: 12.5px;
+      color: #94a3b8;
+      line-height: 1.45;
+    }
+
+    .merged-tool-item .inline-btn-group {
+      flex-wrap: wrap;
+      margin-top: 2px;
+    }
   </style>
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -400,7 +442,7 @@
     <div class="auth-card">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h1 class="auth-title">Kashin Assistant</h1>
-      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1265）</p>
+      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1266）</p>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
@@ -458,7 +500,7 @@
           <span id="user-name" class="user-name-text">使用者</span>
         </div>
         <span id="hz-badge" class="status-pill hz-pill">120Hz</span>
-        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1265</span>
+        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1266</span>
         <span id="role-badge" class="status-pill role-pill">● 驗證中</span>
         <div class="top-right-actions">
           <button type="button" class="pill-btn spring-btn" onclick="startNewTopic()">+ 新話題</button>
@@ -466,12 +508,11 @@
         </div>
       </div>
 
-      <!-- 第二列：主要功能快捷列（使用者管理按鈕僅管理員可見） -->
+      <!-- 第二列：主要功能快捷列（工具匣已合併至全功能中心；使用者管理僅管理員可見） -->
       <div class="top-bar-row feature-ribbon">
         <button type="button" class="pill-btn primary-btn spring-btn" onclick="openFeaturesModal(event)">全功能中心</button>
         <button id="ribbon-apps-btn" type="button" class="pill-btn spring-btn" onclick="forceOpenAppsModal(event)">連結應用程式</button>
         <button id="admin-users-btn" type="button" class="pill-btn spring-btn hidden" onclick="openAdminUsersModal()">使用者管理<span id="admin-pending-badge" class="pending-count-badge hidden">0</span></button>
-        <button id="ribbon-tools-btn" type="button" class="pill-btn spring-btn" onclick="openToolsDrawer()">工具匣</button>
       </div>
 
       <!-- 第三列：對話篩選列 -->
@@ -786,7 +827,7 @@
     </div>
   </div>
 
-  <!-- 5. 全功能中心彈窗（不含第 6～9 點管理員與權限設定） -->
+  <!-- 5. 全功能中心彈窗（已合併原工具匣全部工具；不含第 6～9 點管理員與權限設定） -->
   <div id="features-modal" class="modal-overlay hidden" onclick="closeFeaturesModal(event)">
     <div class="apps-modal-card" onclick="event.stopPropagation()">
       <div class="modal-header">
@@ -862,6 +903,68 @@
               </svg>
               <span>Hello KA 捷徑</span>
             </button>
+          </div>
+        </div>
+
+        <div class="modal-section-card">
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+            </svg>
+            <span>快捷工具與自動化指令（已合併原工具匣）</span>
+          </div>
+          <div class="merged-tool-list">
+            <div class="merged-tool-item">
+              <div class="merged-tool-title">Spotify 帳號連結與跳轉播放（免 API）</div>
+              <div class="merged-tool-desc">輸入歌名直接跳轉 Spotify App 內搜尋，或開啟已綁定歌單與「按讚的歌曲」</div>
+              <div class="inline-btn-group">
+                <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeFeaturesModal(); openSpotifySearchModal()">開始選歌／綁定</button>
+                <button type="button" class="pill-btn compact-pill" onclick="closeFeaturesModal(); executeSpotifySongSearch('我的歌單')">已儲存歌單</button>
+              </div>
+            </div>
+            <div class="merged-tool-item">
+              <div class="merged-tool-title">多郵箱帳號連結與巡信提醒（免 API）</div>
+              <div class="merged-tool-desc">切換 Gmail／Outlook／Yahoo／iCloud／自訂信箱，快速跳轉寫信與設定每日巡信提醒</div>
+              <div class="inline-btn-group">
+                <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeFeaturesModal(); openMailAccountsModal()">管理與寫信</button>
+                <button type="button" class="pill-btn compact-pill" onclick="closeFeaturesModal(); executeQuickCommand('mail')">查看狀態摘要</button>
+              </div>
+            </div>
+            <div class="merged-tool-item">
+              <div class="merged-tool-title">「Hello KA」語音喚醒捷徑（免 API）</div>
+              <div class="merged-tool-desc">複製系統捷徑網址（?wake=ka），喚醒時只預填輸入框、不自動執行指令</div>
+              <div class="inline-btn-group">
+                <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeFeaturesModal(); openWakeShortcutModal()">開啟捷徑產生器</button>
+              </div>
+            </div>
+            <div class="merged-tool-item">
+              <div class="merged-tool-title">我要去…（最短距離＋真實路名導航）</div>
+              <div class="merged-tool-desc">自動結合 GPS 定位或已儲存「住家」，演算真實公里數與轉彎路名</div>
+              <div class="inline-btn-group">
+                <button type="button" class="pill-btn compact-pill" onclick="closeFeaturesModal(); executeRealRouteFlow('', '住家', 'driving', '我要去「住家」，請規劃開車最短距離路線')">立即執行</button>
+              </div>
+            </div>
+            <div class="merged-tool-item">
+              <div class="merged-tool-title">讀取地圖資料與收藏清單</div>
+              <div class="merged-tool-desc">列出「住家」與所有已儲存地點，支援一鍵開啟 Google 地圖導航</div>
+              <div class="inline-btn-group">
+                <button type="button" class="pill-btn compact-pill" onclick="closeFeaturesModal(); executeQuickCommand('places')">立即讀取</button>
+              </div>
+            </div>
+            <div class="merged-tool-item">
+              <div class="merged-tool-title">連結應用程式（支援同程式多連結）</div>
+              <div class="merged-tool-desc">綁定多組 Spotify 歌單、日曆或網頁連結並自動產生指令</div>
+              <div class="inline-btn-group">
+                <button type="button" class="pill-btn compact-pill" onclick="closeFeaturesModal(); forceOpenAppsModal()">開啟設定</button>
+              </div>
+            </div>
+            <div class="merged-tool-item">
+              <div class="merged-tool-title">讀取已綁定 Google 日曆行程</div>
+              <div class="merged-tool-desc">自動解析所有綁定的 Google 日曆連結行程</div>
+              <div class="inline-btn-group">
+                <button type="button" class="pill-btn compact-pill" onclick="closeFeaturesModal(); executeQuickCommand('calendar')">立即讀取</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -965,64 +1068,7 @@
     </div>
   </div>
 
-  <!-- 7. 快捷工具匣底部抽屜 -->
-  <div id="drawer-backdrop" class="drawer-backdrop" onclick="closeToolsDrawer()"></div>
-  <aside id="tools-drawer" class="bottom-drawer" aria-hidden="true">
-    <div class="modal-header">
-      <h3>快捷工具與自動化指令</h3>
-      <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer()">關閉</button>
-    </div>
-    <div class="drawer-body">
-      <div class="modal-section-card tool-item">
-        <div class="section-title">Spotify 帳號連結與跳轉播放（免 API）</div>
-        <div class="section-desc">輸入歌名直接跳轉 Spotify App 內搜尋，或開啟已綁定歌單與「按讚的歌曲」</div>
-        <div class="inline-btn-group">
-          <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeToolsDrawer(); openSpotifySearchModal()">開始選歌／綁定</button>
-          <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); executeSpotifySongSearch('我的歌單')">已儲存歌單</button>
-        </div>
-      </div>
-      <div class="modal-section-card tool-item">
-        <div class="section-title">多郵箱帳號連結與巡信提醒（免 API）</div>
-        <div class="section-desc">切換 Gmail／Outlook／Yahoo／iCloud／自訂信箱，快速跳轉寫信與設定每日巡信提醒</div>
-        <div class="inline-btn-group">
-          <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeToolsDrawer(); openMailAccountsModal()">管理與寫信</button>
-          <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); executeQuickCommand('mail')">查看狀態摘要</button>
-        </div>
-      </div>
-      <div class="modal-section-card tool-item">
-        <div class="section-title">「Hello KA」語音喚醒捷徑（免 API）</div>
-        <div class="section-desc">複製系統捷徑網址（?wake=ka），喚醒時只預填輸入框、不自動執行指令</div>
-        <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeToolsDrawer(); openWakeShortcutModal()">開啟捷徑產生器</button>
-      </div>
-      <div class="modal-section-card tool-item">
-        <div class="section-title">我要去…（最短距離＋真實路名導航）</div>
-        <div class="section-desc">自動結合 GPS 定位或已儲存「住家」，演算真實公里數與轉彎路名</div>
-        <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); executeRealRouteFlow('', '住家', 'driving', '我要去「住家」，請規劃開車最短距離路線')">立即執行</button>
-      </div>
-      <div class="modal-section-card tool-item">
-        <div class="section-title">讀取地圖資料與收藏清單</div>
-        <div class="section-desc">列出「住家」與所有已儲存地點，支援一鍵開啟 Google 地圖導航</div>
-        <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); executeQuickCommand('places')">立即讀取</button>
-      </div>
-      <div class="modal-section-card tool-item">
-        <div class="section-title">開啟全功能中心（多模式路線規劃）</div>
-        <div class="section-desc">支援起終點輸入、功能標籤與最短／最快／步行／大眾運輸導航</div>
-        <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); openFeaturesModal()">開啟視窗</button>
-      </div>
-      <div class="modal-section-card tool-item">
-        <div class="section-title">連結應用程式（支援同程式多連結）</div>
-        <div class="section-desc">綁定多組 Spotify 歌單、日曆或網頁連結並自動產生指令</div>
-        <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); forceOpenAppsModal()">開啟設定</button>
-      </div>
-      <div class="modal-section-card tool-item">
-        <div class="section-title">讀取已綁定 Google 日曆行程</div>
-        <div class="section-desc">自動解析所有綁定的 Google 日曆連結行程</div>
-        <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); executeQuickCommand('calendar')">立即讀取</button>
-      </div>
-    </div>
-  </aside>
-
-  <!-- 8. 頭像點擊個人選單、設定與「刪除帳號」面板 -->
+  <!-- 7. 頭像點擊個人選單、設定與「刪除帳號」面板 -->
   <div id="avatar-menu-overlay" class="avatar-menu-overlay" onclick="closeAvatarMenu(event)">
     <div class="avatar-menu-sheet" onclick="event.stopPropagation()">
       <div class="avatar-menu-header">
@@ -1146,17 +1192,29 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1265"></script>
-  <script src="js/refresh-120hz.js?v=1265"></script>
-  <script src="js/auth-sync.js?v=1265"></script>
-  <script src="js/tools-services.js?v=1265"></script>
-  <script src="js/app-launcher.js?v=1265"></script>
-  <script src="js/ai-chat.js?v=1265"></script>
-  <script src="js/voice.js?v=1265"></script>
+  <script src="js/config.js?v=1266"></script>
+  <script src="js/refresh-120hz.js?v=1266"></script>
+  <script src="js/auth-sync.js?v=1266"></script>
+  <script src="js/tools-services.js?v=1266"></script>
+  <script src="js/app-launcher.js?v=1266"></script>
+  <script src="js/ai-chat.js?v=1266"></script>
+  <script src="js/voice.js?v=1266"></script>
 
-  <!-- 全功能統一整合引擎（分段模組，v1265） -->
-  <script src="js/app-core.js?v=1265"></script>
-  <script src="js/app-services.js?v=1265"></script>
-  <script src="js/app-chat-ai.js?v=1265"></script>
+  <!-- 全功能統一整合引擎（分段模組，v1266） -->
+  <script src="js/app-core.js?v=1266"></script>
+  <script src="js/app-services.js?v=1266"></script>
+  <script src="js/app-chat-ai.js?v=1266"></script>
+
+  <!-- 相容轉導：若其他模組仍呼叫舊版工具匣函式，統一導向全功能中心 -->
+  <script>
+    (function () {
+      window.openToolsDrawer = function (e) {
+        if (typeof window.openFeaturesModal === 'function') return window.openFeaturesModal(e);
+      };
+      window.closeToolsDrawer = function (e) {
+        if (typeof window.closeFeaturesModal === 'function') return window.closeFeaturesModal(e);
+      };
+    })();
+  </script>
 </body>
 </html>
