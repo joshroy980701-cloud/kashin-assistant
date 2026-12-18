@@ -1,4 +1,4 @@
-/* Kashin Assistant - 核心狀態、雲端同步、多供應商金鑰池 CRUD、認證與彈窗控制（v1261） */
+/* Kashin Assistant - 核心狀態、雲端全資料同步、多供應商金鑰池 CRUD、認證與彈窗控制（v1262） */
 (function () {
   'use strict';
 
@@ -14,6 +14,8 @@
     'AKfycbxvcoBGIL4-qsd4VlHWg6ocMCoNH-fcpGCGaS_ChaEO1bn6M2NmpFcIQ8cch3Ynj-r1',
     'AKfycbzNUS4eN_wNzolnBvu8trlbANKxuwdyRfbXS94Rdp1E4FGp4F9yjzupxQ7fepUVCjtT'
   ];
+
+  var MAX_SYNC_MESSAGES = 500;
 
   var OUTLINE_MIC_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><path d="M12 17v4M8 21h8"></path></svg>';
   var OUTLINE_STOP_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>';
@@ -63,6 +65,11 @@
     boundApps: [],
     savedPlaces: [],
     approvedUsers: [],
+    alarms: [],
+    weatherSchedule: null,
+    mailAccounts: [],
+    localCalendarEvents: [],
+    uiPrefs: { lowPowerMode: true },
     extraVaultFields: {},
     pendingAttachments: [],
     pendingSpotifyResults: [],
@@ -93,6 +100,10 @@
     }
   };
 
+  window.handleComposerInputChange = function () {
+    window.autoResizeComposerInput();
+  };
+
   async function fetchWithTimeout(url, options, timeoutMs) {
     var ms = timeoutMs || 12000;
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -118,7 +129,12 @@
   function loadRemovedKeys() {
     try {
       var raw = JSON.parse(localStorage.getItem('kashin_removed_keys') || '[]');
-      if (Array.isArray(raw)) state.removedKeys = raw;
+      if (Array.isArray(raw)) {
+        for (var i = 0; i < raw.length; i++) {
+          var k = String(raw[i] || '').trim();
+          if (k && state.removedKeys.indexOf(k) === -1) state.removedKeys.push(k);
+        }
+      }
     } catch (e) {}
   }
 
@@ -126,6 +142,15 @@
     try {
       localStorage.setItem('kashin_removed_keys', JSON.stringify(state.removedKeys));
     } catch (e) {}
+  }
+
+  function pruneRemovedKeysFromState() {
+    if (!Array.isArray(state.removedKeys) || state.removedKeys.length === 0) return;
+    PROVIDERS.forEach(function (p) {
+      state[p.stateKey] = (state[p.stateKey] || []).filter(function (k) {
+        return state.removedKeys.indexOf(k) === -1;
+      });
+    });
   }
 
   function normalizeUrl(raw) {
@@ -243,7 +268,6 @@
       });
     });
 
-    /* 掃描全域預設金鑰陣列 */
     registerKeyPool(window.SHARED_GEMINI_KEYS, 'Gemini');
     registerKeyPool(window.GEMINI_KEYS, 'Gemini');
     registerKeyPool(window.GEMINI_API_KEYS, 'Gemini');
@@ -286,11 +310,9 @@
     registerRawKey(window.MISTRAL_API_KEY, 'Mistral');
     registerRawKey(window.DEFAULT_MISTRAL_KEY, 'Mistral');
 
-    /* 混合陣列（依前綴或 provider 欄位自動分流） */
     registerKeyPool(window.API_KEYS, '');
     registerKeyPool(window.apiKeys, '');
 
-    /* 僅對具備唯一安全前綴的金鑰掃描 localStorage（避免誤抓 Mistral 或一般 token） */
     try {
       for (var idx = 0; idx < localStorage.length; idx++) {
         var storageKey = localStorage.key(idx);
@@ -306,6 +328,8 @@
         if (hfMatches) hfMatches.forEach(function (m) { registerRawKey(m, 'HuggingFace'); });
       }
     } catch (e) {}
+
+    pruneRemovedKeysFromState();
 
     PROVIDERS.forEach(function (p) {
       window[p.windowKey] = state[p.stateKey];
@@ -360,9 +384,39 @@
     return out;
   }
 
-  /* 雲端同步與本機 Vault */
+  /* 雲端全資料同步與本機 Vault（第 15 點補強） */
   function mergeVaultIntoState(v, extraUsers) {
     if (!v || typeof v !== 'object') return;
+
+    if (Array.isArray(v.removedKeys) && v.removedKeys.length > 0) {
+      for (var rk = 0; rk < v.removedKeys.length; rk++) {
+        var cleanRm = String(v.removedKeys[rk] || '').trim();
+        if (cleanRm && state.removedKeys.indexOf(cleanRm) === -1) {
+          state.removedKeys.push(cleanRm);
+        }
+      }
+      saveRemovedKeys();
+      pruneRemovedKeysFromState();
+    }
+
+    if (v.cloudSyncUrl && typeof v.cloudSyncUrl === 'string') {
+      var incomingUrl = normalizeUrl(v.cloudSyncUrl);
+      if (/^https:\/\//i.test(incomingUrl) && !isRetiredGasUrl(incomingUrl)) {
+        try {
+          if (!localStorage.getItem('kashin_cloud_sync_url')) {
+            localStorage.setItem('kashin_cloud_sync_url', incomingUrl);
+          }
+        } catch (e) {}
+      }
+    }
+
+    if (v.uiPrefs && typeof v.uiPrefs === 'object') {
+      state.uiPrefs = Object.assign({}, state.uiPrefs, v.uiPrefs);
+      if (state.uiPrefs.lowPowerMode !== false) {
+        try { localStorage.setItem('kashin_low_power_mode', '1'); } catch (e) {}
+        if (document.body) document.body.classList.add('low-power-static');
+      }
+    }
 
     var incomingMsgs = v.messages || v.chatHistory || v.chats || v.history;
     if (Array.isArray(incomingMsgs) && incomingMsgs.length > 0) {
@@ -402,6 +456,28 @@
       });
     }
 
+    if (Array.isArray(v.alarms) && v.alarms.length > 0) {
+      state.alarms = mergeUniqueItems(state.alarms, v.alarms, function (a) {
+        return String(a.id || (a.time + '|' + (a.label || '')));
+      });
+    }
+
+    if (v.weatherSchedule && typeof v.weatherSchedule === 'object') {
+      state.weatherSchedule = Object.assign({}, state.weatherSchedule || {}, v.weatherSchedule);
+    }
+
+    if (Array.isArray(v.mailAccounts) && v.mailAccounts.length > 0) {
+      state.mailAccounts = mergeUniqueItems(state.mailAccounts, v.mailAccounts, function (m) {
+        return String(m.email || m.url || '').trim().toLowerCase() + '|' + String(m.provider || '');
+      });
+    }
+
+    if (Array.isArray(v.localCalendarEvents) && v.localCalendarEvents.length > 0) {
+      state.localCalendarEvents = mergeUniqueItems(state.localCalendarEvents, v.localCalendarEvents, function (ev) {
+        return String(ev.id || (ev.title + '|' + ev.start));
+      });
+    }
+
     var usersPool = Array.isArray(extraUsers) ? extraUsers : (Array.isArray(v.approvedUsers) ? v.approvedUsers : []);
     if (usersPool.length > 0) {
       state.approvedUsers = mergeUniqueItems(state.approvedUsers, usersPool, function (u) {
@@ -416,9 +492,10 @@
       openrouterKeys: 1, openrouter_keys: 1, openRouterKeys: 1, openrouterApiKeys: 1, openrouterKey: 1, openRouterKey: 1,
       hfKeys: 1, hf_keys: 1, huggingfaceKeys: 1, huggingface_keys: 1, hfApiKeys: 1, huggingfaceApiKeys: 1, hfKey: 1, huggingfaceKey: 1,
       mistralKeys: 1, mistral_keys: 1, mistralApiKeys: 1, mistralKey: 1,
-      keys: 1,
+      keys: 1, removedKeys: 1, cloudSyncUrl: 1, uiPrefs: 1,
       boundApps: 1, apps: 1, links: 1, bound_apps: 1,
       savedPlaces: 1, places: 1, locations: 1, favorites: 1,
+      alarms: 1, weatherSchedule: 1, mailAccounts: 1, localCalendarEvents: 1,
       approvedUsers: 1
     };
     for (var key in v) {
@@ -441,6 +518,7 @@
   }
 
   function loadLocalVaultIntoState() {
+    loadRemovedKeys();
     var email = resolveActiveEmail();
     var raw = email ? localStorage.getItem('kashin_vault_' + email) : null;
     if (raw) {
@@ -470,7 +548,7 @@
     if (!email) return;
     harvestAllAvailableKeys();
     var imgCount = 0;
-    var localMsgs = state.messages.slice(-150).reverse().map(function (m) {
+    var localMsgs = state.messages.slice(-MAX_SYNC_MESSAGES).reverse().map(function (m) {
       var copy = Object.assign({}, m);
       if (Array.isArray(copy.images) && copy.images.length > 0) {
         imgCount++;
@@ -488,8 +566,15 @@
       openrouterKeys: state.openrouterKeys,
       hfKeys: state.hfKeys,
       mistralKeys: state.mistralKeys,
+      removedKeys: state.removedKeys,
+      cloudSyncUrl: getGasUrl(),
+      uiPrefs: state.uiPrefs,
       boundApps: state.boundApps,
       savedPlaces: state.savedPlaces,
+      alarms: state.alarms,
+      weatherSchedule: state.weatherSchedule,
+      mailAccounts: state.mailAccounts,
+      localCalendarEvents: state.localCalendarEvents,
       approvedUsers: state.approvedUsers,
       updatedAt: new Date().toISOString()
     });
@@ -532,7 +617,7 @@
         }
 
         var totalKeys = getTotalKeyCount();
-        var summary = '對話 ' + state.messages.length + ' 則・金鑰 ' + totalKeys + ' 組・連結 ' + state.boundApps.length + ' 筆・地點 ' + state.savedPlaces.length + ' 筆';
+        var summary = '對話 ' + state.messages.length + ' 則・金鑰 ' + totalKeys + ' 組・已刪黑名單 ' + state.removedKeys.length + ' 筆・連結 ' + state.boundApps.length + ' 筆・地點 ' + state.savedPlaces.length + ' 筆';
         if (badge) badge.textContent = '狀態：已完整同步（' + summary + '）';
         if (notifyUser) window.showToast('拉取完成：' + summary);
       } else {
@@ -551,7 +636,7 @@
     persistStateToLocalVault();
     if (!email || !gasUrl) return;
 
-    var cloudSafeMessages = state.messages.slice(-150).map(function (m) {
+    var cloudSafeMessages = state.messages.slice(-MAX_SYNC_MESSAGES).map(function (m) {
       var cleanMsg = Object.assign({}, m);
       if (Array.isArray(cleanMsg.images) && cleanMsg.images.length > 0) {
         cleanMsg.imageCount = cleanMsg.images.length;
@@ -567,8 +652,15 @@
       openrouterKeys: state.openrouterKeys,
       hfKeys: state.hfKeys,
       mistralKeys: state.mistralKeys,
+      removedKeys: state.removedKeys,
+      cloudSyncUrl: gasUrl,
+      uiPrefs: state.uiPrefs,
       boundApps: state.boundApps,
-      savedPlaces: state.savedPlaces
+      savedPlaces: state.savedPlaces,
+      alarms: state.alarms,
+      weatherSchedule: state.weatherSchedule,
+      mailAccounts: state.mailAccounts,
+      localCalendarEvents: state.localCalendarEvents
     });
 
     var badge = document.getElementById('sync-status-badge');
@@ -685,6 +777,7 @@
     }
     input.value = val;
     localStorage.setItem('kashin_cloud_sync_url', val);
+    persistStateToLocalVault();
     window.showToast('已儲存最新雲端同步網址');
     window.pullCloudVaultAndRender(true);
   };
@@ -785,7 +878,7 @@
     }
     renderAllListsAndChat();
     window.pushCloudVault(false);
-    window.showToast('已永久移除該組 ' + meta.label + ' 金鑰');
+    window.showToast('已永久移除該組 ' + meta.label + ' 金鑰（已同步至雲端）');
   };
 
   /* 話題切換、登入認證與工作區切換 */
@@ -794,6 +887,7 @@
     state.isSending = false;
     state.pendingSpotifyResults = [];
     state.lastRouteContext = null;
+    if (typeof window.hideComposerSuggestions === 'function') window.hideComposerSuggestions();
     var inputEl = document.getElementById('input');
     if (inputEl) {
       inputEl.value = '';
@@ -918,7 +1012,7 @@
     window.messagesState = state.messages;
     if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
     window.pushCloudVault(false, { clearMessages: true });
-    window.showToast('已清空所有對話（帳號、金鑰與連結設定已保留）');
+    window.showToast('已清空所有對話（帳號、金鑰、黑名單與連結設定已保留）');
   };
 
   window.forceOpenAppsModal = function (e) {
@@ -1037,11 +1131,13 @@
   };
 
   window.toggleLowPowerMode = function () {
+    state.uiPrefs.lowPowerMode = true;
     localStorage.setItem('kashin_low_power_mode', '1');
     document.body.classList.add('low-power-static');
     var btn = document.getElementById('toggle-low-power-btn');
     if (btn) btn.textContent = '已開啟';
-    window.showToast('已全域封鎖重複瀑布動畫');
+    window.pushCloudVault(false);
+    window.showToast('已全域封鎖重複瀑布動畫並同步偏好設定');
   };
 
   window.menuActionApps = function () { window.closeAvatarMenu(); window.forceOpenAppsModal(); };
@@ -1058,9 +1154,10 @@
     var breakdown = PROVIDERS.map(function (p) {
       return p.label + ':' + (state[p.stateKey] || []).length;
     }).join(', ');
-    var info = 'Kashin Assistant v1261 | 帳號: ' + (resolveActiveEmail() || 'guest')
+    var info = 'Kashin Assistant v1262 | 帳號: ' + (resolveActiveEmail() || 'guest')
       + ' | 對話: ' + state.messages.length
       + ' | 金鑰: ' + totalKeys + ' (' + breakdown + ')'
+      + ' | 已刪黑名單: ' + state.removedKeys.length
       + ' | 連結: ' + state.boundApps.length
       + ' | 地點: ' + state.savedPlaces.length;
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(info).catch(function () {});
@@ -1138,6 +1235,7 @@
     getGasUrl: getGasUrl,
     resolveActiveEmail: resolveActiveEmail,
     saveRemovedKeys: saveRemovedKeys,
+    pruneRemovedKeysFromState: pruneRemovedKeysFromState,
     harvestAllAvailableKeys: harvestAllAvailableKeys,
     escapeHtml: escapeHtml,
     persistStateToLocalVault: persistStateToLocalVault,
@@ -1186,6 +1284,10 @@
     var inputEl = document.getElementById('input');
     if (inputEl) {
       inputEl.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && typeof window.hideComposerSuggestions === 'function') {
+          window.hideComposerSuggestions();
+          return;
+        }
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
           window.handleUnifiedSendMessage();
