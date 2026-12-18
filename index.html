@@ -13,13 +13,13 @@
   <link rel="apple-touch-icon" href="4893.png">
 
   <!-- 最優先執行：在任何外部 CSS / JS 載入前徹底封鎖所有重複瀑布流動畫引擎 -->
-  <script src="js/anti-waterfall.js?v=1263"></script>
+  <script src="js/anti-waterfall.js?v=1265"></script>
 
-  <link rel="stylesheet" href="css/style.css?v=1263">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1263">
-  <link rel="stylesheet" href="css/inline-patch.css?v=1263">
+  <link rel="stylesheet" href="css/style.css?v=1265">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1265">
+  <link rel="stylesheet" href="css/inline-patch.css?v=1265">
 
-  <style id="modal-layout-patch-v1263">
+  <style id="modal-layout-patch-v1265">
     /* 管理彈窗手機版排版、圖示防裁切、限流提示與權限審核樣式 */
     #admin-users-modal .modal-header {
       gap: 10px;
@@ -313,6 +313,82 @@
       border-style: dashed;
       color: #cbd5e1;
     }
+
+    /* v1265：免 API 帳號連結彈窗（Spotify / 多郵箱 / Hello KA 喚醒） */
+    #spotify-search-modal.hidden,
+    #mail-accounts-modal.hidden,
+    #wake-shortcut-modal.hidden {
+      display: none !important;
+    }
+
+    #spotify-search-modal .modal-header,
+    #mail-accounts-modal .modal-header,
+    #wake-shortcut-modal .modal-header {
+      gap: 10px;
+      align-items: center;
+    }
+
+    #mail-accounts-modal .list-item-row {
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #mail-accounts-modal .list-item-info {
+      flex: 1 1 180px;
+      min-width: 0;
+    }
+
+    #mail-accounts-modal .list-item-title,
+    #mail-accounts-modal .list-item-sub {
+      white-space: normal;
+      word-break: break-word;
+    }
+
+    #mail-accounts-modal .inline-btn-group,
+    #wake-shortcut-modal .inline-btn-group,
+    #spotify-search-modal .inline-btn-group {
+      flex-wrap: wrap;
+    }
+
+    .field-label-v1265 {
+      display: block;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-top: 2px;
+      text-align: left;
+    }
+
+    .compact-row-v1265 {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .compact-row-v1265 .flat-input {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .compact-row-v1265 input[type="time"].flat-input {
+      flex: 0 0 116px;
+    }
+
+    #mail-compose-body {
+      min-height: 76px;
+      resize: vertical;
+      font-family: inherit;
+      line-height: 1.45;
+    }
+
+    #voice-btn.wake-ready {
+      animation: kashinWakePulse 1.15s ease-in-out infinite;
+    }
+
+    @keyframes kashinWakePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.65); }
+      50% { box-shadow: 0 0 0 9px rgba(59, 130, 246, 0); }
+    }
   </style>
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -324,7 +400,7 @@
     <div class="auth-card">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h1 class="auth-title">Kashin Assistant</h1>
-      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1263）</p>
+      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1265）</p>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
@@ -382,7 +458,7 @@
           <span id="user-name" class="user-name-text">使用者</span>
         </div>
         <span id="hz-badge" class="status-pill hz-pill">120Hz</span>
-        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1263</span>
+        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1265</span>
         <span id="role-badge" class="status-pill role-pill">● 驗證中</span>
         <div class="top-right-actions">
           <button type="button" class="pill-btn spring-btn" onclick="startNewTopic()">+ 新話題</button>
@@ -472,11 +548,11 @@
     </div>
   </div>
 
-  <!-- Spotify 選歌點歌搜尋視窗 -->
-  <div id="spotify-search-modal" class="modal-overlay hidden" onclick="closeSpotifySearchModal(event)">
+  <!-- Spotify 帳號連結與跳轉播放視窗（免 API） -->
+  <div id="spotify-search-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="spotify-modal-title" onclick="closeSpotifySearchModal(event)">
     <div class="apps-modal-card" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <h3>Spotify 選歌點歌與已儲存歌單</h3>
+        <h3 id="spotify-modal-title">Spotify 帳號連結與跳轉播放</h3>
         <button type="button" class="pill-btn compact-pill" onclick="closeSpotifySearchModal()">關閉</button>
       </div>
       <div class="apps-modal-body">
@@ -487,13 +563,172 @@
               <circle cx="6" cy="18" r="3"></circle>
               <circle cx="18" cy="16" r="3"></circle>
             </svg>
-            <span>搜尋歌名、藝人、專輯或已儲存 Spotify 歌單</span>
+            <span>搜尋歌名、歌單名稱，或貼上 Spotify 連結</span>
           </div>
-          <div class="section-desc">自動平行解析 Spotify 22 碼曲目 ID 與已儲存歌單，點擊播放即喚起 Spotify App 並直接開始播放（未安裝自動跳轉 Google Play）。</div>
-          <input id="spotify-query-input" type="text" class="flat-input" placeholder="例如：跑步歌單、晴天、周杰倫、葉惠美..." autocomplete="off">
+          <div class="section-desc">免 API 模式：輸入關鍵字直接跳轉 Spotify App 內搜尋，或貼上 open.spotify.com／spotify.link／spotify: 連結喚起 App（進入後按播放即可背景續播）。</div>
+          <label class="field-label-v1265" for="spotify-query-input">歌名、關鍵字或連結</label>
+          <input id="spotify-query-input" type="text" class="flat-input" placeholder="例如：跑步歌單、晴天、周杰倫，或貼上 Spotify 連結" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();submitSpotifyModalSearch();}">
           <div class="inline-btn-group">
-            <button type="button" class="pill-btn primary-btn" style="flex:1;" onclick="submitSpotifyModalSearch()">搜尋曲目與歌單</button>
-            <button type="button" class="pill-btn" onclick="listSavedSpotifyPlaylistsFromModal()">列出已儲存歌單</button>
+            <button type="button" class="pill-btn primary-btn" style="flex:1;" onclick="submitSpotifyModalSearch()">跳轉搜尋／開啟</button>
+            <button type="button" class="pill-btn" onclick="listSavedSpotifyPlaylistsFromModal()">已儲存歌單</button>
+            <button type="button" class="pill-btn" onclick="openSpotifyLikedSongsShortcut()">按讚的歌曲</button>
+          </div>
+        </div>
+
+        <div class="modal-section-card">
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M12 8v8M8 12h8"></path>
+            </svg>
+            <span>新增個人歌單至「連結應用程式」</span>
+          </div>
+          <div class="section-desc">在 Spotify App 點擊「分享 → 複製連結」後貼於下方即可永久收藏，不需 API 金鑰或 OAuth 授權。</div>
+          <label class="field-label-v1265" for="spotify-bind-label">歌單名稱</label>
+          <input id="spotify-bind-label" type="text" class="flat-input" placeholder="例：通勤歌單、運動清單" autocomplete="off">
+          <label class="field-label-v1265" for="spotify-bind-url">Spotify 分享連結</label>
+          <input id="spotify-bind-url" type="url" class="flat-input" placeholder="https://open.spotify.com/playlist/..." autocomplete="off">
+          <button type="button" class="pill-btn primary-btn full-width-btn" onclick="addSpotifyAccountLinkFromModal()">儲存此歌單連結</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 多郵箱帳號連結與巡信提醒視窗（免 API） -->
+  <div id="mail-accounts-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="mail-modal-title" onclick="closeMailAccountsModal(event)">
+    <div class="apps-modal-card" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 id="mail-modal-title">多郵箱帳號連結與巡信提醒</h3>
+        <button type="button" class="pill-btn compact-pill" onclick="closeMailAccountsModal()">關閉</button>
+      </div>
+      <div class="apps-modal-body">
+        <div class="modal-section-card">
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+            </svg>
+            <span>預設寫信開啟方式（免 API・不讀取信件）</span>
+          </div>
+          <div class="section-desc">切換撰寫新信時要開啟網頁版 Gmail／Outlook，或交給裝置預設郵件 App（mailto:）。</div>
+          <div class="inline-btn-group">
+            <button id="mail-mode-web-btn" type="button" class="pill-btn compact-pill primary-btn" onclick="setMailComposeMode('web')">Gmail／Outlook 網頁寫信</button>
+            <button id="mail-mode-mailto-btn" type="button" class="pill-btn compact-pill" onclick="setMailComposeMode('mailto')">裝置郵件 App（mailto:）</button>
+          </div>
+        </div>
+
+        <div class="modal-section-card">
+          <div class="section-title">已連結郵箱帳號</div>
+          <div id="mail-accounts-list" class="bound-apps-list"></div>
+        </div>
+
+        <div class="modal-section-card">
+          <div class="section-title">新增郵箱帳號連結</div>
+          <label class="field-label-v1265" for="mail-provider-select">服務商</label>
+          <select id="mail-provider-select" class="flat-input" style="color-scheme:dark;">
+            <option value="auto">自動判斷</option>
+            <option value="gmail">Gmail</option>
+            <option value="outlook">Outlook / Hotmail</option>
+            <option value="yahoo">Yahoo Mail</option>
+            <option value="icloud">iCloud Mail</option>
+            <option value="custom">自訂網頁信箱</option>
+          </select>
+          <label class="field-label-v1265" for="mail-account-email">信箱帳號</label>
+          <input id="mail-account-email" type="email" class="flat-input" placeholder="name@example.com" autocomplete="email">
+          <label class="field-label-v1265" for="mail-account-label">顯示名稱（選填）</label>
+          <input id="mail-account-label" type="text" class="flat-input" placeholder="例：工作信箱、個人信箱" autocomplete="off">
+          <label class="field-label-v1265" for="mail-account-url">自訂網頁信箱網址（自訂必填）</label>
+          <input id="mail-account-url" type="url" class="flat-input" placeholder="https://webmail.example.com/" autocomplete="off">
+          <button type="button" class="pill-btn primary-btn full-width-btn" onclick="addMailAccountFromModal()">新增郵箱連結</button>
+        </div>
+
+        <div class="modal-section-card">
+          <div class="section-title">快速寫信跳轉</div>
+          <label class="field-label-v1265" for="mail-compose-account-select">選擇寄件帳號</label>
+          <select id="mail-compose-account-select" class="flat-input" style="color-scheme:dark;"></select>
+          <label class="field-label-v1265" for="mail-compose-to">收件人</label>
+          <input id="mail-compose-to" type="text" inputmode="email" class="flat-input" placeholder="recipient@example.com" autocomplete="off">
+          <label class="field-label-v1265" for="mail-compose-subject">主旨</label>
+          <input id="mail-compose-subject" type="text" class="flat-input" placeholder="信件主旨" autocomplete="off">
+          <label class="field-label-v1265" for="mail-compose-body">內文草稿</label>
+          <textarea id="mail-compose-body" class="flat-input" rows="3" placeholder="輸入欲帶入的信件草稿..."></textarea>
+          <div class="inline-btn-group">
+            <button type="button" class="pill-btn compact-pill primary-btn" onclick="submitMailComposeFromModal('')">依預設模式撰寫</button>
+            <button type="button" class="pill-btn compact-pill" onclick="submitMailComposeFromModal('web')">網頁寫信</button>
+            <button type="button" class="pill-btn compact-pill" onclick="submitMailComposeFromModal('mailto')">mailto: App</button>
+          </div>
+        </div>
+
+        <div class="modal-section-card">
+          <div class="section-title">每日定時巡信提醒（頁面開啟期間生效）</div>
+          <div id="mail-notif-status" class="section-desc"></div>
+          <div class="inline-btn-group">
+            <button type="button" class="pill-btn compact-pill" onclick="requestInPageNotificationPermission()">開啟瀏覽器通知權限</button>
+          </div>
+          <div class="compact-row-v1265">
+            <input id="mail-reminder-time" type="time" class="flat-input" value="09:00" style="color-scheme:dark;">
+            <input id="mail-reminder-label" type="text" class="flat-input" placeholder="提醒名稱（例：檢查工作信箱）" autocomplete="off">
+            <button type="button" class="pill-btn compact-pill primary-btn" onclick="addMailReminderFromModal()">新增</button>
+          </div>
+          <div id="mail-reminders-list" class="bound-apps-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 「Hello KA」系統捷徑喚醒視窗（免 API） -->
+  <div id="wake-shortcut-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="wake-modal-title" onclick="closeWakeShortcutModal(event)">
+    <div class="apps-modal-card" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 id="wake-modal-title">「Hello KA」系統捷徑喚醒網址</h3>
+        <button type="button" class="pill-btn compact-pill" onclick="closeWakeShortcutModal()">關閉</button>
+      </div>
+      <div class="apps-modal-body">
+        <div class="modal-section-card">
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="11" rx="3"></rect>
+              <path d="M5 10a7 7 0 0 0 14 0"></path>
+              <path d="M12 17v4M8 21h8"></path>
+            </svg>
+            <span>內建快捷喚醒入口</span>
+          </div>
+          <div class="section-desc">可加入 iOS「捷徑」、Android 桌面捷徑或語音啟動動作。喚醒後只會預填輸入框或提示點擊麥克風，不會自動執行指令，避免誤觸。</div>
+
+          <label class="field-label-v1265" for="wake-url-voice">語音入口（?wake=ka&amp;voice=1）</label>
+          <div class="compact-row-v1265">
+            <input id="wake-url-voice" type="text" class="flat-input" readonly>
+            <button type="button" class="pill-btn compact-pill primary-btn" onclick="copyWakeShortcutUrl('voiceEntry', 'Hello KA 語音入口')">複製</button>
+          </div>
+
+          <label class="field-label-v1265" for="wake-url-mail">郵箱設定捷徑</label>
+          <div class="compact-row-v1265">
+            <input id="wake-url-mail" type="text" class="flat-input" readonly>
+            <button type="button" class="pill-btn compact-pill" onclick="copyWakeShortcutUrl('mailShortcut', '郵箱設定捷徑')">複製</button>
+          </div>
+
+          <label class="field-label-v1265" for="wake-url-spotify">Spotify 歌單捷徑</label>
+          <div class="compact-row-v1265">
+            <input id="wake-url-spotify" type="text" class="flat-input" readonly>
+            <button type="button" class="pill-btn compact-pill" onclick="copyWakeShortcutUrl('spotifyShortcut', 'Spotify 歌單捷徑')">複製</button>
+          </div>
+
+          <label class="field-label-v1265" for="wake-url-home">回家導航捷徑</label>
+          <div class="compact-row-v1265">
+            <input id="wake-url-home" type="text" class="flat-input" readonly>
+            <button type="button" class="pill-btn compact-pill" onclick="copyWakeShortcutUrl('homeNavShortcut', '回家導航捷徑')">複製</button>
+          </div>
+        </div>
+
+        <div class="modal-section-card">
+          <div class="section-title">自訂指令喚醒網址產生器</div>
+          <label class="field-label-v1265" for="wake-custom-cmd-input">要預填的指令內容（最多 200 字）</label>
+          <input id="wake-custom-cmd-input" type="text" class="flat-input" maxlength="200" placeholder="例：查詢目前天氣、查看郵箱通知設定" oninput="previewCustomWakeUrl()" autocomplete="off">
+          <label class="field-label-v1265" for="wake-custom-url-output">產生的捷徑網址</label>
+          <input id="wake-custom-url-output" type="text" class="flat-input" readonly>
+          <div class="inline-btn-group">
+            <button type="button" class="pill-btn primary-btn" style="flex:1;" onclick="copyCustomWakeUrl()">複製自訂網址</button>
+            <button type="button" class="pill-btn" onclick="simulateWakeFromModal()">模擬預填測試</button>
           </div>
         </div>
       </div>
@@ -603,7 +838,7 @@
                 <circle cx="6" cy="18" r="3"></circle>
                 <circle cx="18" cy="16" r="3"></circle>
               </svg>
-              <span>Spotify 選歌點歌</span>
+              <span>Spotify 歌單／跳轉</span>
             </button>
             <button type="button" class="pill-btn icon-label-row" data-quick-cmd="places" onclick="executeQuickCommand('places')">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -612,23 +847,39 @@
               </svg>
               <span>地圖收藏清單</span>
             </button>
+            <button type="button" class="pill-btn icon-label-row" data-quick-cmd="mail_modal" onclick="executeQuickCommand('mail_modal')">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+              </svg>
+              <span>郵箱帳號連結</span>
+            </button>
+            <button type="button" class="pill-btn icon-label-row" data-quick-cmd="wake" onclick="executeQuickCommand('wake')">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="11" rx="3"></rect>
+                <path d="M5 10a7 7 0 0 0 14 0"></path>
+                <path d="M12 17v4M8 21h8"></path>
+              </svg>
+              <span>Hello KA 捷徑</span>
+            </button>
           </div>
         </div>
 
         <div class="modal-section-card">
           <div class="section-title">功能標籤（點擊直接送出・不含權限管理）</div>
-          <div class="section-desc">實線為現有可用指令；虛線為已規劃於第 3～4 部分擴充的功能標籤。輸入時也會於輸入框上方即時顯示提示詞。</div>
+          <div class="section-desc">實線為現有可用指令；虛線為已規劃於第 3 部分擴充的功能標籤。輸入時也會於輸入框上方即時顯示提示詞。</div>
           <div class="feature-tag-grid">
             <button type="button" class="feature-tag-chip" onclick="runFeatureTagAction('我要回家')">我要回家</button>
             <button type="button" class="feature-tag-chip" onclick="runFeatureTagAction('我的歌單')">我的歌單</button>
             <button type="button" class="feature-tag-chip" onclick="runFeatureTagAction('讀取地圖資料')">讀取地圖資料</button>
             <button type="button" class="feature-tag-chip" onclick="runFeatureTagAction('查詢東京天氣')">查詢東京天氣</button>
             <button type="button" class="feature-tag-chip" onclick="runFeatureTagAction('把「住家」設為 ', true)">設定住家地址</button>
+            <button type="button" class="feature-tag-chip" onclick="runFeatureTagAction('查看郵箱通知設定')">郵箱帳號與提醒</button>
+            <button type="button" class="feature-tag-chip" onclick="closeFeaturesModal(); openWakeShortcutModal()">Hello KA 喚醒捷徑</button>
             <button type="button" class="feature-tag-chip is-planned" onclick="runFeatureTagAction('設定鬧鐘 07:00')">設定鬧鐘（待第3部分）</button>
             <button type="button" class="feature-tag-chip is-planned" onclick="runFeatureTagAction('新增日曆行程')">新增日曆（待第3部分）</button>
             <button type="button" class="feature-tag-chip is-planned" onclick="runFeatureTagAction('設定天氣通知 08:00')">天氣通知（待第3部分）</button>
             <button type="button" class="feature-tag-chip is-planned" onclick="runFeatureTagAction('地圖依洲國家分類')">地圖分類（待第3部分）</button>
-            <button type="button" class="feature-tag-chip is-planned" onclick="runFeatureTagAction('查看郵箱通知設定')">郵箱通知（待第4部分）</button>
           </div>
         </div>
       </div>
@@ -723,12 +974,25 @@
     </div>
     <div class="drawer-body">
       <div class="modal-section-card tool-item">
-        <div class="section-title">Spotify 選歌點歌與已儲存歌單</div>
-        <div class="section-desc">搜尋歌名／藝人／專輯或已綁定 Spotify 歌單，點擊播放即開啟 Spotify App 並直接開始播放</div>
+        <div class="section-title">Spotify 帳號連結與跳轉播放（免 API）</div>
+        <div class="section-desc">輸入歌名直接跳轉 Spotify App 內搜尋，或開啟已綁定歌單與「按讚的歌曲」</div>
         <div class="inline-btn-group">
-          <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeToolsDrawer(); openSpotifySearchModal()">開始選歌</button>
+          <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeToolsDrawer(); openSpotifySearchModal()">開始選歌／綁定</button>
           <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); executeSpotifySongSearch('我的歌單')">已儲存歌單</button>
         </div>
+      </div>
+      <div class="modal-section-card tool-item">
+        <div class="section-title">多郵箱帳號連結與巡信提醒（免 API）</div>
+        <div class="section-desc">切換 Gmail／Outlook／Yahoo／iCloud／自訂信箱，快速跳轉寫信與設定每日巡信提醒</div>
+        <div class="inline-btn-group">
+          <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeToolsDrawer(); openMailAccountsModal()">管理與寫信</button>
+          <button type="button" class="pill-btn compact-pill" onclick="closeToolsDrawer(); executeQuickCommand('mail')">查看狀態摘要</button>
+        </div>
+      </div>
+      <div class="modal-section-card tool-item">
+        <div class="section-title">「Hello KA」語音喚醒捷徑（免 API）</div>
+        <div class="section-desc">複製系統捷徑網址（?wake=ka），喚醒時只預填輸入框、不自動執行指令</div>
+        <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeToolsDrawer(); openWakeShortcutModal()">開啟捷徑產生器</button>
       </div>
       <div class="modal-section-card tool-item">
         <div class="section-title">我要去…（最短距離＋真實路名導航）</div>
@@ -882,17 +1146,17 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1263"></script>
-  <script src="js/refresh-120hz.js?v=1263"></script>
-  <script src="js/auth-sync.js?v=1263"></script>
-  <script src="js/tools-services.js?v=1263"></script>
-  <script src="js/app-launcher.js?v=1263"></script>
-  <script src="js/ai-chat.js?v=1263"></script>
-  <script src="js/voice.js?v=1263"></script>
+  <script src="js/config.js?v=1265"></script>
+  <script src="js/refresh-120hz.js?v=1265"></script>
+  <script src="js/auth-sync.js?v=1265"></script>
+  <script src="js/tools-services.js?v=1265"></script>
+  <script src="js/app-launcher.js?v=1265"></script>
+  <script src="js/ai-chat.js?v=1265"></script>
+  <script src="js/voice.js?v=1265"></script>
 
-  <!-- 全功能統一整合引擎（分段模組，v1263） -->
-  <script src="js/app-core.js?v=1263"></script>
-  <script src="js/app-services.js?v=1263"></script>
-  <script src="js/app-chat-ai.js?v=1263"></script>
+  <!-- 全功能統一整合引擎（分段模組，v1265） -->
+  <script src="js/app-core.js?v=1265"></script>
+  <script src="js/app-services.js?v=1265"></script>
+  <script src="js/app-chat-ai.js?v=1265"></script>
 </body>
 </html>
