@@ -1,4 +1,4 @@
-/* Kashin Assistant - 核心狀態、雲端全資料同步、多供應商金鑰池 CRUD、認證與彈窗控制（v1262） */
+/* Kashin Assistant - 核心狀態、權限閘道與審核流程、雲端全資料同步、多供應商金鑰池 CRUD（v1263） */
 (function () {
   'use strict';
 
@@ -8,6 +8,8 @@
     }).catch(function () {});
   }
 
+  var Auth = window.KashinAuth;
+
   var SPOTIFY_PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.spotify.music';
   var LATEST_GAS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyCQLDBwKijl_E_fvIVwjLZLWcSKQGjxX0NtsyhXgOgOsGwi2wmyBrgeZSxm5suEqmO/exec';
   var RETIRED_GAS_TOKENS = [
@@ -16,17 +18,20 @@
   ];
 
   var MAX_SYNC_MESSAGES = 500;
+  var lastVisibilityCheckTs = 0;
+  var armedRevokeEmail = '';
+  var armedRevokeTimer = null;
 
   var OUTLINE_MIC_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><path d="M12 17v4M8 21h8"></path></svg>';
   var OUTLINE_STOP_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>';
 
   /* 多供應商統一註冊表（決定列表順序與自動備援優先權） */
   var PROVIDERS = [
-    { type: 'Gemini', label: 'Gemini', stateKey: 'geminiKeys', windowKey: 'geminiKeys' },
-    { type: 'Groq', label: 'Groq', stateKey: 'groqKeys', windowKey: 'groqKeys' },
-    { type: 'OpenRouter', label: 'OpenRouter', stateKey: 'openrouterKeys', windowKey: 'openrouterKeys' },
-    { type: 'HuggingFace', label: 'Hugging Face', stateKey: 'hfKeys', windowKey: 'hfKeys' },
-    { type: 'Mistral', label: 'Mistral AI', stateKey: 'mistralKeys', windowKey: 'mistralKeys' }
+    { type: 'Gemini', label: 'Gemini', stateKey: 'geminiKeys', windowKey: 'geminiKeys', sharedField: 'gemini' },
+    { type: 'Groq', label: 'Groq', stateKey: 'groqKeys', windowKey: 'groqKeys', sharedField: 'groq' },
+    { type: 'OpenRouter', label: 'OpenRouter', stateKey: 'openrouterKeys', windowKey: 'openrouterKeys', sharedField: 'openrouter' },
+    { type: 'HuggingFace', label: 'Hugging Face', stateKey: 'hfKeys', windowKey: 'hfKeys', sharedField: 'hf' },
+    { type: 'Mistral', label: 'Mistral AI', stateKey: 'mistralKeys', windowKey: 'mistralKeys', sharedField: 'mistral' }
   ];
 
   function getProviderMeta(type) {
@@ -87,6 +92,25 @@
       total += (state[PROVIDERS[i].stateKey] || []).length;
     }
     return total;
+  }
+
+  function isCurrentUserAdmin() {
+    return Boolean(window.currentUser && window.currentUser.isAdmin === true);
+  }
+
+  function clearInMemoryPersonalState() {
+    state.messages = [];
+    state.boundApps = [];
+    state.savedPlaces = [];
+    state.alarms = [];
+    state.weatherSchedule = null;
+    state.mailAccounts = [];
+    state.localCalendarEvents = [];
+    state.extraVaultFields = {};
+    state.pendingAttachments = [];
+    state.pendingSpotifyResults = [];
+    state.lastRouteContext = null;
+    window.messagesState = state.messages;
   }
 
   /* 基礎工具函式 */
@@ -153,6 +177,14 @@
     });
   }
 
+  function getSharedKeysSnapshot() {
+    var snap = {};
+    PROVIDERS.forEach(function (p) {
+      snap[p.sharedField] = (state[p.stateKey] || []).slice();
+    });
+    return snap;
+  }
+
   function normalizeUrl(raw) {
     return String(raw || '').trim().replace(/^http:\/\//i, 'https://').replace(/^Https:\/\//, 'https://');
   }
@@ -165,19 +197,26 @@
   }
 
   function getGasUrl() {
-    var fromStorage = normalizeUrl(localStorage.getItem('kashin_cloud_sync_url') || '');
+    var fromStorageA = normalizeUrl(localStorage.getItem('kashin_cloud_sync_url') || '');
+    var fromStorageB = normalizeUrl(localStorage.getItem('kashin_global_cloud_url') || '');
+    var fromStorage = fromStorageA || fromStorageB;
     if (fromStorage && isRetiredGasUrl(fromStorage)) {
-      try { localStorage.setItem('kashin_cloud_sync_url', LATEST_GAS_ENDPOINT); } catch (e) {}
+      try {
+        localStorage.setItem('kashin_cloud_sync_url', LATEST_GAS_ENDPOINT);
+        localStorage.removeItem('kashin_global_cloud_url');
+      } catch (e) {}
       return LATEST_GAS_ENDPOINT;
     }
     var fromCfg = (typeof DEFAULT_GAS_CLOUD_URL !== 'undefined' && DEFAULT_GAS_CLOUD_URL)
       ? normalizeUrl(DEFAULT_GAS_CLOUD_URL)
-      : '';
+      : ((typeof SHARED_CLOUD_SYNC_URL !== 'undefined' && SHARED_CLOUD_SYNC_URL)
+        ? normalizeUrl(SHARED_CLOUD_SYNC_URL)
+        : '');
     if (fromCfg && isRetiredGasUrl(fromCfg)) {
       fromCfg = LATEST_GAS_ENDPOINT;
     }
     var resolved = fromStorage || fromCfg || LATEST_GAS_ENDPOINT;
-    if (!fromStorage) {
+    if (!fromStorageA) {
       try { localStorage.setItem('kashin_cloud_sync_url', resolved); } catch (e) {}
     }
     return resolved;
@@ -192,6 +231,30 @@
       if (saved && saved.email) return String(saved.email).trim().toLowerCase();
     } catch (e) {}
     return '';
+  }
+
+  function getSavedSession() {
+    try {
+      var saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
+      if (saved && saved.email) {
+        return {
+          email: String(saved.email).trim().toLowerCase(),
+          name: saved.name || String(saved.email).split('@')[0],
+          picture: saved.picture || '4893.png'
+        };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function saveMinimalSession(profile) {
+    if (!profile || !profile.email) return;
+    var clean = {
+      email: String(profile.email).trim().toLowerCase(),
+      name: profile.name || String(profile.email).split('@')[0],
+      picture: profile.picture || '4893.png'
+    };
+    try { localStorage.setItem('kashin_google_session', JSON.stringify(clean)); } catch (e) {}
   }
 
   function extractKeyEntry(entry, forcedProvider) {
@@ -232,7 +295,7 @@
     var opts = options || {};
     var parsed = extractKeyEntry(rawEntry, forcedProvider);
     var clean = parsed.key;
-    if (!clean || clean.length < 16 || clean.indexOf('YOUR_') !== -1) return '';
+    if (!clean || clean.length < 16 || clean.indexOf('YOUR_') !== -1 || clean.indexOf('在這裡貼上') !== -1) return '';
     if (!opts.allowRemoved && state.removedKeys.indexOf(clean) !== -1) return '';
 
     var providerType = detectKeyProvider(clean, parsed.provider, Boolean(opts.allowUnprefixedMistral));
@@ -253,6 +316,19 @@
     } else if (typeof pool === 'string') {
       pool.split(/[\s,;]+/).forEach(function (item) { registerRawKey(item, forcedProvider); });
     }
+  }
+
+  function registerSharedKeysObject(sharedKeysObj) {
+    var obj = sharedKeysObj;
+    if (typeof obj === 'string') {
+      try { obj = JSON.parse(obj); } catch (e) { obj = null; }
+    }
+    if (!obj || typeof obj !== 'object') return;
+    registerKeyPool(obj.gemini, 'Gemini');
+    registerKeyPool(obj.groq, 'Groq');
+    registerKeyPool(obj.openrouter, 'OpenRouter');
+    registerKeyPool(obj.hf || obj.huggingface, 'HuggingFace');
+    registerKeyPool(obj.mistral, 'Mistral');
   }
 
   function harvestAllAvailableKeys() {
@@ -313,10 +389,14 @@
     registerKeyPool(window.API_KEYS, '');
     registerKeyPool(window.apiKeys, '');
 
+    if (Auth && typeof Auth.getLocalGlobalKeys === 'function') {
+      registerSharedKeysObject(Auth.getLocalGlobalKeys());
+    }
+
     try {
       for (var idx = 0; idx < localStorage.length; idx++) {
         var storageKey = localStorage.key(idx);
-        if (!storageKey || storageKey === 'kashin_removed_keys') continue;
+        if (!storageKey || storageKey === 'kashin_removed_keys' || storageKey === 'kashin_user_registry_db') continue;
         var rawVal = localStorage.getItem(storageKey) || '';
         var geminiMatches = rawVal.match(/AIza[0-9A-Za-z\-_]{25,}/g);
         if (geminiMatches) geminiMatches.forEach(function (m) { registerRawKey(m, 'Gemini'); });
@@ -384,8 +464,8 @@
     return out;
   }
 
-  /* 雲端全資料同步與本機 Vault（第 15 點補強） */
-  function mergeVaultIntoState(v, extraUsers) {
+  /* 雲端全資料同步與本機 Vault */
+  function mergeVaultIntoState(v) {
     if (!v || typeof v !== 'object') return;
 
     if (Array.isArray(v.removedKeys) && v.removedKeys.length > 0) {
@@ -440,7 +520,7 @@
     registerKeyPool(v.mistralKeys || v.mistral_keys || v.mistralApiKeys, 'Mistral');
     registerRawKey(v.mistralKey, 'Mistral');
 
-    registerKeyPool(v.keys, '');
+    registerSharedKeysObject(v.keys);
 
     var incomingApps = v.boundApps || v.apps || v.links || v.bound_apps;
     if (Array.isArray(incomingApps) && incomingApps.length > 0) {
@@ -478,13 +558,6 @@
       });
     }
 
-    var usersPool = Array.isArray(extraUsers) ? extraUsers : (Array.isArray(v.approvedUsers) ? v.approvedUsers : []);
-    if (usersPool.length > 0) {
-      state.approvedUsers = mergeUniqueItems(state.approvedUsers, usersPool, function (u) {
-        return String(u.email || '').trim().toLowerCase();
-      });
-    }
-
     var reserved = {
       messages: 1, chatHistory: 1, chats: 1, history: 1,
       geminiKeys: 1, gemini_keys: 1, geminiApiKeys: 1, geminiKey: 1,
@@ -496,7 +569,7 @@
       boundApps: 1, apps: 1, links: 1, bound_apps: 1,
       savedPlaces: 1, places: 1, locations: 1, favorites: 1,
       alarms: 1, weatherSchedule: 1, mailAccounts: 1, localCalendarEvents: 1,
-      approvedUsers: 1
+      approvedUsers: 1, pendingUsers: 1, rejectedUsers: 1, revokedUsers: 1
     };
     for (var key in v) {
       if (Object.prototype.hasOwnProperty.call(v, key) && !reserved[key]) {
@@ -523,7 +596,7 @@
     var raw = email ? localStorage.getItem('kashin_vault_' + email) : null;
     if (raw) {
       try {
-        mergeVaultIntoState(JSON.parse(raw), null);
+        mergeVaultIntoState(JSON.parse(raw));
       } catch (e) {}
     }
     try {
@@ -539,6 +612,7 @@
       window.KashinApp.repairSwappedSavedPlaces(true);
     }
     harvestAllAvailableKeys();
+    state.approvedUsers = Auth.getUserRegistryDB().approved;
     window.messagesState = state.messages;
     renderAllListsAndChat();
   }
@@ -575,7 +649,6 @@
       weatherSchedule: state.weatherSchedule,
       mailAccounts: state.mailAccounts,
       localCalendarEvents: state.localCalendarEvents,
-      approvedUsers: state.approvedUsers,
       updatedAt: new Date().toISOString()
     });
     try {
@@ -584,57 +657,162 @@
     } catch (e) {}
   }
 
-  window.pullCloudVaultAndRender = async function (notifyUser) {
-    var email = resolveActiveEmail();
-    var gasUrl = getGasUrl();
-    var badge = document.getElementById('sync-status-badge');
-    if (!email || !gasUrl) return;
-    if (badge) badge.textContent = '狀態：正在從最新雲端網址拉取資料...';
+  function applyRemoteRegistryPayload(data) {
+    var remoteReg = Auth.extractRemoteRegistry(data);
+    if (!remoteReg) return false;
+    var localDb = Auth.getUserRegistryDB();
+    var merged = Auth.mergeRegistry(localDb, remoteReg);
+    Auth.saveUserRegistryDB(merged);
+    state.approvedUsers = merged.approved;
+    return true;
+  }
 
+  async function pullRemoteRegistryAndKeys(targetEmail) {
+    var gasUrl = getGasUrl();
+    if (!gasUrl) return { ok: false, error: '未設定 GAS 網址' };
     try {
       var res = await fetchWithTimeout(gasUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'pull', email: email })
+        body: JSON.stringify({ action: 'pull', email: targetEmail || '' })
       }, 12000);
-      var data = await res.json();
-      if (data && data.ok) {
-        var v = data.vault || data.data || {};
-        mergeVaultIntoState(v, data.approvedUsers);
-        harvestPresetSavedPlaces();
-        var repairedPlaces = false;
-        if (window.KashinApp && typeof window.KashinApp.repairSwappedSavedPlaces === 'function') {
-          repairedPlaces = window.KashinApp.repairSwappedSavedPlaces(true);
-        }
-        harvestAllAvailableKeys();
-
-        window.messagesState = state.messages;
-        persistStateToLocalVault();
-        renderAllListsAndChat();
-
-        if (repairedPlaces) {
-          window.pushCloudVault(false);
-        }
-
-        var totalKeys = getTotalKeyCount();
-        var summary = '對話 ' + state.messages.length + ' 則・金鑰 ' + totalKeys + ' 組・已刪黑名單 ' + state.removedKeys.length + ' 筆・連結 ' + state.boundApps.length + ' 筆・地點 ' + state.savedPlaces.length + ' 筆';
-        if (badge) badge.textContent = '狀態：已完整同步（' + summary + '）';
-        if (notifyUser) window.showToast('拉取完成：' + summary);
-      } else {
-        if (badge) badge.textContent = '狀態：雲端已連線（' + (data && data.error ? data.error : '尚無資料') + '）';
-        if (notifyUser) window.showToast('雲端連線正常，目前尚無舊備份紀錄');
+      var raw = await res.json();
+      if (raw && raw.ok) {
+        var payload = (raw.data && typeof raw.data === 'object') ? raw.data : raw;
+        applyRemoteRegistryPayload(payload);
+        if (payload.sharedKeys) registerSharedKeysObject(payload.sharedKeys);
+        if (raw.sharedKeys) registerSharedKeysObject(raw.sharedKeys);
+        return { ok: true, raw: raw, payload: payload };
       }
+      return { ok: false, error: (raw && raw.error) ? raw.error : '雲端回傳空資料' };
     } catch (err) {
-      if (badge) badge.textContent = '狀態：雲端連線逾時或異常';
-      if (notifyUser) window.showToast('雲端拉取逾時，請稍後再試');
+      return { ok: false, error: String(err && err.message ? err.message : err) };
     }
+  }
+
+  /* 依目前身分更新畫面所有管理員／一般使用者控制項 */
+  function applyRoleUI() {
+    var isAdmin = isCurrentUserAdmin();
+    var isPreset = Boolean(window.currentUser && window.currentUser.isPresetAdmin);
+
+    var roleText = isAdmin ? (isPreset ? '● 核心管理員' : '● 管理員') : '● 一般使用者';
+    var badgeEl = document.getElementById('role-badge');
+    if (badgeEl) {
+      badgeEl.textContent = roleText;
+      badgeEl.classList.toggle('admin-badge', isAdmin);
+    }
+
+    var menuRoleEl = document.getElementById('menu-user-role');
+    if (menuRoleEl) {
+      menuRoleEl.textContent = isAdmin ? (isPreset ? '核心管理員' : '管理員') : '一般使用者';
+    }
+
+    var adminBtn = document.getElementById('admin-users-btn');
+    if (adminBtn) {
+      adminBtn.classList.toggle('hidden', !isAdmin);
+    }
+
+    if (!isAdmin) {
+      window.closeAdminUsersModal();
+    }
+    window.updateAdminBadges();
+  }
+
+  function enforceCurrentAccessAfterSync() {
+    var active = getSavedSession();
+    var email = (window.currentUser && window.currentUser.email) || (active && active.email) || '';
+    if (!email) return true;
+
+    var access = Auth.evaluateUserAccess(email);
+    if (!access.allowed) {
+      if (access.status === 'revoked') {
+        Auth.deleteUserLocalVault(email);
+      }
+      clearInMemoryPersonalState();
+      window.currentUser = null;
+      window.closeAdminUsersModal();
+      window.closeAppsModal();
+      window.closeFeaturesModal();
+      window.closeToolsDrawer();
+      window.closeAvatarMenu();
+      showRegistrationScreen(active || { email: email, name: email.split('@')[0], picture: '4893.png' });
+      window.showToast(
+        access.status === 'revoked'
+          ? '您的使用權限已被管理員關閉，帳號資料已從內部資料庫刪除'
+          : '帳號目前尚未取得使用權限'
+      );
+      return false;
+    }
+
+    if (window.currentUser) {
+      var prevAdmin = Boolean(window.currentUser.isAdmin);
+      window.currentUser.isAdmin = access.isAdmin;
+      window.currentUser.isPresetAdmin = access.isPresetAdmin;
+      window.currentUser.role = access.isAdmin ? 'admin' : 'user';
+      applyRoleUI();
+
+      if (!prevAdmin && access.isAdmin && Auth.consumeAdminAutoOpenFlag(email, access.record)) {
+        setTimeout(function () { window.openAdminUsersModal(); }, 120);
+        window.showToast('已獲授予管理員權限，為您開啟使用者管理介面');
+      } else if (prevAdmin && !access.isAdmin) {
+        window.showToast('您的權限已調整為一般使用者');
+      }
+    }
+    return true;
+  }
+
+  window.pullCloudVaultAndRender = async function (notifyUser, options) {
+    var opts = options || {};
+    var email = resolveActiveEmail();
+    var gasUrl = getGasUrl();
+    var badge = document.getElementById('sync-status-badge');
+    if (!gasUrl) return;
+    if (!opts.registryOnly && badge) badge.textContent = '狀態：正在從最新雲端網址拉取資料...';
+
+    var pullRes = await pullRemoteRegistryAndKeys(email);
+    if (!pullRes.ok) {
+      if (!opts.registryOnly && badge) badge.textContent = '狀態：雲端連線逾時或異常';
+      if (notifyUser) window.showToast('雲端拉取失敗：' + pullRes.error);
+      return;
+    }
+
+    var stillAllowed = enforceCurrentAccessAfterSync();
+    if (!stillAllowed) return;
+
+    if (opts.registryOnly) {
+      renderUserAdminLists();
+      if (notifyUser) window.showToast('已更新待審核請求與成員清單');
+      return;
+    }
+
+    var v = (pullRes.raw && (pullRes.raw.vault || (pullRes.payload && pullRes.payload.vault))) || {};
+    mergeVaultIntoState(v);
+    harvestPresetSavedPlaces();
+    var repairedPlaces = false;
+    if (window.KashinApp && typeof window.KashinApp.repairSwappedSavedPlaces === 'function') {
+      repairedPlaces = window.KashinApp.repairSwappedSavedPlaces(true);
+    }
+    harvestAllAvailableKeys();
+
+    window.messagesState = state.messages;
+    persistStateToLocalVault();
+    renderAllListsAndChat();
+
+    if (repairedPlaces) {
+      window.pushCloudVault(false);
+    }
+
+    var totalKeys = getTotalKeyCount();
+    var summary = '對話 ' + state.messages.length + ' 則・金鑰 ' + totalKeys + ' 組・已刪黑名單 ' + state.removedKeys.length + ' 筆・連結 ' + state.boundApps.length + ' 筆・地點 ' + state.savedPlaces.length + ' 筆';
+    if (badge) badge.textContent = '狀態：已完整同步（' + summary + '）';
+    if (notifyUser) window.showToast('拉取完成：' + summary);
   };
 
   window.pushCloudVault = async function (notifyUser, extraFlags) {
     var email = resolveActiveEmail();
     var gasUrl = getGasUrl();
     persistStateToLocalVault();
-    if (!email || !gasUrl) return;
+    if (!email || !gasUrl) return false;
 
     var cloudSafeMessages = state.messages.slice(-MAX_SYNC_MESSAGES).map(function (m) {
       var cleanMsg = Object.assign({}, m);
@@ -669,9 +847,19 @@
       var bodyObj = Object.assign({
         action: 'push',
         email: email,
-        vault: vaultToUpload,
-        approvedUsers: state.approvedUsers
+        vault: vaultToUpload
       }, extraFlags || {});
+
+      /* 僅管理員可同步共享金鑰與權限註冊表 */
+      if (isCurrentUserAdmin()) {
+        var db = Auth.getUserRegistryDB();
+        bodyObj.sharedKeys = getSharedKeysSnapshot();
+        bodyObj.approvedUsers = db.approved;
+        bodyObj.pendingUsers = db.pending;
+        bodyObj.rejectedUsers = db.rejected;
+        bodyObj.revokedUsers = db.revoked;
+        bodyObj.registryUpdatedAt = db.updatedAt;
+      }
 
       var res = await fetchWithTimeout(gasUrl, {
         method: 'POST',
@@ -682,13 +870,461 @@
       if (data && data.ok) {
         if (badge) badge.textContent = '狀態：已完整上傳備份（' + new Date().toLocaleTimeString('zh-TW', { hour12: false }) + '）';
         if (notifyUser) window.showToast('所有資料已完整備份至最新雲端');
+        return true;
       }
+      return false;
     } catch (err) {
       if (badge) badge.textContent = '狀態：上傳失敗';
+      return false;
     }
   };
   window.syncAccountWithCloud = window.pullCloudVaultAndRender;
-  window.saveAccountVault = function () { return window.pushCloudVault(false); };
+  window.saveAccountVault = function (email, patch) {
+    if (email && patch && typeof patch === 'object') {
+      try {
+        var clean = String(email).trim().toLowerCase();
+        var cur = JSON.parse(localStorage.getItem('kashin_vault_' + clean) || '{}');
+        localStorage.setItem('kashin_vault_' + clean, JSON.stringify(Object.assign({}, cur, patch, { updatedAt: Date.now() })));
+      } catch (e) {}
+    }
+    return window.pushCloudVault(false);
+  };
+
+  async function pushRegistryOnlyToCloud(extraActionPayload) {
+    var gasUrl = getGasUrl();
+    if (!gasUrl) return false;
+    var db = Auth.getUserRegistryDB();
+    var payload = Object.assign({
+      action: 'push',
+      email: resolveActiveEmail(),
+      sharedKeys: getSharedKeysSnapshot(),
+      approvedUsers: db.approved,
+      pendingUsers: db.pending,
+      rejectedUsers: db.rejected,
+      revokedUsers: db.revoked,
+      registryUpdatedAt: db.updatedAt
+    }, extraActionPayload || {});
+
+    try {
+      var res = await fetchWithTimeout(gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      }, 12000);
+      var data = await res.json();
+      return Boolean(data && data.ok);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /* =====================================================================
+     第 6～9 點：註冊頁、管理員收發使用權與使用者管理清單
+     ===================================================================== */
+  function showAuthScreen() {
+    var authEl = document.getElementById('auth-screen');
+    var regEl = document.getElementById('register-screen');
+    var appEl = document.getElementById('app-screen');
+    if (appEl) { appEl.classList.add('hidden'); appEl.style.display = 'none'; }
+    if (regEl) { regEl.classList.add('hidden'); regEl.style.display = 'none'; }
+    if (authEl) { authEl.classList.remove('hidden'); authEl.style.display = 'flex'; }
+  }
+  window.showAuth = showAuthScreen;
+
+  function showRegistrationScreen(profile) {
+    var authEl = document.getElementById('auth-screen');
+    var regEl = document.getElementById('register-screen');
+    var appEl = document.getElementById('app-screen');
+    if (authEl) { authEl.classList.add('hidden'); authEl.style.display = 'none'; }
+    if (appEl) { appEl.classList.add('hidden'); appEl.style.display = 'none'; }
+    if (regEl) { regEl.classList.remove('hidden'); regEl.style.display = 'flex'; }
+
+    var email = (profile && profile.email) ? String(profile.email).trim().toLowerCase() : '';
+    var infoEl = document.getElementById('register-user-info');
+    if (infoEl) infoEl.textContent = email ? ('目前帳號：' + email) : '尚未登入 Google 帳號';
+
+    var nameInput = document.getElementById('reg-name-input');
+    if (nameInput && !nameInput.value) {
+      nameInput.value = (profile && profile.name) || (email ? email.split('@')[0] : '');
+    }
+
+    var access = Auth.evaluateUserAccess(email);
+    var banner = document.getElementById('reg-status-banner');
+    var formArea = document.getElementById('reg-form-area');
+
+    if (banner) {
+      banner.classList.remove('is-pending', 'is-danger');
+      if (access.status === 'pending') {
+        banner.classList.add('is-pending');
+        var reqRoleText = (access.pendingRecord && access.pendingRecord.requestedRole === 'admin') ? '管理員權限' : '一般使用者權限';
+        banner.innerHTML = '<strong>審核狀態：等待管理員同意中</strong><br>'
+          + '申請權限：' + escapeHtml(reqRoleText) + '<br>'
+          + '管理員於「使用者管理清單」同意後，請點「重新檢查審核狀態」進入系統。';
+        if (formArea) formArea.classList.add('hidden');
+      } else if (access.status === 'rejected') {
+        banner.classList.add('is-danger');
+        banner.innerHTML = '<strong>審核結果：管理員不同意（無法註冊）</strong><br>'
+          + '您的前次註冊請求未通過。如需重新申請，請於下方重新填寫資料並再次送出請求。';
+        if (formArea) formArea.classList.remove('hidden');
+      } else if (access.status === 'revoked') {
+        banner.classList.add('is-danger');
+        banner.innerHTML = '<strong>使用權限已被管理員關閉</strong><br>'
+          + '此註冊帳號已從應用程式內部資料庫中刪除。如需恢復使用，請重新填寫下方資料送出註冊請求並等待管理員同意。';
+        if (formArea) formArea.classList.remove('hidden');
+      } else {
+        banner.innerHTML = '<strong>尚未開通使用權限</strong><br>'
+          + '本系統僅限管理員及已授權帳號使用。請填寫下方資料傳送註冊請求給管理員審核。';
+        if (formArea) formArea.classList.remove('hidden');
+      }
+    }
+
+    if (Auth.getPresetAdminEmails().length === 0) {
+      var authMsg = document.getElementById('auth-status-msg');
+      if (authMsg) authMsg.textContent = '提醒：尚未在 js/config.js 設定 PRESET_ADMIN_EMAILS 核心管理員名單';
+    }
+  }
+  window.showRegistrationScreen = showRegistrationScreen;
+
+  window.submitAccessRequest = async function () {
+    var saved = getSavedSession();
+    if (!saved || !saved.email) {
+      window.showToast('請先登入 Google 帳號或輸入信箱');
+      return;
+    }
+
+    var nameEl = document.getElementById('reg-name-input');
+    var roleEl = document.getElementById('reg-role-select');
+    var reasonEl = document.getElementById('register-reason-input') || document.getElementById('reg-note-input');
+
+    var name = (nameEl && nameEl.value.trim()) || saved.name || saved.email.split('@')[0];
+    var requestedRole = (roleEl && roleEl.value === 'admin') ? 'admin' : 'user';
+    var note = reasonEl ? reasonEl.value.trim() : '';
+    var now = Date.now();
+
+    /* 先拉取最新雲端名單以免覆蓋其他管理員的設定 */
+    await pullRemoteRegistryAndKeys(saved.email);
+
+    var accessCheck = Auth.evaluateUserAccess(saved.email);
+    if (accessCheck.allowed) {
+      await completeSignInWithGate(saved, { skipPull: true });
+      return;
+    }
+
+    var db = Auth.getUserRegistryDB();
+    var reqRecord = {
+      email: saved.email,
+      name: name,
+      requestedRole: requestedRole,
+      note: note,
+      requestedAt: new Date(now).toLocaleString('zh-TW', { hour12: false }),
+      requestedAtTs: now
+    };
+    db.pending = db.pending.filter(function (p) { return Auth.cleanEmail(p.email) !== saved.email; });
+    db.rejected = db.rejected.filter(function (rj) { return Auth.cleanEmail(rj.email) !== saved.email; });
+    db.pending.unshift(reqRecord);
+    db.updatedAt = now;
+    db = Auth.saveUserRegistryDB(db);
+
+    var gasUrl = getGasUrl();
+    var synced = false;
+    if (gasUrl) {
+      /* 優先送專用 action: request_access；若舊版 Code.gs 不認得則自動回退 action: push */
+      try {
+        var r1 = await fetchWithTimeout(gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'request_access',
+            email: saved.email,
+            request: reqRecord,
+            pendingUsers: db.pending,
+            approvedUsers: db.approved,
+            rejectedUsers: db.rejected,
+            revokedUsers: db.revoked,
+            registryUpdatedAt: db.updatedAt
+          })
+        }, 12000);
+        var j1 = await r1.json().catch(function () { return null; });
+        if (j1 && j1.ok) synced = true;
+      } catch (e) {}
+
+      if (!synced) {
+        synced = await pushRegistryOnlyToCloud({ action: 'push', email: saved.email });
+      }
+    }
+
+    showRegistrationScreen(saved);
+    window.showToast(synced ? '已傳送註冊請求給管理員！' : '已於本機建立申請（雲端同步失敗，請稍後重試）');
+  };
+  window.submitRegistrationRequest = window.submitAccessRequest;
+
+  window.recheckAccessRequestStatus = async function () {
+    var saved = getSavedSession();
+    if (!saved || !saved.email) {
+      window.showToast('請先登入帳號');
+      showAuthScreen();
+      return;
+    }
+    window.showToast('正在向雲端確認審核狀態...');
+    var res = await pullRemoteRegistryAndKeys(saved.email);
+    var access = Auth.evaluateUserAccess(saved.email);
+    if (access.allowed) {
+      await completeSignInWithGate(saved, { skipPull: true });
+      return;
+    }
+    showRegistrationScreen(saved);
+    if (!res.ok) {
+      window.showToast('雲端連線失敗：' + res.error);
+    } else if (access.status === 'rejected') {
+      window.showToast('管理員不同意此註冊請求（無法註冊）');
+    } else if (access.status === 'revoked') {
+      window.showToast('權限已被關閉，請重新註冊送出申請');
+    } else {
+      window.showToast('管理員尚未審核，請稍後再試');
+    }
+  };
+  window.recheckRegistrationStatus = window.recheckAccessRequestStatus;
+
+  window.updateAdminBadges = function () {
+    var badgeEl = document.getElementById('admin-pending-badge');
+    if (!badgeEl) return;
+    if (!isCurrentUserAdmin()) {
+      badgeEl.classList.add('hidden');
+      badgeEl.textContent = '0';
+      return;
+    }
+    var count = Auth.getUserRegistryDB().pending.length;
+    badgeEl.textContent = String(count);
+    badgeEl.classList.toggle('hidden', count === 0);
+  };
+
+  window.refreshAdminUserRequests = async function () {
+    if (!isCurrentUserAdmin()) {
+      window.showToast('僅管理員可操作');
+      return;
+    }
+    await window.pullCloudVaultAndRender(true, { registryOnly: true });
+  };
+
+  function renderUserAdminLists() {
+    var pendingEl = document.getElementById('admin-pending-list');
+    var approvedEl = document.getElementById('admin-users-list');
+    var pendingCountTag = document.getElementById('admin-pending-count-tag');
+    var approvedCountTag = document.getElementById('admin-approved-count-tag');
+    var metaEl = document.getElementById('admin-registry-meta');
+
+    if (!isCurrentUserAdmin()) {
+      if (pendingEl) pendingEl.innerHTML = '';
+      if (approvedEl) approvedEl.innerHTML = '';
+      return;
+    }
+
+    var db = Auth.getUserRegistryDB();
+    state.approvedUsers = db.approved;
+
+    if (pendingCountTag) pendingCountTag.textContent = db.pending.length + ' 筆待審';
+    if (approvedCountTag) approvedCountTag.textContent = db.approved.length + ' 位成員';
+
+    if (pendingEl) {
+      if (db.pending.length === 0) {
+        pendingEl.innerHTML = '<div class="section-desc">目前沒有待審核的使用者註冊請求。</div>';
+      } else {
+        pendingEl.innerHTML = db.pending.map(function (p) {
+          var reqLabel = p.requestedRole === 'admin' ? '申請：管理員權限' : '申請：一般使用者權限';
+          return '<div class="list-item-row">'
+            + '<div class="list-item-info">'
+            + '<div class="list-item-title">' + escapeHtml(p.name || p.email) + '（' + escapeHtml(p.email) + '）</div>'
+            + '<div class="list-item-sub">備註：' + escapeHtml(p.note || '無') + '・時間：' + escapeHtml(p.requestedAt || '') + '</div>'
+            + '<span class="role-tag-pill' + (p.requestedRole === 'admin' ? ' is-admin' : '') + '">' + reqLabel + '</span>'
+            + '</div>'
+            + '<div class="inline-btn-group">'
+            + '<button type="button" class="pill-btn compact-pill primary-btn" data-reg-action="approve-user" data-email="' + escapeHtml(p.email) + '">同意（使用者）</button>'
+            + '<button type="button" class="pill-btn compact-pill" style="border-color:rgba(244,114,182,0.55);color:#fbcfe8;" data-reg-action="approve-admin" data-email="' + escapeHtml(p.email) + '">同意（管理員）</button>'
+            + '<button type="button" class="pill-btn compact-pill danger-btn" data-reg-action="reject" data-email="' + escapeHtml(p.email) + '">不同意</button>'
+            + '</div></div>';
+        }).join('');
+      }
+    }
+
+    if (approvedEl) {
+      if (db.approved.length === 0) {
+        approvedEl.innerHTML = '<div class="section-desc">尚無已授權成員，請先於 js/config.js 設定 PRESET_ADMIN_EMAILS。</div>';
+      } else {
+        approvedEl.innerHTML = db.approved.map(function (u) {
+          var isPreset = Auth.isPresetAdminEmail(u.email);
+          var isAdminRole = u.role === 'admin' || isPreset;
+          var isArmed = armedRevokeEmail === Auth.cleanEmail(u.email);
+          var controls = isPreset
+            ? '<span class="count-chip">核心管理員</span>'
+            : '<button type="button" class="pill-btn compact-pill" data-reg-action="toggle-role" data-email="' + escapeHtml(u.email) + '">改為' + (isAdminRole ? '使用者' : '管理員') + '</button>'
+              + '<button type="button" class="pill-btn compact-pill danger-btn' + (isArmed ? ' armed' : '') + '" data-reg-action="revoke" data-email="' + escapeHtml(u.email) + '">' + (isArmed ? '確認關閉？' : '關閉權限') + '</button>';
+          return '<div class="list-item-row">'
+            + '<div class="list-item-info">'
+            + '<div class="list-item-title">' + escapeHtml(u.name || u.email) + '（' + escapeHtml(u.email) + '）</div>'
+            + '<span class="role-tag-pill' + (isAdminRole ? ' is-admin' : '') + '">' + (isPreset ? '核心管理員' : (isAdminRole ? '管理員' : '一般使用者')) + '</span>'
+            + '</div>'
+            + '<div class="inline-btn-group">' + controls + '</div>'
+            + '</div>';
+        }).join('');
+      }
+    }
+
+    if (metaEl) {
+      metaEl.textContent = '狀態紀錄同步：已不同意 ' + db.rejected.length + ' 筆・已關閉撤權 ' + db.revoked.length + ' 筆（跨裝置自動防止舊帳號復活）';
+    }
+    window.updateAdminBadges();
+  }
+  window.renderUserAdminLists = renderUserAdminLists;
+
+  window.approveUserRequest = async function (email, grantedRole) {
+    if (!isCurrentUserAdmin()) return window.showToast('僅管理員可授予權限');
+    var target = Auth.cleanEmail(email);
+    var role = grantedRole === 'admin' ? 'admin' : 'user';
+    var db = Auth.getUserRegistryDB();
+    var req = null;
+    for (var i = 0; i < db.pending.length; i++) {
+      if (Auth.cleanEmail(db.pending[i].email) === target) { req = db.pending[i]; break; }
+    }
+    if (!req) return;
+
+    var now = Date.now();
+    db.pending = db.pending.filter(function (p) { return Auth.cleanEmail(p.email) !== target; });
+    db.rejected = db.rejected.filter(function (rj) { return Auth.cleanEmail(rj.email) !== target; });
+    db.revoked = db.revoked.filter(function (rv) { return Auth.cleanEmail(rv.email) !== target; });
+    db.approved = db.approved.filter(function (u) { return Auth.cleanEmail(u.email) !== target; });
+    db.approved.push({
+      email: target,
+      name: req.name || target.split('@')[0],
+      role: role,
+      approvedAt: new Date(now).toISOString(),
+      approvedAtTs: now,
+      isPreset: Auth.isPresetAdminEmail(target),
+      notifyAdminOpen: (role === 'admin')
+    });
+    db.updatedAt = now;
+    Auth.saveUserRegistryDB(db);
+    renderUserAdminLists();
+    await pushRegistryOnlyToCloud();
+    window.showToast('已同意 ' + (req.name || target) + ' 並授予' + (role === 'admin' ? '管理員' : '一般使用者') + '權限');
+  };
+
+  window.rejectUserRequest = async function (email) {
+    if (!isCurrentUserAdmin()) return window.showToast('僅管理員可操作');
+    var target = Auth.cleanEmail(email);
+    var db = Auth.getUserRegistryDB();
+    var req = null;
+    for (var i = 0; i < db.pending.length; i++) {
+      if (Auth.cleanEmail(db.pending[i].email) === target) { req = db.pending[i]; break; }
+    }
+    var now = Date.now();
+    db.pending = db.pending.filter(function (p) { return Auth.cleanEmail(p.email) !== target; });
+    db.rejected = db.rejected.filter(function (rj) { return Auth.cleanEmail(rj.email) !== target; });
+    db.rejected.push({
+      email: target,
+      name: (req && req.name) || target.split('@')[0],
+      requestedRole: (req && req.requestedRole) || 'user',
+      rejectedAt: new Date(now).toISOString(),
+      rejectedAtTs: now
+    });
+    db.updatedAt = now;
+    Auth.saveUserRegistryDB(db);
+    renderUserAdminLists();
+    await pushRegistryOnlyToCloud();
+    window.showToast('已不同意該註冊請求（無法註冊）');
+  };
+
+  window.toggleApprovedUserRole = async function (email) {
+    if (!isCurrentUserAdmin()) return window.showToast('僅管理員可調整權限');
+    var target = Auth.cleanEmail(email);
+    if (Auth.isPresetAdminEmail(target)) return window.showToast('核心管理員無法降級');
+    var db = Auth.getUserRegistryDB();
+    var found = null;
+    for (var i = 0; i < db.approved.length; i++) {
+      if (Auth.cleanEmail(db.approved[i].email) === target) { found = db.approved[i]; break; }
+    }
+    if (!found) return;
+    var now = Date.now();
+    found.role = found.role === 'admin' ? 'user' : 'admin';
+    found.approvedAtTs = now;
+    found.approvedAt = new Date(now).toISOString();
+    found.notifyAdminOpen = (found.role === 'admin');
+    db.updatedAt = now;
+    Auth.saveUserRegistryDB(db);
+    renderUserAdminLists();
+    await pushRegistryOnlyToCloud();
+    window.showToast('已將 ' + (found.name || target) + ' 調整為' + (found.role === 'admin' ? '管理員' : '一般使用者'));
+  };
+
+  window.revokeApprovedUser = async function (email) {
+    if (!isCurrentUserAdmin()) return window.showToast('僅管理員可關閉權限');
+    var target = Auth.cleanEmail(email);
+    if (Auth.isPresetAdminEmail(target)) return window.showToast('核心管理員不可關閉權限');
+
+    /* 2 段式確認防止手機誤觸 */
+    if (armedRevokeEmail !== target) {
+      armedRevokeEmail = target;
+      clearTimeout(armedRevokeTimer);
+      armedRevokeTimer = setTimeout(function () {
+        armedRevokeEmail = '';
+        renderUserAdminLists();
+      }, 3500);
+      renderUserAdminLists();
+      return;
+    }
+    armedRevokeEmail = '';
+    clearTimeout(armedRevokeTimer);
+
+    var db = Auth.getUserRegistryDB();
+    var now = Date.now();
+    db.approved = db.approved.filter(function (u) { return Auth.cleanEmail(u.email) !== target; });
+    db.pending = db.pending.filter(function (p) { return Auth.cleanEmail(p.email) !== target; });
+    db.rejected = db.rejected.filter(function (rj) { return Auth.cleanEmail(rj.email) !== target; });
+    db.revoked = db.revoked.filter(function (rv) { return Auth.cleanEmail(rv.email) !== target; });
+    db.revoked.push({
+      email: target,
+      revokedAt: new Date(now).toISOString(),
+      revokedAtTs: now
+    });
+    db.updatedAt = now;
+    Auth.saveUserRegistryDB(db);
+
+    /* 同步自本機與雲端內部資料庫刪除該帳號資料 */
+    Auth.deleteUserLocalVault(target);
+    var gasUrl = getGasUrl();
+    if (gasUrl) {
+      try {
+        await fetchWithTimeout(gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'revoke_user',
+            email: resolveActiveEmail(),
+            targetEmail: target,
+            approvedUsers: db.approved,
+            pendingUsers: db.pending,
+            rejectedUsers: db.rejected,
+            revokedUsers: db.revoked,
+            registryUpdatedAt: db.updatedAt
+          })
+        }, 10000);
+      } catch (e) {}
+      try {
+        await fetchWithTimeout(gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'delete_account', email: target })
+        }, 8000);
+      } catch (e) {}
+      await pushRegistryOnlyToCloud();
+    }
+
+    renderUserAdminLists();
+    if (target === resolveActiveEmail()) {
+      enforceCurrentAccessAfterSync();
+      return;
+    }
+    window.showToast('已關閉 ' + target + ' 的權限並從資料庫移除，對方須重新註冊申請');
+  };
 
   /* 清單渲染與連結／多供應商金鑰 CRUD */
   function renderAllListsAndChat() {
@@ -753,19 +1389,7 @@
       }
     }
 
-    var usersListEl = document.getElementById('admin-users-list');
-    if (usersListEl) {
-      if (state.approvedUsers.length === 0) {
-        usersListEl.innerHTML = '<div class="section-desc">目前顯示預設管理員權限（可透過雲端同步管理多名成員）。</div>';
-      } else {
-        usersListEl.innerHTML = state.approvedUsers.map(function (u) {
-          return '<div class="list-item-row">'
-            + '<div class="list-item-info"><div class="list-item-title">' + escapeHtml(u.name || u.email) + '</div>'
-            + '<div class="list-item-sub">' + escapeHtml(u.email) + '（' + escapeHtml(u.role || 'user') + '）</div></div>'
-            + '</div>';
-        }).join('');
-      }
-    }
+    renderUserAdminLists();
   }
 
   window.saveCloudSyncUrl = function () {
@@ -811,6 +1435,10 @@
   };
 
   window.addAdminApiKey = async function () {
+    if (!isCurrentUserAdmin()) {
+      window.showToast('僅管理員可管理共享 API 金鑰');
+      return;
+    }
     var input = document.getElementById('admin-key-input');
     var providerSelect = document.getElementById('admin-key-provider');
     var selectedProvider = providerSelect ? normalizeProviderType(providerSelect.value) : '';
@@ -866,22 +1494,31 @@
   };
 
   window.removeAdminApiKey = function (type, idx) {
+    if (!isCurrentUserAdmin()) {
+      window.showToast('僅管理員可移除共享 API 金鑰');
+      return;
+    }
     var meta = getProviderMeta(type);
     if (!meta) return;
     var list = state[meta.stateKey];
     var removedKey = list[idx] || '';
     list.splice(idx, 1);
 
-    if (removedKey && state.removedKeys.indexOf(removedKey) === -1) {
-      state.removedKeys.push(removedKey);
-      saveRemovedKeys();
+    if (removedKey) {
+      if (state.removedKeys.indexOf(removedKey) === -1) {
+        state.removedKeys.push(removedKey);
+        saveRemovedKeys();
+      }
+      if (Auth && typeof Auth.removeKeyFromLocalGlobalStore === 'function') {
+        Auth.removeKeyFromLocalGlobalStore(removedKey);
+      }
     }
     renderAllListsAndChat();
     window.pushCloudVault(false);
     window.showToast('已永久移除該組 ' + meta.label + ' 金鑰（已同步至雲端）');
   };
 
-  /* 話題切換、登入認證與工作區切換 */
+  /* 話題切換、登入認證閘道與工作區切換 */
   window.startNewTopic = function () {
     if (window.KashinApp.stopActivePreview) window.KashinApp.stopActivePreview(true);
     state.isSending = false;
@@ -899,10 +1536,30 @@
   };
 
   window.enterMainWorkspace = function (userObj) {
-    if (userObj && userObj.email) {
-      window.currentUser = userObj;
-      try { localStorage.setItem('kashin_google_session', JSON.stringify(userObj)); } catch (e) {}
+    if (!userObj || !userObj.email) {
+      showAuthScreen();
+      return;
     }
+    var cleanEmail = String(userObj.email).trim().toLowerCase();
+    var access = Auth.evaluateUserAccess(cleanEmail);
+    if (!access.allowed) {
+      saveMinimalSession(userObj);
+      showRegistrationScreen(userObj);
+      return;
+    }
+
+    var sessionObj = {
+      email: cleanEmail,
+      name: userObj.name || (access.record && access.record.name) || cleanEmail.split('@')[0],
+      picture: userObj.picture || '4893.png',
+      role: access.isAdmin ? 'admin' : 'user',
+      isAdmin: access.isAdmin,
+      isPresetAdmin: access.isPresetAdmin,
+      status: 'approved'
+    };
+    window.currentUser = sessionObj;
+    saveMinimalSession(sessionObj);
+
     var authEl = document.getElementById('auth-screen');
     var regEl = document.getElementById('register-screen');
     var appEl = document.getElementById('app-screen');
@@ -912,12 +1569,50 @@
 
     var nameEl = document.getElementById('user-name');
     var picEl = document.getElementById('user-avatar');
-    if (nameEl && userObj && userObj.name) nameEl.textContent = userObj.name;
-    if (picEl && userObj && userObj.picture) picEl.src = userObj.picture;
+    if (nameEl) nameEl.textContent = sessionObj.name;
+    if (picEl) picEl.src = sessionObj.picture;
 
+    applyRoleUI();
     loadLocalVaultIntoState();
+
+    if (Auth.consumeAdminAutoOpenFlag(cleanEmail, access.record)) {
+      setTimeout(function () { window.openAdminUsersModal(); }, 180);
+      window.showToast('歡迎管理員！已為您直接開啟使用者管理介面');
+    }
+
     window.pullCloudVaultAndRender(false);
   };
+  window.enterApp = function (email, name, picture) {
+    window.enterMainWorkspace({ email: email, name: name, picture: picture });
+  };
+
+  async function completeSignInWithGate(profile, options) {
+    var opts = options || {};
+    var cleanEmail = String((profile && profile.email) || '').trim().toLowerCase();
+    if (!cleanEmail) return;
+    var userObj = {
+      email: cleanEmail,
+      name: (profile && profile.name) || cleanEmail.split('@')[0],
+      picture: (profile && profile.picture) || '4893.png'
+    };
+    saveMinimalSession(userObj);
+
+    if (!opts.skipPull) {
+      var authMsg = document.getElementById('auth-status-msg');
+      if (authMsg) authMsg.textContent = '正在驗證帳號使用權限...';
+      await pullRemoteRegistryAndKeys(cleanEmail);
+    }
+
+    var access = Auth.evaluateUserAccess(cleanEmail);
+    if (!access.allowed) {
+      if (access.status === 'revoked') Auth.deleteUserLocalVault(cleanEmail);
+      showRegistrationScreen(userObj);
+      return;
+    }
+
+    window.enterMainWorkspace(userObj);
+    window.showToast((access.isAdmin ? '管理員' : '已授權使用者') + '已登入：' + cleanEmail);
+  }
 
   function decodeJwtPayload(token) {
     try {
@@ -945,13 +1640,10 @@
           callback: function (resp) {
             var profile = decodeJwtPayload(resp && resp.credential);
             if (profile && profile.email) {
-              window.enterMainWorkspace({
+              completeSignInWithGate({
                 email: String(profile.email).toLowerCase(),
                 name: profile.name || profile.email.split('@')[0],
-                picture: profile.picture || '4893.png',
-                role: 'admin',
-                isAdmin: true,
-                status: 'approved'
+                picture: profile.picture || '4893.png'
               });
             }
           }
@@ -973,15 +1665,11 @@
       window.showToast('請輸入有效的 Google 信箱');
       return;
     }
-    window.enterMainWorkspace({
+    completeSignInWithGate({
       email: email,
       name: email.split('@')[0],
-      picture: '4893.png',
-      role: 'admin',
-      isAdmin: true,
-      status: 'approved'
+      picture: '4893.png'
     });
-    window.showToast('已登入並從最新雲端拉取完整資料：' + email);
   };
 
   /* 彈窗、抽屜、頭像選單與帳號管理 */
@@ -1047,16 +1735,23 @@
   };
 
   window.openAdminUsersModal = function () {
+    if (!isCurrentUserAdmin()) {
+      window.showToast('僅管理員可檢視使用者管理清單');
+      return;
+    }
     renderAllListsAndChat();
     var modal = document.getElementById('admin-users-modal');
     if (modal) { modal.classList.remove('hidden'); modal.classList.add('open'); modal.style.display = 'flex'; }
+    window.pullCloudVaultAndRender(false, { registryOnly: true });
   };
+  window.openUserAdminModal = window.openAdminUsersModal;
 
   window.closeAdminUsersModal = function (e) {
     if (e && e.target && e.target.id !== 'admin-users-modal') return;
     var modal = document.getElementById('admin-users-modal');
     if (modal) { modal.classList.remove('open'); modal.style.display = 'none'; }
   };
+  window.closeUserAdminModal = window.closeAdminUsersModal;
 
   window.openToolsDrawer = function () {
     var drawer = document.getElementById('tools-drawer');
@@ -1106,6 +1801,7 @@
     if (emailEl) emailEl.textContent = userObj.email || '本地模式';
     if (picEl && userObj.picture) picEl.src = userObj.picture;
     if (hzEl) hzEl.textContent = (window.__KASHIN_REFRESH_HZ__ || 120) + 'Hz';
+    applyRoleUI();
 
     backToAvatarMain();
     var overlay = document.getElementById('avatar-menu-overlay');
@@ -1154,7 +1850,9 @@
     var breakdown = PROVIDERS.map(function (p) {
       return p.label + ':' + (state[p.stateKey] || []).length;
     }).join(', ');
-    var info = 'Kashin Assistant v1262 | 帳號: ' + (resolveActiveEmail() || 'guest')
+    var roleTag = isCurrentUserAdmin() ? 'admin' : 'user';
+    var info = 'Kashin Assistant v1263 | 帳號: ' + (resolveActiveEmail() || 'guest')
+      + ' | 身分: ' + roleTag
       + ' | 對話: ' + state.messages.length
       + ' | 金鑰: ' + totalKeys + ' (' + breakdown + ')'
       + ' | 已刪黑名單: ' + state.removedKeys.length
@@ -1167,10 +1865,16 @@
   window.menuActionLogout = function () {
     window.closeAvatarMenu();
     if (window.KashinApp.stopActivePreview) window.KashinApp.stopActivePreview(false);
+    if (window.google && google.accounts && google.accounts.id) {
+      try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+    }
     localStorage.removeItem('kashin_google_session');
+    window.currentUser = null;
+    clearInMemoryPersonalState();
     location.reload();
   };
   window.logoutUser = window.menuActionLogout;
+  window.logout = window.menuActionLogout;
 
   window.revealDeleteAccountConfirm = function () {
     var box = document.getElementById('delete-account-confirm-box');
@@ -1239,7 +1943,8 @@
     harvestAllAvailableKeys: harvestAllAvailableKeys,
     escapeHtml: escapeHtml,
     persistStateToLocalVault: persistStateToLocalVault,
-    renderAllListsAndChat: renderAllListsAndChat
+    renderAllListsAndChat: renderAllListsAndChat,
+    isCurrentUserAdmin: isCurrentUserAdmin
   };
 
   /* 啟動初始化 */
@@ -1248,6 +1953,24 @@
     getGasUrl();
     harvestAllAvailableKeys();
     window.autoResizeComposerInput();
+
+    /* 使用者管理清單按鈕事件委派（避免信箱內含引號問題） */
+    var adminModal = document.getElementById('admin-users-modal');
+    if (adminModal) {
+      adminModal.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-reg-action]') : null;
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        var action = btn.getAttribute('data-reg-action');
+        var email = btn.getAttribute('data-email') || '';
+        if (action === 'approve-user') window.approveUserRequest(email, 'user');
+        else if (action === 'approve-admin') window.approveUserRequest(email, 'admin');
+        else if (action === 'reject') window.rejectUserRequest(email);
+        else if (action === 'toggle-role') window.toggleApprovedUserRole(email);
+        else if (action === 'revoke') window.revokeApprovedUser(email);
+      });
+    }
 
     var featuresModal = document.getElementById('features-modal');
     if (featuresModal) {
@@ -1295,12 +2018,50 @@
       });
     }
 
-    try {
-      var saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
-      if (saved && saved.email) {
-        window.enterMainWorkspace(saved);
+    /* 跨分頁即時監聽權限變更 */
+    window.addEventListener('storage', function (ev) {
+      if (ev.key === Auth.REGISTRY_STORAGE_KEY && window.currentUser) {
+        enforceCurrentAccessAfterSync();
+        renderUserAdminLists();
       }
-    } catch (e) {}
+    });
+
+    /* 切回分頁／App 時檢查權限（節流 15 秒） */
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && window.currentUser) {
+        var now = Date.now();
+        if (now - lastVisibilityCheckTs > 15000) {
+          lastVisibilityCheckTs = now;
+          window.pullCloudVaultAndRender(false, { registryOnly: true });
+        }
+      }
+    });
+
+    /* 啟動檢查登入與權限閘道 */
+    var saved = getSavedSession();
+    if (saved && saved.email) {
+      var localAccess = Auth.evaluateUserAccess(saved.email);
+      if (localAccess.allowed) {
+        window.enterMainWorkspace(saved);
+      } else {
+        showRegistrationScreen(saved);
+        pullRemoteRegistryAndKeys(saved.email).then(function (res) {
+          if (!res.ok) return;
+          var remoteAccess = Auth.evaluateUserAccess(saved.email);
+          if (remoteAccess.allowed) {
+            window.enterMainWorkspace(saved);
+          } else {
+            showRegistrationScreen(saved);
+          }
+        });
+      }
+    } else {
+      showAuthScreen();
+      if (Auth.getPresetAdminEmails().length === 0) {
+        var authMsg = document.getElementById('auth-status-msg');
+        if (authMsg) authMsg.textContent = '提醒：請先在 js/config.js 設定 PRESET_ADMIN_EMAILS 核心管理員名單';
+      }
+    }
 
     setTimeout(ensureGoogleSignInButtonRendered, 500);
     setTimeout(ensureGoogleSignInButtonRendered, 1500);
