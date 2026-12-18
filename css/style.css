@@ -343,15 +343,6 @@ html, body {
   color: #fbcfe8;
 }
 
-.role-pill.admin-badge::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #f472b6;
-  box-shadow: 0 0 6px #f472b6;
-}
-
 .user-avatar {
   width: 26px;
   height: 26px;
