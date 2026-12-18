@@ -13,14 +13,14 @@
   <link rel="apple-touch-icon" href="4893.png">
 
   <!-- 最優先執行：在任何外部 CSS / JS 載入前徹底封鎖所有重複瀑布流動畫引擎 -->
-  <script src="js/anti-waterfall.js?v=1262"></script>
+  <script src="js/anti-waterfall.js?v=1263"></script>
 
-  <link rel="stylesheet" href="css/style.css?v=1262">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1262">
-  <link rel="stylesheet" href="css/inline-patch.css?v=1262">
+  <link rel="stylesheet" href="css/style.css?v=1263">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1263">
+  <link rel="stylesheet" href="css/inline-patch.css?v=1263">
 
-  <style id="modal-layout-patch-v1262">
-    /* 管理彈窗手機版排版、圖示防裁切與限流提示樣式 */
+  <style id="modal-layout-patch-v1263">
+    /* 管理彈窗手機版排版、圖示防裁切、限流提示與權限審核樣式 */
     #admin-users-modal .modal-header {
       gap: 10px;
       align-items: center;
@@ -65,19 +65,19 @@
       position: static !important;
     }
 
-    #admin-keys-list .list-item-row {
+    #admin-users-modal .list-item-row {
       flex-wrap: wrap;
       align-items: flex-start;
       gap: 10px;
     }
 
-    #admin-keys-list .list-item-info {
+    #admin-users-modal .list-item-info {
       flex: 1 1 190px;
       min-width: 0;
     }
 
-    #admin-keys-list .list-item-title,
-    #admin-keys-list .list-item-sub,
+    #admin-users-modal .list-item-title,
+    #admin-users-modal .list-item-sub,
     #admin-keys-list .key-status-ok,
     #admin-keys-list .key-status-err,
     #admin-keys-list .key-status-warn {
@@ -91,9 +91,130 @@
       color: #fbbf24;
     }
 
-    #admin-keys-list .list-item-row .inline-btn-group {
+    #admin-users-modal .list-item-row .inline-btn-group {
       flex-shrink: 0;
       margin-left: auto;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    /* 第 6～9 點：權限待審徽章與註冊頁狀態橫幅 */
+    .pending-count-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      margin-left: 5px;
+      border-radius: 999px;
+      background: #ef4444;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1;
+      vertical-align: middle;
+    }
+
+    .pending-count-badge.hidden {
+      display: none !important;
+    }
+
+    .section-head-flex {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .count-chip {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.18);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      color: #bfdbfe;
+      white-space: nowrap;
+    }
+
+    .count-chip.warn {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(248, 113, 113, 0.42);
+      color: #fecaca;
+    }
+
+    .role-tag-pill {
+      display: inline-block;
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin-top: 4px;
+      background: rgba(148, 163, 184, 0.16);
+      color: #cbd5e1;
+    }
+
+    .role-tag-pill.is-admin {
+      background: rgba(236, 72, 153, 0.2);
+      color: #fbcfe8;
+      border: 1px solid rgba(244, 114, 182, 0.35);
+    }
+
+    .reg-status-banner {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.55;
+      text-align: left;
+      box-sizing: border-box;
+      border: 1px solid rgba(96, 165, 250, 0.32);
+      background: rgba(30, 41, 59, 0.78);
+      color: #e2e8f0;
+    }
+
+    .reg-status-banner.is-pending {
+      border-color: rgba(251, 191, 36, 0.48);
+      background: rgba(120, 53, 15, 0.28);
+      color: #fef3c7;
+    }
+
+    .reg-status-banner.is-danger {
+      border-color: rgba(248, 113, 113, 0.52);
+      background: rgba(127, 29, 29, 0.34);
+      color: #fee2e2;
+    }
+
+    .reg-form-area {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .reg-form-area.hidden {
+      display: none !important;
+    }
+
+    .reg-field-label {
+      font-size: 12px;
+      color: #cbd5e1;
+      text-align: left;
+      margin-top: 2px;
+    }
+
+    .registry-meta-note {
+      font-size: 11.5px;
+      color: #94a3b8;
+      line-height: 1.45;
+      margin-top: 6px;
+    }
+
+    .pill-btn.danger-btn.armed {
+      background: #dc2626 !important;
+      border-color: #f87171 !important;
+      color: #fff !important;
     }
 
     /* 第 13 點：輸入框上方即時提示詞浮動選單 */
@@ -203,29 +324,50 @@
     <div class="auth-card">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h1 class="auth-title">Kashin Assistant</h1>
-      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1262）</p>
+      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1263）</p>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
       <div id="fallback-login-box" style="width:100%; display:flex; flex-direction:column; gap:8px; margin-top:4px;">
         <input id="fallback-email-input" type="email" class="flat-input" placeholder="或輸入已授權的 Google 信箱（備援登入）" autocomplete="email">
-        <button type="button" class="pill-btn primary-btn full-width-btn" onclick="handleFallbackEmailLogin()">使用此信箱進入系統</button>
+        <button type="button" class="pill-btn primary-btn full-width-btn" onclick="handleFallbackEmailLogin()">使用此信箱驗證並進入</button>
       </div>
 
-      <div id="auth-status-msg" class="auth-status-text">請使用已授權的 Google 帳號登入</div>
+      <div id="auth-status-msg" class="auth-status-text">本系統僅限管理員與經授權之帳號使用</div>
     </div>
   </section>
 
-  <!-- 2. 權限申請與審核畫面 -->
+  <!-- 2. 註冊與權限申請／審核畫面（第 6～8 點） -->
   <section id="register-screen" class="screen-container hidden">
     <div class="auth-card">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
-      <h2 class="auth-title">帳號尚未啟用</h2>
-      <p id="register-user-info" class="auth-subtitle">您的帳號尚未列入管理員核准名單</p>
-      <input id="register-reason-input" type="text" class="flat-input" placeholder="請輸入申請備註（選填）">
-      <div class="auth-actions">
-        <button type="button" class="pill-btn primary-btn" onclick="submitAccessRequest()">送出啟用申請</button>
-        <button type="button" class="pill-btn danger-btn" onclick="logoutUser()">切換其他帳號</button>
+      <h2 class="auth-title">帳號註冊與權限申請</h2>
+      <p id="register-user-info" class="auth-subtitle">尚未登入 Google 帳號</p>
+
+      <div id="reg-status-banner" class="reg-status-banner">
+        <strong>尚未開通使用權限</strong><br>
+        本系統僅限管理員及已授權使用者存取，請填寫資料送出申請。
+      </div>
+
+      <div id="reg-form-area" class="reg-form-area">
+        <label class="reg-field-label" for="reg-name-input">顯示名稱</label>
+        <input id="reg-name-input" type="text" class="flat-input" placeholder="請輸入您的名稱" autocomplete="name">
+
+        <label class="reg-field-label" for="reg-role-select">申請權限類型</label>
+        <select id="reg-role-select" class="flat-input" style="color-scheme:dark;">
+          <option value="user">一般使用者權限</option>
+          <option value="admin">管理員權限（須核心管理員同意）</option>
+        </select>
+
+        <label class="reg-field-label" for="register-reason-input">申請備註（選填）</label>
+        <input id="register-reason-input" type="text" class="flat-input" placeholder="例：本人測試用裝置、團隊成員">
+
+        <button type="button" class="pill-btn primary-btn full-width-btn" onclick="submitAccessRequest()">傳送註冊請求給管理員</button>
+      </div>
+
+      <div class="auth-actions" style="width:100%; display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
+        <button type="button" class="pill-btn" style="flex:1;" onclick="recheckAccessRequestStatus()">重新檢查審核狀態</button>
+        <button type="button" class="pill-btn danger-btn" style="flex:1;" onclick="logoutUser()">切換其他帳號</button>
       </div>
     </div>
   </section>
@@ -240,19 +382,19 @@
           <span id="user-name" class="user-name-text">使用者</span>
         </div>
         <span id="hz-badge" class="status-pill hz-pill">120Hz</span>
-        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1262</span>
-        <span id="role-badge" class="status-pill role-pill">● 管理員</span>
+        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1263</span>
+        <span id="role-badge" class="status-pill role-pill">● 驗證中</span>
         <div class="top-right-actions">
           <button type="button" class="pill-btn spring-btn" onclick="startNewTopic()">+ 新話題</button>
           <button id="clear-chat-only-btn" type="button" class="pill-btn spring-btn" onclick="handleClearChatOnly(event)">刪對話</button>
         </div>
       </div>
 
-      <!-- 第二列：主要功能快捷列 -->
+      <!-- 第二列：主要功能快捷列（使用者管理按鈕僅管理員可見） -->
       <div class="top-bar-row feature-ribbon">
         <button type="button" class="pill-btn primary-btn spring-btn" onclick="openFeaturesModal(event)">全功能中心</button>
         <button id="ribbon-apps-btn" type="button" class="pill-btn spring-btn" onclick="forceOpenAppsModal(event)">連結應用程式</button>
-        <button id="admin-users-btn" type="button" class="pill-btn spring-btn" onclick="openAdminUsersModal()">使用者管理</button>
+        <button id="admin-users-btn" type="button" class="pill-btn spring-btn hidden" onclick="openAdminUsersModal()">使用者管理<span id="admin-pending-badge" class="pending-count-badge hidden">0</span></button>
         <button id="ribbon-tools-btn" type="button" class="pill-btn spring-btn" onclick="openToolsDrawer()">工具匣</button>
       </div>
 
@@ -493,14 +635,55 @@
     </div>
   </div>
 
-  <!-- 6. 使用者管理與多供應商金鑰池彈窗 -->
+  <!-- 6. 使用者管理（收發使用權）與多供應商金鑰池彈窗（僅管理員可見） -->
   <div id="admin-users-modal" class="modal-overlay hidden" onclick="closeAdminUsersModal(event)">
     <div class="apps-modal-card" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <h3>使用者權限與多供應商 API 金鑰管理</h3>
+        <h3>使用者管理清單與 API 金鑰管理</h3>
         <button type="button" class="pill-btn compact-pill" onclick="closeAdminUsersModal()">關閉</button>
       </div>
       <div class="apps-modal-body">
+        <!-- 第 7～9 點：接收請求 -->
+        <div class="modal-section-card">
+          <div class="section-head-flex">
+            <div class="section-title icon-label-row">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <line x1="19" y1="8" x2="19" y2="14"></line>
+                <line x1="22" y1="11" x2="16" y2="11"></line>
+              </svg>
+              <span>待審核註冊請求（接收請求）</span>
+            </div>
+            <div class="inline-btn-group">
+              <span id="admin-pending-count-tag" class="count-chip warn">0 筆待審</span>
+              <button type="button" class="pill-btn compact-pill" onclick="refreshAdminUserRequests()">接收／重新整理</button>
+            </div>
+          </div>
+          <div class="section-desc">用戶於註冊頁送出申請後會顯示於此；同意時可選擇授予「一般使用者」或「管理員」權限（管理員同意後對方將直接開啟管理員介面）。</div>
+          <div id="admin-pending-list" class="bound-apps-list"></div>
+        </div>
+
+        <!-- 第 6、8、9 點：授予／切換／關閉權限並刪除資料庫帳號 -->
+        <div class="modal-section-card">
+          <div class="section-head-flex">
+            <div class="section-title icon-label-row">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+              <span>已授權使用者清單（授予／關閉權限）</span>
+            </div>
+            <span id="admin-approved-count-tag" class="count-chip">0 位成員</span>
+          </div>
+          <div class="section-desc">關閉權限後會將該註冊帳號自內部資料庫移除（核心管理員除外），對方須重新註冊送出請求並經同意才可恢復使用。</div>
+          <div id="admin-users-list" class="bound-apps-list"></div>
+          <div id="admin-registry-meta" class="registry-meta-note"></div>
+        </div>
+
+        <!-- 多供應商 API 金鑰管理 -->
         <div class="modal-section-card">
           <div class="section-title icon-label-row">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -526,18 +709,6 @@
             <button type="button" class="pill-btn compact-pill danger-btn" onclick="purgeInvalidApiKeys()">清除失效金鑰</button>
           </div>
           <div id="admin-keys-list" class="bound-apps-list"></div>
-        </div>
-        <div class="modal-section-card">
-          <div class="section-title icon-label-row">
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-              <circle cx="9" cy="7" r="4"></circle>
-              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
-              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-            </svg>
-            <span>已核准與待審核成員名單</span>
-          </div>
-          <div id="admin-users-list" class="bound-apps-list"></div>
         </div>
       </div>
     </div>
@@ -598,7 +769,7 @@
             <div id="menu-user-email" class="avatar-menu-email">尚未登入</div>
           </div>
         </div>
-        <span id="menu-user-role" class="avatar-menu-badge">已授權</span>
+        <span id="menu-user-role" class="avatar-menu-badge">驗證中</span>
       </div>
 
       <div id="avatar-menu-main" class="avatar-menu-list">
@@ -711,17 +882,17 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1262"></script>
-  <script src="js/refresh-120hz.js?v=1262"></script>
-  <script src="js/auth-sync.js?v=1262"></script>
-  <script src="js/tools-services.js?v=1262"></script>
-  <script src="js/app-launcher.js?v=1262"></script>
-  <script src="js/ai-chat.js?v=1262"></script>
-  <script src="js/voice.js?v=1262"></script>
+  <script src="js/config.js?v=1263"></script>
+  <script src="js/refresh-120hz.js?v=1263"></script>
+  <script src="js/auth-sync.js?v=1263"></script>
+  <script src="js/tools-services.js?v=1263"></script>
+  <script src="js/app-launcher.js?v=1263"></script>
+  <script src="js/ai-chat.js?v=1263"></script>
+  <script src="js/voice.js?v=1263"></script>
 
-  <!-- 全功能統一整合引擎（分段模組，v1262） -->
-  <script src="js/app-core.js?v=1262"></script>
-  <script src="js/app-services.js?v=1262"></script>
-  <script src="js/app-chat-ai.js?v=1262"></script>
+  <!-- 全功能統一整合引擎（分段模組，v1263） -->
+  <script src="js/app-core.js?v=1263"></script>
+  <script src="js/app-services.js?v=1263"></script>
+  <script src="js/app-chat-ai.js?v=1263"></script>
 </body>
 </html>
