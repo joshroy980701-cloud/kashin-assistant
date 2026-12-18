@@ -1,9 +1,11 @@
-/* Kashin Assistant - 權限資料庫、墓碑合併、註冊審核與舊版函式相容層（v1263） */
+/* Kashin Assistant - 權限資料庫、墓碑合併、Google ID Token 管理與舊版函式相容層（v1264） */
 (function () {
   'use strict';
 
+  var APP_VERSION = 'v1264';
   var REGISTRY_STORAGE_KEY = 'kashin_user_registry_db';
   var GLOBAL_KEYS_STORAGE_KEY = 'kashin_global_shared_keys';
+  var ID_TOKEN_STORAGE_KEY = 'kashin_google_id_token';
 
   function getPresetAdminEmails() {
     var src = [];
@@ -48,6 +50,58 @@
     return String(raw || '').trim().toLowerCase();
   }
 
+  /* =====================================================================
+     Google Identity Services ID Token 本機暫存與過期檢查
+     ===================================================================== */
+  function decodeJwtPayload(token) {
+    try {
+      var parts = String(token || '').split('.');
+      if (parts.length !== 3) return null;
+      var base64Url = parts[1];
+      var base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      var pad = base64.length % 4;
+      if (pad) base64 += new Array(5 - pad).join('=');
+      var jsonPayload = decodeURIComponent(atob(base64).split('').map(function (c) {
+        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+      }).join(''));
+      return JSON.parse(jsonPayload);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function isIdTokenExpired(token, skewSec) {
+    var payload = decodeJwtPayload(token);
+    if (!payload || !payload.exp) return true;
+    var nowSec = Math.floor(Date.now() / 1000);
+    return Number(payload.exp) <= (nowSec + (Number(skewSec) || 30));
+  }
+
+  function getIdToken() {
+    try {
+      return String(localStorage.getItem(ID_TOKEN_STORAGE_KEY) || '').trim();
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function setIdToken(token) {
+    var clean = String(token || '').trim();
+    if (!clean) return clearIdToken();
+    try {
+      localStorage.setItem(ID_TOKEN_STORAGE_KEY, clean);
+    } catch (e) {}
+  }
+
+  function clearIdToken() {
+    try {
+      localStorage.removeItem(ID_TOKEN_STORAGE_KEY);
+    } catch (e) {}
+  }
+
+  /* =====================================================================
+     權限註冊表正規化與事件時間墓碑合併
+     ===================================================================== */
   function normalizeRegistry(raw) {
     var src = (raw && typeof raw === 'object') ? raw : {};
     var presets = getPresetAdminEmails();
@@ -73,7 +127,7 @@
           email: em,
           name: String(u.name || em.split('@')[0]).trim(),
           role: (u.role === 'admin' || presetSet[em]) ? 'admin' : 'user',
-          approvedAt: u.approvedAt || new Date(ts || Date.now()).toISOString(),
+          approvedAt: ts > 0 ? new Date(ts).toISOString() : new Date(0).toISOString(),
           approvedAtTs: ts,
           isPreset: Boolean(u.isPreset || presetSet[em]),
           notifyAdminOpen: Boolean(u.notifyAdminOpen)
@@ -95,6 +149,7 @@
       } else {
         approvedMap[em].role = 'admin';
         approvedMap[em].isPreset = true;
+        approvedMap[em].notifyAdminOpen = false;
       }
     });
 
@@ -110,7 +165,7 @@
           name: String(p.name || em.split('@')[0]).trim(),
           requestedRole: p.requestedRole === 'admin' ? 'admin' : 'user',
           note: String(p.note || '').trim(),
-          requestedAt: p.requestedAt || new Date(ts || Date.now()).toLocaleString('zh-TW', { hour12: false }),
+          requestedAt: ts > 0 ? new Date(ts).toISOString() : new Date(0).toISOString(),
           requestedAtTs: ts
         };
       }
@@ -127,7 +182,7 @@
           email: em,
           name: String(rj.name || em.split('@')[0]).trim(),
           requestedRole: rj.requestedRole === 'admin' ? 'admin' : 'user',
-          rejectedAt: rj.rejectedAt || new Date(ts || Date.now()).toISOString(),
+          rejectedAt: ts > 0 ? new Date(ts).toISOString() : new Date(0).toISOString(),
           rejectedAtTs: ts
         };
       }
@@ -142,7 +197,7 @@
       if (!prev || ts >= parseTs(prev.revokedAtTs, prev.revokedAt)) {
         revokedMap[em] = {
           email: em,
-          revokedAt: rv.revokedAt || new Date(ts || Date.now()).toISOString(),
+          revokedAt: ts > 0 ? new Date(ts).toISOString() : new Date(0).toISOString(),
           revokedAtTs: ts
         };
       }
@@ -261,7 +316,8 @@
           name: em.split('@')[0],
           role: 'admin',
           approvedAtTs: 0,
-          isPreset: true
+          isPreset: true,
+          notifyAdminOpen: false
         }
       };
     }
@@ -336,6 +392,9 @@
     if (!em || !record || record.role !== 'admin' || record.isPreset || isPresetAdminEmail(em)) {
       return false;
     }
+    if (!record.notifyAdminOpen) {
+      return false;
+    }
     var markerTs = parseTs(record.approvedAtTs, record.approvedAt);
     var storageKey = 'kashin_admin_opened_' + em + '_' + markerTs;
     try {
@@ -343,7 +402,7 @@
       localStorage.setItem(storageKey, '1');
       return true;
     } catch (e) {
-      return Boolean(record.notifyAdminOpen);
+      return true;
     }
   }
 
@@ -433,12 +492,19 @@
 
   /* 匯出統一 Auth API */
   window.KashinAuth = {
+    APP_VERSION: APP_VERSION,
     REGISTRY_STORAGE_KEY: REGISTRY_STORAGE_KEY,
     GLOBAL_KEYS_STORAGE_KEY: GLOBAL_KEYS_STORAGE_KEY,
+    ID_TOKEN_STORAGE_KEY: ID_TOKEN_STORAGE_KEY,
     getPresetAdminEmails: getPresetAdminEmails,
     isPresetAdminEmail: isPresetAdminEmail,
     parseTs: parseTs,
     cleanEmail: cleanEmail,
+    decodeJwtPayload: decodeJwtPayload,
+    isIdTokenExpired: isIdTokenExpired,
+    getIdToken: getIdToken,
+    setIdToken: setIdToken,
+    clearIdToken: clearIdToken,
     normalizeRegistry: normalizeRegistry,
     mergeRegistry: mergeRegistry,
     extractRemoteRegistry: extractRemoteRegistry,
@@ -452,7 +518,7 @@
     removeKeyFromLocalGlobalStore: removeKeyFromLocalGlobalStore
   };
 
-  /* 向後相容全域函式名稱（實際流程由 app-core.js v1263 接管） */
+  /* 向後相容全域函式名稱（實際流程由 app-core.js v1264 接管） */
   window.getUserRegistryDB = getUserRegistryDB;
   window.saveUserRegistryDB = saveUserRegistryDB;
   window.evaluateUserAccess = evaluateUserAccess;
@@ -471,6 +537,7 @@
   window.exportAccountBackup = function () {
     var em = (window.currentUser && window.currentUser.email) ? cleanEmail(window.currentUser.email) : 'guest';
     var backup = {
+      version: APP_VERSION,
       email: em,
       exportedAt: new Date().toISOString(),
       vault: getAccountVault(em),
@@ -478,10 +545,12 @@
       registry: (window.currentUser && window.currentUser.isAdmin) ? getUserRegistryDB() : undefined
     };
     var blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = 'kashin-account-' + em.split('@')[0] + '.json';
     a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
     if (typeof window.showToast === 'function') window.showToast('已匯出帳號完整備份檔');
   };
 })();
