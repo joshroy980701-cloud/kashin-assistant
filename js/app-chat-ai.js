@@ -1,4 +1,4 @@
-/* Kashin Assistant - 多供應商模型探索、長按選單、對話渲染、附件/語音與 AI 意圖分流（v1261） */
+/* Kashin Assistant - 多供應商模型探索、輸入即時提示詞、長按選單、對話渲染、附件/語音與 AI 意圖分流（v1262） */
 (function () {
   'use strict';
 
@@ -501,7 +501,203 @@
     saveRemovedKeys();
     renderAllListsAndChat();
     window.pushCloudVault(false);
-    window.showToast('已永久清除 ' + removedCount + ' 組失效金鑰');
+    window.showToast('已永久清除 ' + removedCount + ' 組失效金鑰（已同步至雲端）');
+  };
+
+  /* =====================================================================
+     第 13 點：輸入框即時提示詞引擎（點擊即直接送出）與全功能標籤
+     ===================================================================== */
+  var BASE_PROMPT_SUGGESTIONS = [
+    { text: '設定鬧鐘 07:00', category: '鬧鐘', keywords: '設 設定 鬧鐘 起床 提醒 時間' },
+    { text: '設定天氣通知 08:00', category: '通知', keywords: '設 設定 天氣 通知 播送 定時 提醒' },
+    { text: '新增日曆行程', category: '日曆', keywords: '設 設定 新增 日曆 行程 排程 活動 時間' },
+    { text: '讀取綁定日曆', category: '日曆', keywords: '讀 讀取 綁定 日曆 行程 今天', quickCmd: 'calendar' },
+    { text: '即時天氣查詢', category: '天氣', keywords: '查 查詢 天氣 氣溫 降雨 即時 今天', quickCmd: 'weather' },
+    { text: '查詢東京天氣', category: '國際天氣', keywords: '查 查詢 東京 日本 國際 國外 天氣 城市' },
+    { text: '查詢台北天氣', category: '天氣', keywords: '查 查詢 台北 臺灣 台灣 天氣' },
+    { text: '我要回家', category: '導航', keywords: '我 要 回家 家 住家 導航 路線 開車' },
+    { text: '我要去住家', category: '導航', keywords: '我 要去 住家 家 導航 路線' },
+    { text: '讀取地圖資料', category: '地圖', keywords: '讀 讀取 地圖 資料 收藏 最愛 地點', quickCmd: 'places' },
+    { text: '地圖依洲國家分類', category: '地圖', keywords: '地 地圖 分類 洲 國家 縣市 歐洲 亞洲 美洲' },
+    { text: '我的歌單', category: 'Spotify', keywords: '我 我的 歌單 spotify 音樂 播放 清單' },
+    { text: '點歌 周杰倫 晴天', category: 'Spotify', keywords: '點 點歌 歌 音樂 播歌 聽歌 spotify' },
+    { text: '查看郵箱通知設定', category: '郵箱', keywords: '查 郵箱 通知 gmail outlook 信箱 寄信' },
+    { text: '把「住家」設為 ', category: '設定', keywords: '設 設定 把 住家 地址 地點 設為', insertOnly: true }
+  ];
+
+  var activeSuggestions = [];
+  var hideSuggestTimer = null;
+
+  function buildPromptSuggestionsPool() {
+    var pool = BASE_PROMPT_SUGGESTIONS.slice();
+
+    if (Array.isArray(state.savedPlaces)) {
+      for (var i = 0; i < state.savedPlaces.length; i++) {
+        var p = state.savedPlaces[i];
+        var nm = p && p.name ? String(p.name).trim() : '';
+        if (!nm) continue;
+        pool.push({
+          text: '我要去「' + nm + '」',
+          category: '已存地點',
+          keywords: '我 要去 導航 路線 ' + nm + ' ' + (p.address || '')
+        });
+        pool.push({
+          text: '從「' + nm + '」到 ',
+          category: '已存地點',
+          keywords: '從 到 規劃 路線 ' + nm,
+          insertOnly: true
+        });
+      }
+    }
+
+    if (Array.isArray(state.boundApps)) {
+      for (var j = 0; j < state.boundApps.length; j++) {
+        var a = state.boundApps[j];
+        if (!a) continue;
+        var label = String(a.label || a.name || '').trim();
+        if (label && /spotify/i.test((a.name || '') + ' ' + (a.url || ''))) {
+          pool.push({
+            text: '點歌 ' + label,
+            category: '已存歌單',
+            keywords: '點 點歌 歌單 spotify 播放 ' + label
+          });
+        }
+      }
+    }
+
+    return pool;
+  }
+
+  window.hideComposerSuggestions = function () {
+    clearTimeout(hideSuggestTimer);
+    var box = document.getElementById('composer-suggestions');
+    if (box) {
+      box.style.display = 'none';
+      box.innerHTML = '';
+    }
+    activeSuggestions = [];
+  };
+
+  window.hideComposerSuggestionsDelayed = function () {
+    clearTimeout(hideSuggestTimer);
+    hideSuggestTimer = setTimeout(function () {
+      window.hideComposerSuggestions();
+    }, 180);
+  };
+
+  window.updateComposerSuggestions = function () {
+    var inputEl = document.getElementById('input');
+    var box = document.getElementById('composer-suggestions');
+    if (!inputEl || !box) return;
+    if (state.isSending) {
+      window.hideComposerSuggestions();
+      return;
+    }
+
+    var raw = String(inputEl.value || '').trim().toLowerCase();
+    if (!raw) {
+      window.hideComposerSuggestions();
+      return;
+    }
+
+    var pool = buildPromptSuggestionsPool();
+    var seen = {};
+    var prefixHits = [];
+    var textHits = [];
+    var kwHits = [];
+
+    for (var i = 0; i < pool.length; i++) {
+      var item = pool[i];
+      if (!item || !item.text) continue;
+      if (seen[item.text]) continue;
+      var tLower = item.text.toLowerCase();
+      var kLower = String(item.keywords || '').toLowerCase();
+
+      if (tLower === raw && !item.insertOnly) continue;
+
+      if (tLower.indexOf(raw) === 0) {
+        seen[item.text] = true;
+        prefixHits.push(item);
+      } else if (tLower.indexOf(raw) !== -1) {
+        seen[item.text] = true;
+        textHits.push(item);
+      } else if (kLower.indexOf(raw) !== -1) {
+        seen[item.text] = true;
+        kwHits.push(item);
+      }
+    }
+
+    activeSuggestions = prefixHits.concat(textHits, kwHits).slice(0, 6);
+    if (activeSuggestions.length === 0) {
+      window.hideComposerSuggestions();
+      return;
+    }
+
+    box.innerHTML = activeSuggestions.map(function (s, idx) {
+      var hint = s.insertOnly ? '填入續寫' : '點擊送出';
+      return '<button type="button" class="suggestion-item-btn" role="option"'
+        + ' onmousedown="event.preventDefault()"'
+        + ' onclick="selectComposerSuggestion(' + idx + ')">'
+        + '<span class="suggestion-text">' + escapeHtml(s.text) + '</span>'
+        + '<span class="suggestion-meta">'
+        + '<span class="suggestion-cat">' + escapeHtml(s.category || '指令') + '</span>'
+        + '<span class="suggestion-action-hint">' + hint + '</span>'
+        + '</span></button>';
+    }).join('');
+    box.style.display = 'flex';
+  };
+
+  window.selectComposerSuggestion = function (idx) {
+    var item = activeSuggestions[idx];
+    window.hideComposerSuggestions();
+    if (!item) return;
+
+    var inputEl = document.getElementById('input');
+    if (item.quickCmd && typeof window.executeQuickCommand === 'function') {
+      if (inputEl) {
+        inputEl.value = '';
+        window.autoResizeComposerInput();
+      }
+      window.executeQuickCommand(item.quickCmd);
+      return;
+    }
+
+    if (inputEl) {
+      inputEl.value = item.text;
+      window.autoResizeComposerInput();
+      if (item.insertOnly) {
+        inputEl.focus();
+        try {
+          var len = inputEl.value.length;
+          inputEl.setSelectionRange(len, len);
+        } catch (e) {}
+        return;
+      }
+    }
+    window.handleUnifiedSendMessage();
+  };
+
+  window.handleComposerInputChange = function () {
+    window.autoResizeComposerInput();
+    window.updateComposerSuggestions();
+  };
+
+  window.runFeatureTagAction = function (cmdText, insertOnly) {
+    if (typeof window.closeFeaturesModal === 'function') window.closeFeaturesModal();
+    window.hideComposerSuggestions();
+    var inputEl = document.getElementById('input');
+    if (!inputEl) return;
+    inputEl.value = String(cmdText || '');
+    window.autoResizeComposerInput();
+    if (insertOnly) {
+      inputEl.focus();
+      try {
+        var len = inputEl.value.length;
+        inputEl.setSelectionRange(len, len);
+      } catch (e) {}
+      return;
+    }
+    window.handleUnifiedSendMessage();
   };
 
   /* =====================================================================
@@ -694,7 +890,7 @@
     if (filtered.length === 0) {
       var emptyHint = state.activeFilter === 'starred'
         ? '尚無收藏訊息（長按或雙擊任一對話氣泡即可收藏）'
-        : '輸入問題、輸入「點歌 + 歌名」、「讀取地圖資料」或「我要回家 / 我要去 + 目的地」';
+        : '輸入問題、輸入「設」檢視提示詞、輸入「點歌 + 歌名」、「讀取地圖資料」或「我要回家 / 我要去 + 目的地」';
       chatEl.innerHTML = '<div class="empty-chat-hint">' + emptyHint + '</div>';
       return;
     }
@@ -922,7 +1118,7 @@
       }
       if (inputEl) {
         inputEl.value = (baseText ? baseText + ' ' : '') + transcript;
-        window.autoResizeComposerInput();
+        window.handleComposerInputChange();
       }
     };
 
@@ -1005,7 +1201,6 @@
     var safeAtts = Array.isArray(attachments) ? attachments : [];
     var errorLogs = [];
 
-    /* 1. Gemini（支援圖片多模態 + 文字附件） */
     if (state.geminiKeys.length > 0) {
       var geminiContents = [];
       for (var h = 0; h < historyTurns.length; h++) {
@@ -1074,7 +1269,6 @@
       }
     }
 
-    /* 2. OpenAI 相容供應商依序備援（Groq -> OpenRouter -> Hugging Face -> Mistral AI） */
     var textChunks = [userText || '你好'];
     var imgFallbackCount = 0;
     for (var ta = 0; ta < safeAtts.length; ta++) {
@@ -1293,8 +1487,28 @@
   }
 
   /* =====================================================================
-     自然語言意圖分流（點歌 / 讀取地圖 / 路線導航 / 上下文延續 / 對話）
+     自然語言意圖分流（待實作項目防幻覺 / 點歌 / 讀取地圖 / 路線導航 / 對話）
      ===================================================================== */
+  function matchPendingFeatureNotice(rawText) {
+    var clean = String(rawText || '').trim();
+    if (/^設定鬧鐘(?:\s|$)/.test(clean)) {
+      return '「直接寫入系統鬧鐘 App」排定於第 3 部分實作（目前尚未串接系統鬧鐘介面）。\n提示詞選單與全功能標籤點擊送出功能已可正常運作；後續完成第 3 部分時將接上鬧鐘儲存與 Android 系統鬧鐘喚起。';
+    }
+    if (/^設定天氣通知(?:\s|$)/.test(clean)) {
+      return '「定時天氣系統推播通知」排定於第 3 部分實作（需啟用排程通知機制並確認天氣 API）。';
+    }
+    if (/^新增日曆行程$/.test(clean)) {
+      return '「直接選擇時間並寫入 Google 日曆」排定於第 3 部分實作（目前可先使用「讀取綁定日曆」查看現有連結行程）。';
+    }
+    if (/^地圖依洲國家分類$/.test(clean)) {
+      return '「Google Maps 帳戶收藏讀取與 洲 → 國家 → 縣市 分類」排定於第 3 部分實作（目前可先使用「讀取地圖資料」檢視已儲存地點）。';
+    }
+    if (/^查看郵箱通知設定$/.test(clean)) {
+      return '「多郵箱（Gmail／Outlook）通知整合與跳轉發訊」排定於第 4 部分實作（需搭配帳號 OAuth 授權與原生通知服務）。';
+    }
+    return '';
+  }
+
   function parseNaturalRouteIntent(rawText) {
     var clean = String(rawText || '').trim();
     var detectMode = function (s) {
@@ -1353,6 +1567,7 @@
   }
 
   window.handleUnifiedSendMessage = async function () {
+    window.hideComposerSuggestions();
     if (state.isSending) return;
     var inputEl = document.getElementById('input');
     var rawText = inputEl ? String(inputEl.value || '').trim() : '';
@@ -1361,6 +1576,22 @@
     if (!rawText && currentAtts.length === 0) {
       window.showToast('請輸入訊息或選擇圖片');
       return;
+    }
+
+    // 0. 尚未實作之第 3 / 4 部分快捷詞，給予明確進度回覆避免 AI 誤答
+    if (currentAtts.length === 0) {
+      var pendingReply = matchPendingFeatureNotice(rawText);
+      if (pendingReply) {
+        if (inputEl) {
+          inputEl.value = '';
+          window.autoResizeComposerInput();
+        }
+        state.messages.push({ role: 'user', content: rawText, timestamp: Date.now() });
+        state.messages.push({ role: 'assistant', content: pendingReply, timestamp: Date.now() });
+        window.renderChatMessages();
+        window.pushCloudVault(false);
+        return;
+      }
     }
 
     // 1. Spotify 項目代號選擇
