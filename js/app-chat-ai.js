@@ -1,4 +1,4 @@
-/* Kashin Assistant - 多供應商模型探索、輸入即時提示詞、長按選單、對話渲染、附件/語音與 AI 意圖分流（v1262） */
+/* Kashin Assistant - 多供應商模型探索、輸入即時提示詞、長按選單、對話渲染、附件/語音與 AI 意圖分流（v1264） */
 (function () {
   'use strict';
 
@@ -16,37 +16,150 @@
   var OUTLINE_MIC_SVG = app.OUTLINE_MIC_SVG;
   var OUTLINE_STOP_SVG = app.OUTLINE_STOP_SVG;
 
-  /* =====================================================================
-     動態模型自動探索引擎與 OpenAI 相容呼叫共用函式
-     ===================================================================== */
-  async function getGeminiCandidateModels(apiKey) {
-    var priorityDefaults = ['gemini-3.8-flash', 'gemini-3.0-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-    if (Array.isArray(state.discoveredGeminiModels) && state.discoveredGeminiModels.length > 0) {
-      return state.discoveredGeminiModels;
+  var MODEL_CACHE_TTL_MS = 10 * 60 * 1000;
+  var MAX_DELETED_MSG_KEYS = 250;
+  var modelCacheMeta = {};
+
+  function escapeAttr(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function isSafeHttpUrl(rawUrl) {
+    var clean = String(rawUrl || '').trim();
+    return /^https?:\/\//i.test(clean);
+  }
+
+  function isSafeImageSrc(rawSrc) {
+    var clean = String(rawSrc || '').trim();
+    if (/^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(clean)) return true;
+    return /^https?:\/\//i.test(clean);
+  }
+
+  function makeMsgId() {
+    if (typeof app.makeMsgId === 'function') return app.makeMsgId();
+    return 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  }
+
+  function buildMessageKey(m) {
+    if (!m || typeof m !== 'object') return '';
+    if (m.id) return 'id:' + String(m.id);
+    return String(m.role || '') + '|' + String(m.timestamp || '') + '|' + String(m.content || '').slice(0, 80);
+  }
+
+  function stripControlTags(rawText) {
+    return String(rawText || '')
+      .replace(/\[(?:OPEN_APP|TOOL_CALL):[^\]]*\]/gi, '')
+      .trim();
+  }
+
+  function recordDeletedMessageKey(msgKey) {
+    if (!msgKey) return;
+    if (!state.extraVaultFields || typeof state.extraVaultFields !== 'object') {
+      state.extraVaultFields = {};
     }
+    var map = (state.extraVaultFields.deletedMessageKeys && typeof state.extraVaultFields.deletedMessageKeys === 'object')
+      ? state.extraVaultFields.deletedMessageKeys
+      : {};
+    map[msgKey] = Date.now();
+    var entries = Object.keys(map)
+      .map(function (k) { return [k, Number(map[k] || 0)]; })
+      .sort(function (a, b) { return a[1] - b[1]; })
+      .slice(-MAX_DELETED_MSG_KEYS);
+    var trimmed = {};
+    for (var i = 0; i < entries.length; i++) {
+      trimmed[entries[i][0]] = entries[i][1];
+    }
+    state.extraVaultFields.deletedMessageKeys = trimmed;
+  }
+
+  function isCurrentAdmin() {
+    if (typeof app.isCurrentUserAdmin === 'function') return Boolean(app.isCurrentUserAdmin());
+    return Boolean(window.currentUser && window.currentUser.isAdmin === true);
+  }
+
+  /* =====================================================================
+     動態模型自動探索引擎（附 TTL 快取）與 OpenAI 相容呼叫共用函式
+     ===================================================================== */
+  function getCachedModels(cacheKey, stateField) {
+    var meta = modelCacheMeta[cacheKey];
+    var list = state[stateField];
+    if (meta && Array.isArray(list) && list.length > 0 && (Date.now() - meta.ts) < MODEL_CACHE_TTL_MS) {
+      return list;
+    }
+    return null;
+  }
+
+  function setCachedModels(cacheKey, stateField, models) {
+    state[stateField] = models;
+    modelCacheMeta[cacheKey] = { ts: Date.now() };
+  }
+
+  function invalidateModelCache(cacheKey, stateField) {
+    delete modelCacheMeta[cacheKey];
+    state[stateField] = null;
+  }
+
+  function isGeminiKeyFatalError(code, errJson, errMsg) {
+    if (code === 401 || code === 403) return true;
+    var msgStr = String(errMsg || '');
+    var details = (errJson && errJson.error && Array.isArray(errJson.error.details)) ? errJson.error.details : [];
+    for (var i = 0; i < details.length; i++) {
+      var reason = String((details[i] && details[i].reason) || '').toUpperCase();
+      if (/^(?:API_KEY_INVALID|API_KEY_SERVICE_BLOCKED|API_KEY_IP_ADDRESS_BLOCKED|API_KEY_HTTP_REFERRER_BLOCKED|API_KEY_ANDROID_APP_BLOCKED|SERVICE_DISABLED|CONSUMER_INVALID|BILLING_DISABLED)$/.test(reason)) {
+        return true;
+      }
+    }
+    if (/api[_\s]?key not valid|api_key_invalid|invalid api[_\s]?key|expired api[_\s]?key|api key expired|key has been suspended/i.test(msgStr)) {
+      return true;
+    }
+    return false;
+  }
+
+  async function getGeminiCandidateModels(apiKey) {
+    var priorityDefaults = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview'];
+    var cached = getCachedModels('gemini', 'discoveredGeminiModels');
+    if (cached) return cached;
+
     try {
-      var resp = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(apiKey), {}, 8000);
+      var resp = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models', {
+        headers: { 'x-goog-api-key': apiKey }
+      }, 8000);
       var data = await resp.json();
       if (resp.ok && data && Array.isArray(data.models)) {
-        var validFlash = [];
+        var preferredPool = [];
+        var backupPool = [];
         for (var i = 0; i < data.models.length; i++) {
           var m = data.models[i];
           var methods = m.supportedGenerationMethods || [];
           if (methods.indexOf('generateContent') === -1) continue;
           var id = String(m.name || '').replace(/^models\//, '');
-          if (!id || /embedding|imagen|veo|tts|robotics|aqa|bison|audio|live|image|computer-use|deep-research|learnlm/i.test(id)) continue;
-          if (/flash/i.test(id)) validFlash.push(id);
+          if (!id || /embedding|imagen|veo|tts|robotics|aqa|bison|audio|live|image|computer-use|deep-research|learnlm|banana|lyria|transcribe|whisper/i.test(id)) continue;
+          if (/^gemini-(?:1\.|2\.0|2\.5-flash$)/i.test(id)) continue;
+          if (/flash|hydrogen|gemini-3|gemini-4/i.test(id)) preferredPool.push(id);
+          else backupPool.push(id);
         }
+        var validIds = preferredPool.concat(backupPool);
         var merged = [];
         priorityDefaults.forEach(function (p) {
-          if (validFlash.indexOf(p) !== -1 && merged.indexOf(p) === -1) merged.push(p);
+          if (validIds.indexOf(p) !== -1 && merged.indexOf(p) === -1) merged.push(p);
         });
-        validFlash.forEach(function (v) {
+        preferredPool.forEach(function (v) {
           if (merged.indexOf(v) === -1) merged.push(v);
         });
+        if (merged.length === 0) {
+          backupPool.forEach(function (b) {
+            if (merged.indexOf(b) === -1) merged.push(b);
+          });
+        }
         if (merged.length > 0) {
-          state.discoveredGeminiModels = merged.slice(0, 4);
-          return state.discoveredGeminiModels;
+          var selected = merged.slice(0, 4);
+          setCachedModels('gemini', 'discoveredGeminiModels', selected);
+          return selected;
         }
       }
     } catch (e) {}
@@ -55,9 +168,9 @@
 
   async function getGroqCandidateModels(apiKey) {
     var priorityDefaults = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
-    if (Array.isArray(state.discoveredGroqModels) && state.discoveredGroqModels.length > 0) {
-      return state.discoveredGroqModels;
-    }
+    var cached = getCachedModels('groq', 'discoveredGroqModels');
+    if (cached) return cached;
+
     try {
       var resp = await fetchWithTimeout('https://api.groq.com/openai/v1/models', {
         headers: { 'Authorization': 'Bearer ' + apiKey }
@@ -78,8 +191,9 @@
           if (merged.indexOf(a) === -1) merged.push(a);
         });
         if (merged.length > 0) {
-          state.discoveredGroqModels = merged.slice(0, 4);
-          return state.discoveredGroqModels;
+          var selected = merged.slice(0, 4);
+          setCachedModels('groq', 'discoveredGroqModels', selected);
+          return selected;
         }
       }
     } catch (e) {}
@@ -97,9 +211,9 @@
       'google/gemma-4-26b-a4b-it:free',
       'google/gemma-4-31b-it:free'
     ];
-    if (Array.isArray(state.discoveredOpenRouterModels) && state.discoveredOpenRouterModels.length > 0) {
-      return state.discoveredOpenRouterModels;
-    }
+    var cached = getCachedModels('openrouter', 'discoveredOpenRouterModels');
+    if (cached) return cached;
+
     try {
       var headers = apiKey ? { 'Authorization': 'Bearer ' + apiKey } : {};
       var resp = await fetchWithTimeout('https://openrouter.ai/api/v1/models', { headers: headers }, 8000);
@@ -137,8 +251,9 @@
           });
         }
         if (merged.length > 0) {
-          state.discoveredOpenRouterModels = merged.slice(0, 6);
-          return state.discoveredOpenRouterModels;
+          var selected = merged.slice(0, 6);
+          setCachedModels('openrouter', 'discoveredOpenRouterModels', selected);
+          return selected;
         }
       }
     } catch (e) {}
@@ -151,9 +266,9 @@
       'Qwen/Qwen2.5-72B-Instruct',
       'mistralai/Mistral-7B-Instruct-v0.3'
     ];
-    if (Array.isArray(state.discoveredHfModels) && state.discoveredHfModels.length > 0) {
-      return state.discoveredHfModels;
-    }
+    var cached = getCachedModels('hf', 'discoveredHfModels');
+    if (cached) return cached;
+
     try {
       var resp = await fetchWithTimeout('https://router.huggingface.co/v1/models', {
         headers: { 'Authorization': 'Bearer ' + apiKey }
@@ -177,8 +292,9 @@
           if (merged.indexOf(c) === -1) merged.push(c);
         });
         if (merged.length > 0) {
-          state.discoveredHfModels = merged.slice(0, 4);
-          return state.discoveredHfModels;
+          var selected = merged.slice(0, 4);
+          setCachedModels('hf', 'discoveredHfModels', selected);
+          return selected;
         }
       }
     } catch (e) {}
@@ -188,13 +304,12 @@
   async function getMistralCandidateModels(apiKey) {
     var priorityDefaults = [
       'mistral-small-latest',
-      'open-mistral-nemo',
-      'mistral-medium-latest',
+      'ministral-8b-latest',
       'mistral-large-latest'
     ];
-    if (Array.isArray(state.discoveredMistralModels) && state.discoveredMistralModels.length > 0) {
-      return state.discoveredMistralModels;
-    }
+    var cached = getCachedModels('mistral', 'discoveredMistralModels');
+    if (cached) return cached;
+
     try {
       var resp = await fetchWithTimeout('https://api.mistral.ai/v1/models', {
         headers: { 'Authorization': 'Bearer ' + apiKey }
@@ -205,7 +320,7 @@
         for (var i = 0; i < data.data.length; i++) {
           var m = data.data[i];
           var id = String(m.id || '');
-          if (!id || /embed|ocr|moderation|voxtral|audio|transcribe/i.test(id)) continue;
+          if (!id || /embed|ocr|moderation|voxtral|audio|transcribe|open-mistral-nemo/i.test(id)) continue;
           if (m.capabilities && m.capabilities.completion_chat === false) continue;
           activeIds.push(id);
         }
@@ -217,8 +332,9 @@
           if (merged.indexOf(a) === -1) merged.push(a);
         });
         if (merged.length > 0) {
-          state.discoveredMistralModels = merged.slice(0, 4);
-          return state.discoveredMistralModels;
+          var selected = merged.slice(0, 4);
+          setCachedModels('mistral', 'discoveredMistralModels', selected);
+          return selected;
         }
       }
     } catch (e) {}
@@ -229,6 +345,8 @@
     if (type === 'Groq') {
       return {
         label: 'Groq',
+        cacheKey: 'groq',
+        stateField: 'discoveredGroqModels',
         endpoint: 'https://api.groq.com/openai/v1/chat/completions',
         getModels: getGroqCandidateModels,
         extraHeaders: {}
@@ -241,6 +359,8 @@
       }
       return {
         label: 'OpenRouter',
+        cacheKey: 'openrouter',
+        stateField: 'discoveredOpenRouterModels',
         endpoint: 'https://openrouter.ai/api/v1/chat/completions',
         getModels: getOpenRouterCandidateModels,
         extraHeaders: orHeaders
@@ -249,6 +369,8 @@
     if (type === 'HuggingFace') {
       return {
         label: 'Hugging Face',
+        cacheKey: 'hf',
+        stateField: 'discoveredHfModels',
         endpoint: 'https://router.huggingface.co/v1/chat/completions',
         getModels: getHuggingFaceCandidateModels,
         extraHeaders: {}
@@ -257,6 +379,8 @@
     if (type === 'Mistral') {
       return {
         label: 'Mistral AI',
+        cacheKey: 'mistral',
+        stateField: 'discoveredMistralModels',
         endpoint: 'https://api.mistral.ai/v1/chat/completions',
         getModels: getMistralCandidateModels,
         extraHeaders: {}
@@ -363,10 +487,13 @@
       var lastErr = '';
       for (var i = 0; i < models.length; i++) {
         try {
-          var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent?key=' + encodeURIComponent(keyStr);
+          var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(models[i]) + ':generateContent';
           var resp = await fetchWithTimeout(url, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': keyStr
+            },
             body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'hi' }] }] })
           }, 12000);
           var json = await resp.json().catch(function () { return {}; });
@@ -376,7 +503,8 @@
           var code = (json && json.error && json.error.code) ? json.error.code : resp.status;
           var msg = (json && json.error && json.error.message) ? json.error.message : 'HTTP ' + resp.status;
           lastErr = '[' + code + '] ' + msg;
-          if (code === 400 || code === 403) break;
+          if (code === 404) invalidateModelCache('gemini', 'discoveredGeminiModels');
+          if (isGeminiKeyFatalError(code, json, msg)) break;
         } catch (e) {
           lastErr = String(e && e.message ? e.message : e);
         }
@@ -427,6 +555,7 @@
         }
         pLastStatus = res.status;
         pLastErr = '[' + res.status + '] ' + res.error;
+        if (res.status === 404) invalidateModelCache(cfg.cacheKey, cfg.stateField);
         if (res.status === 401 || res.status === 402 || res.status === 403) break;
         if (type === 'OpenRouter' && (res.limitSource === 'openrouter_free_tier_per_minute' || /free-models-per-day/i.test(res.rawError || res.error))) {
           break;
@@ -481,31 +610,39 @@
   };
 
   window.purgeInvalidApiKeys = function () {
-    var removedCount = 0;
+    if (!isCurrentAdmin()) {
+      window.showToast('僅管理員可清除失效金鑰');
+      return;
+    }
+    var removedList = [];
     PROVIDERS.forEach(function (p) {
       state[p.stateKey] = (state[p.stateKey] || []).filter(function (k) {
         var st = state.keyStatuses[k];
         if (st && st.ok === false) {
           if (state.removedKeys.indexOf(k) === -1) state.removedKeys.push(k);
-          removedCount++;
+          removedList.push(k);
+          if (window.KashinAuth && typeof window.KashinAuth.removeKeyFromLocalGlobalStore === 'function') {
+            window.KashinAuth.removeKeyFromLocalGlobalStore(k);
+          }
           return false;
         }
         return true;
       });
     });
 
-    if (removedCount === 0) {
+    if (removedList.length === 0) {
       window.showToast('目前沒有標記為失效的金鑰');
       return;
     }
     saveRemovedKeys();
+    persistStateToLocalVault();
     renderAllListsAndChat();
-    window.pushCloudVault(false);
-    window.showToast('已永久清除 ' + removedCount + ' 組失效金鑰（已同步至雲端）');
+    window.pushCloudVault(false, { removeSharedKeys: removedList });
+    window.showToast('已永久清除 ' + removedList.length + ' 組失效金鑰（已同步至雲端）');
   };
 
   /* =====================================================================
-     第 13 點：輸入框即時提示詞引擎（點擊即直接送出）與全功能標籤
+     輸入框即時提示詞引擎（點擊即直接送出）與全功能標籤
      ===================================================================== */
   var BASE_PROMPT_SUGGESTIONS = [
     { text: '設定鬧鐘 07:00', category: '鬧鐘', keywords: '設 設定 鬧鐘 起床 提醒 時間' },
@@ -586,6 +723,7 @@
   };
 
   window.updateComposerSuggestions = function () {
+    ensureDelegatedListeners();
     var inputEl = document.getElementById('input');
     var box = document.getElementById('composer-suggestions');
     if (!inputEl || !box) return;
@@ -635,9 +773,7 @@
 
     box.innerHTML = activeSuggestions.map(function (s, idx) {
       var hint = s.insertOnly ? '填入續寫' : '點擊送出';
-      return '<button type="button" class="suggestion-item-btn" role="option"'
-        + ' onmousedown="event.preventDefault()"'
-        + ' onclick="selectComposerSuggestion(' + idx + ')">'
+      return '<button type="button" class="suggestion-item-btn" role="option" data-suggest-idx="' + idx + '">'
         + '<span class="suggestion-text">' + escapeHtml(s.text) + '</span>'
         + '<span class="suggestion-meta">'
         + '<span class="suggestion-cat">' + escapeHtml(s.category || '指令') + '</span>'
@@ -755,7 +891,7 @@
     var previewEl = document.getElementById('msg-context-preview');
     var starBtn = document.getElementById('msg-ctx-star-btn');
     if (previewEl) {
-      previewEl.textContent = String(msg.content || '').replace(/\s+/g, ' ').slice(0, 60) || '訊息操作';
+      previewEl.textContent = stripControlTags(msg.content).replace(/\s+/g, ' ').slice(0, 60) || '訊息操作';
     }
     if (starBtn) {
       starBtn.innerHTML = msg.starred
@@ -783,7 +919,7 @@
     window.closeMsgContextMenu();
     var msg = state.messages[idx];
     if (!msg) return;
-    var text = String(msg.content || '');
+    var text = stripControlTags(msg.content);
     if (Array.isArray(msg.tracks) && msg.tracks.length > 0) {
       text += '\n' + msg.tracks.map(function (t) {
         return t.code + '. ' + (t.isPlaylist ? '【已儲存歌單】' : '') + t.trackName + ' — ' + t.artistName;
@@ -793,7 +929,7 @@
       navigator.clipboard.writeText(text).then(function () {
         window.showToast('已複製訊息內容');
       }).catch(function () {
-        window.showToast('複製完成');
+        window.showToast('複製失敗，請手動選取文字');
       });
     } else {
       var ta = document.createElement('textarea');
@@ -811,10 +947,12 @@
     window.closeMsgContextMenu();
     var msg = state.messages[idx];
     if (!msg || !msg.content) return;
+    var speakText = stripControlTags(msg.content);
+    if (!speakText) return;
     if ('speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
-        var utter = new SpeechSynthesisUtterance(String(msg.content));
+        var utter = new SpeechSynthesisUtterance(speakText);
         utter.lang = 'zh-TW';
         window.speechSynthesis.speak(utter);
         window.showToast('正在語音朗讀...');
@@ -831,11 +969,13 @@
     window.closeMsgContextMenu();
     if (idx < 0 || !state.messages[idx]) return;
     if (app.stopActivePreview) app.stopActivePreview(false);
+    var delKey = buildMessageKey(state.messages[idx]);
+    recordDeletedMessageKey(delKey);
     state.messages.splice(idx, 1);
     window.messagesState = state.messages;
     persistStateToLocalVault();
     window.renderChatMessages();
-    window.pushCloudVault(false);
+    window.pushCloudVault(false, delKey ? { deletedMessageKeys: [delKey] } : undefined);
     window.showToast('已刪除此則訊息');
   };
 
@@ -856,18 +996,167 @@
 
   window.toggleMessageStar = function (index, e) {
     if (e && e.target && e.target.closest && e.target.closest('button, a')) return;
-    if (!state.messages[index]) return;
-    state.messages[index].starred = !state.messages[index].starred;
+    var msg = state.messages[index];
+    if (!msg) return;
+    msg.starred = !msg.starred;
+    var extra = msg.starred ? undefined : { unstarMessageKey: buildMessageKey(msg) };
     persistStateToLocalVault();
     window.renderChatMessages();
-    window.pushCloudVault(false);
-    window.showToast(state.messages[index].starred ? '已加入收藏並同步' : '已取消收藏');
+    window.pushCloudVault(false, extra);
+    window.showToast(msg.starred ? '已加入收藏並同步' : '已取消收藏');
   };
 
   /* =====================================================================
-     對話訊息渲染引擎
+     安全網址切分與事件委派渲染引擎（防 XSS / HTML 實體截斷）
      ===================================================================== */
+  function linkifySafeText(rawText) {
+    var text = String(rawText || '');
+    var urlRegex = /(https?:\/\/[^\s<>）)」』】]+)/g;
+    var out = '';
+    var lastIdx = 0;
+    var match;
+
+    while ((match = urlRegex.exec(text)) !== null) {
+      if (match.index > lastIdx) {
+        out += escapeHtml(text.slice(lastIdx, match.index));
+      }
+      var rawUrl = match[0];
+      var trailing = '';
+      var trailMatch = rawUrl.match(/[.,;!?]+$/);
+      if (trailMatch) {
+        trailing = trailMatch[0];
+        rawUrl = rawUrl.slice(0, -trailing.length);
+      }
+      if (isSafeHttpUrl(rawUrl)) {
+        var safeAttrUrl = escapeAttr(rawUrl);
+        var safeLabel = escapeHtml(rawUrl);
+        if (/(?:open\.spotify\.com|spotify\.link)/i.test(rawUrl)) {
+          out += '<a href="' + safeAttrUrl + '" class="spotify-inline-link" data-spotify-url="' + safeAttrUrl
+            + '" style="color:#4ade80;text-decoration:underline;word-break:break-all;">' + safeLabel + '</a>';
+        } else {
+          out += '<a href="' + safeAttrUrl + '" target="_blank" rel="noopener noreferrer"'
+            + ' style="color:#60a5fa;text-decoration:underline;word-break:break-all;">' + safeLabel + '</a>';
+        }
+      } else {
+        out += escapeHtml(rawUrl);
+      }
+      if (trailing) out += escapeHtml(trailing);
+      lastIdx = urlRegex.lastIndex;
+    }
+
+    if (lastIdx < text.length) {
+      out += escapeHtml(text.slice(lastIdx));
+    }
+    return out.replace(/\n/g, '<br>');
+  }
+
+  function ensureDelegatedListeners() {
+    var chatEl = document.getElementById('chat');
+    if (chatEl && !chatEl.__kashinChatBound) {
+      chatEl.__kashinChatBound = true;
+
+      chatEl.addEventListener('click', function (ev) {
+        var target = ev.target;
+        if (!target || !target.closest) return;
+
+        var spLink = target.closest('a.spotify-inline-link[data-spotify-url]');
+        if (spLink) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          var spUrl = spLink.getAttribute('data-spotify-url') || '';
+          if (isSafeHttpUrl(spUrl) && typeof window.launchSpotifyAppOrPlayStore === 'function') {
+            window.launchSpotifyAppOrPlayStore(spUrl, '', '');
+          }
+          return;
+        }
+
+        var routeLink = target.closest('a[data-route-action="1"]');
+        if (routeLink) {
+          ev.stopPropagation();
+          return;
+        }
+
+        var trBtn = target.closest('button[data-track-action]');
+        if (trBtn) {
+          var action = trBtn.getAttribute('data-track-action');
+          var msgIdx = parseInt(trBtn.getAttribute('data-msg-idx'), 10);
+          var trackIdx = parseInt(trBtn.getAttribute('data-track-idx'), 10);
+          if (!isNaN(msgIdx) && !isNaN(trackIdx)) {
+            if (action === 'preview' && typeof window.toggleTrackPreview === 'function') {
+              window.toggleTrackPreview(msgIdx, trackIdx, ev);
+            } else if (action === 'play' && typeof window.playSpotifyTrackDirect === 'function') {
+              window.playSpotifyTrackDirect(msgIdx, trackIdx, ev);
+            }
+          }
+        }
+      });
+
+      chatEl.addEventListener('dblclick', function (ev) {
+        var bubble = ev.target && ev.target.closest ? ev.target.closest('.msg-bubble[data-msg-idx]') : null;
+        if (!bubble) return;
+        var idx = parseInt(bubble.getAttribute('data-msg-idx'), 10);
+        if (!isNaN(idx)) window.toggleMessageStar(idx, ev);
+      });
+
+      chatEl.addEventListener('contextmenu', function (ev) {
+        var bubble = ev.target && ev.target.closest ? ev.target.closest('.msg-bubble[data-msg-idx]') : null;
+        if (!bubble) return;
+        var idx = parseInt(bubble.getAttribute('data-msg-idx'), 10);
+        if (!isNaN(idx)) window.openMsgContextMenu(ev, idx);
+      });
+
+      chatEl.addEventListener('touchstart', function (ev) {
+        var bubble = ev.target && ev.target.closest ? ev.target.closest('.msg-bubble[data-msg-idx]') : null;
+        if (!bubble) return;
+        var idx = parseInt(bubble.getAttribute('data-msg-idx'), 10);
+        if (!isNaN(idx)) {
+          window.handleMsgTouchStart({
+            target: ev.target,
+            touches: ev.touches,
+            currentTarget: bubble
+          }, idx);
+        }
+      }, { passive: true });
+
+      chatEl.addEventListener('touchmove', function (ev) {
+        window.handleMsgTouchMove(ev);
+      }, { passive: true });
+
+      chatEl.addEventListener('touchend', function () {
+        window.handleMsgTouchEnd();
+      }, { passive: true });
+    }
+
+    var suggestBox = document.getElementById('composer-suggestions');
+    if (suggestBox && !suggestBox.__kashinSuggestBound) {
+      suggestBox.__kashinSuggestBound = true;
+      suggestBox.addEventListener('mousedown', function (ev) {
+        if (ev.target && ev.target.closest && ev.target.closest('[data-suggest-idx]')) {
+          ev.preventDefault();
+        }
+      });
+      suggestBox.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-suggest-idx]') : null;
+        if (!btn) return;
+        var idx = parseInt(btn.getAttribute('data-suggest-idx'), 10);
+        if (!isNaN(idx)) window.selectComposerSuggestion(idx);
+      });
+    }
+
+    var strip = document.getElementById('attachment-preview-strip');
+    if (strip && !strip.__kashinAttBound) {
+      strip.__kashinAttBound = true;
+      strip.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-att-remove-idx]') : null;
+        if (!btn) return;
+        var idx = parseInt(btn.getAttribute('data-att-remove-idx'), 10);
+        if (!isNaN(idx)) window.removePendingAttachment(idx);
+      });
+    }
+  }
+
   window.renderChatMessages = function () {
+    ensureDelegatedListeners();
     var chatEl = document.getElementById('chat');
     if (!chatEl) return;
 
@@ -906,33 +1195,25 @@
       if (Array.isArray(item.images) && item.images.length > 0) {
         imgsHtml += '<div class="msg-images-grid">';
         for (var k = 0; k < item.images.length; k++) {
-          imgsHtml += '<img src="' + item.images[k] + '" alt="附件圖片" class="msg-attached-img">';
+          if (!isSafeImageSrc(item.images[k])) continue;
+          imgsHtml += '<img src="' + escapeAttr(item.images[k]) + '" alt="附件圖片" class="msg-attached-img">';
         }
         imgsHtml += '</div>';
       } else if (item.imageCount && item.imageCount > 0) {
-        imgsHtml += '<div class="star-tag">[雲端同步紀錄：附帶 ' + item.imageCount + ' 張圖片]</div>';
+        imgsHtml += '<div class="star-tag">[雲端同步紀錄：附帶 ' + escapeHtml(String(item.imageCount)) + ' 張圖片]</div>';
       }
 
-      var cleanedDisplay = String(item.content || '')
-        .replace(/\[(?:OPEN_APP|TOOL_CALL):[^\]]*\]/gi, '')
-        .trim();
-
-      var safeText = escapeHtml(cleanedDisplay)
-        .replace(/(https?:\/\/[^\s<）)」』】]+)/g, function (urlMatch) {
-          if (/spotify\.com|spotify\.link/i.test(urlMatch)) {
-            return '<a href="' + urlMatch + '" onclick="event.preventDefault();event.stopPropagation();launchSpotifyAppOrPlayStore(\'' + urlMatch.replace(/'/g, '') + '\',\'\',\'\')" style="color:#4ade80;text-decoration:underline;word-break:break-all;">' + urlMatch + '</a>';
-          }
-          return '<a href="' + urlMatch + '" target="_blank" rel="noopener noreferrer" style="color:#60a5fa;text-decoration:underline;word-break:break-all;">' + urlMatch + '</a>';
-        })
-        .replace(/\n/g, '<br>');
+      var cleanedDisplay = stripControlTags(item.content);
+      var safeText = linkifySafeText(cleanedDisplay);
 
       var routeActionsHtml = '';
       if (Array.isArray(item.routeActions) && item.routeActions.length > 0) {
         routeActionsHtml += '<div class="route-action-bar">';
         for (var rIdx = 0; rIdx < item.routeActions.length; rIdx++) {
           var act = item.routeActions[rIdx];
+          if (!act || !isSafeHttpUrl(act.url)) continue;
           var btnClass = act.isPrimary ? 'pill-btn compact-pill track-mini-btn maps-open' : 'pill-btn compact-pill track-mini-btn';
-          routeActionsHtml += '<a href="' + escapeHtml(act.url) + '" target="_blank" rel="noopener noreferrer" class="' + btnClass + '" onclick="event.stopPropagation()">'
+          routeActionsHtml += '<a href="' + escapeAttr(act.url) + '" target="_blank" rel="noopener noreferrer" class="' + btnClass + '" data-route-action="1">'
             + escapeHtml(act.label) + '</a>';
         }
         routeActionsHtml += '</div>';
@@ -945,12 +1226,14 @@
           var tr = item.tracks[tIdx];
           var isPlaylistItem = Boolean(tr.isPlaylist);
           var isThisPlaying = (currentPreviewKey === (idx + ':' + tIdx));
-          var previewBtnHtml = (!isPlaylistItem && tr.previewUrl)
-            ? '<button type="button" class="pill-btn compact-pill track-mini-btn' + (isThisPlaying ? ' previewing' : '') + '" onclick="toggleTrackPreview(' + idx + ',' + tIdx + ',event)">'
+          var previewBtnHtml = (!isPlaylistItem && tr.previewUrl && isSafeHttpUrl(tr.previewUrl))
+            ? '<button type="button" class="pill-btn compact-pill track-mini-btn' + (isThisPlaying ? ' previewing' : '') + '"'
+              + ' data-track-action="preview" data-msg-idx="' + idx + '" data-track-idx="' + tIdx + '">'
               + (isThisPlaying ? '⏹ 停止' : '▶ 試聽') + '</button>'
             : '';
           var playBtnLabel = isPlaylistItem ? '▶ 播放歌單' : '播放';
-          var playBtnHtml = '<button type="button" class="pill-btn compact-pill track-mini-btn spotify-open" onclick="playSpotifyTrackDirect(' + idx + ',' + tIdx + ',event)">' + playBtnLabel + '</button>';
+          var playBtnHtml = '<button type="button" class="pill-btn compact-pill track-mini-btn spotify-open"'
+            + ' data-track-action="play" data-msg-idx="' + idx + '" data-track-idx="' + tIdx + '">' + playBtnLabel + '</button>';
           var badgeHtml = isPlaylistItem
             ? '<span class="spotify-playlist-badge">已儲存歌單</span>'
             : (tr.spotifyTrackId ? '<span class="spotify-ready-badge">直撥就緒</span>' : '');
@@ -968,12 +1251,7 @@
       }
 
       html += '<div class="msg-row ' + roleClass + '">'
-        + '<div class="msg-bubble"'
-        + ' ontouchstart="handleMsgTouchStart(event,' + idx + ')"'
-        + ' ontouchmove="handleMsgTouchMove(event)"'
-        + ' ontouchend="handleMsgTouchEnd()"'
-        + ' oncontextmenu="openMsgContextMenu(event,' + idx + ')"'
-        + ' ondblclick="toggleMessageStar(' + idx + ',event)">'
+        + '<div class="msg-bubble" data-msg-idx="' + idx + '">'
         + starBadge + imgsHtml + '<div>' + safeText + '</div>' + routeActionsHtml + tracksHtml + '</div>'
         + '</div>';
     }
@@ -983,8 +1261,11 @@
   };
 
   /* =====================================================================
-     附件上傳壓縮與語音辨識輸入
+     附件上傳壓縮（含白底與文字白名單）與語音辨識輸入
      ===================================================================== */
+  var ALLOWED_TEXT_EXT_RE = /\.(?:txt|md|csv|json|xml|html|htm|css|js|ts|py|java|gs|log|ini|cfg|yaml|yml|sql|tsv|srt|vtt)$/i;
+  var ALLOWED_TEXT_MIME_RE = /^(?:text\/|application\/(?:json|xml|javascript|x-javascript))/i;
+
   window.triggerAttachmentUpload = function () {
     var fileInput = document.getElementById('file-upload-input');
     if (fileInput) {
@@ -1010,13 +1291,22 @@
           canvas.width = w;
           canvas.height = h;
           var ctx = canvas.getContext('2d');
+          // 預填白底，避免透明 PNG 轉 JPEG 後背景變黑
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
           ctx.drawImage(img, 0, 0, w, h);
           resolve(canvas.toDataURL('image/jpeg', 0.82));
         };
-        img.onerror = function () { resolve(ev.target.result); };
+        img.onerror = function () { resolve(null); };
         img.src = ev.target.result;
       };
-      reader.readAsDataURL(file);
+      reader.onerror = function () { resolve(null); };
+      reader.onabort = function () { resolve(null); };
+      try {
+        reader.readAsDataURL(file);
+      } catch (e) {
+        resolve(null);
+      }
     });
   }
 
@@ -1024,28 +1314,53 @@
     var files = e && e.target && e.target.files ? Array.from(e.target.files) : [];
     if (files.length === 0) return;
 
+    var addedCount = 0;
+    var skippedNames = [];
+
     for (var i = 0; i < files.length; i++) {
       var f = files[i];
-      if (f.type && f.type.indexOf('image/') === 0) {
+      var fType = String(f.type || '');
+      var fName = String(f.name || '');
+
+      if (fType.indexOf('image/') === 0) {
         var dataUrl = await compressImageFileToDataUrl(f);
-        state.pendingAttachments.push({
-          name: f.name,
-          mimeType: 'image/jpeg',
-          dataUrl: dataUrl,
-          isImage: true
-        });
-      } else {
+        if (dataUrl) {
+          state.pendingAttachments.push({
+            name: fName,
+            mimeType: 'image/jpeg',
+            dataUrl: dataUrl,
+            isImage: true
+          });
+          addedCount++;
+        } else {
+          skippedNames.push(fName);
+        }
+      } else if (ALLOWED_TEXT_MIME_RE.test(fType) || ALLOWED_TEXT_EXT_RE.test(fName)) {
         var textContent = await f.text().catch(function () { return ''; });
-        state.pendingAttachments.push({
-          name: f.name,
-          mimeType: f.type || 'text/plain',
-          textContent: textContent.slice(0, 12000),
-          isImage: false
-        });
+        if (textContent) {
+          state.pendingAttachments.push({
+            name: fName,
+            mimeType: fType || 'text/plain',
+            textContent: textContent.slice(0, 12000),
+            isImage: false
+          });
+          addedCount++;
+        } else {
+          skippedNames.push(fName);
+        }
+      } else {
+        skippedNames.push(fName);
       }
     }
+
     renderAttachmentPreviewStrip();
-    window.showToast('已加入 ' + files.length + ' 個附件');
+    if (addedCount > 0 && skippedNames.length === 0) {
+      window.showToast('已加入 ' + addedCount + ' 個附件');
+    } else if (addedCount > 0 && skippedNames.length > 0) {
+      window.showToast('已加入 ' + addedCount + ' 個附件（已略過不支援格式：' + skippedNames.join(', ') + '）');
+    } else {
+      window.showToast('僅支援圖片或純文字／程式檔案格式（.txt, .md, .csv, .json, .js 等）');
+    }
   };
 
   window.removePendingAttachment = function (idx) {
@@ -1054,6 +1369,7 @@
   };
 
   function renderAttachmentPreviewStrip() {
+    ensureDelegatedListeners();
     var strip = document.getElementById('attachment-preview-strip');
     if (!strip) return;
     if (state.pendingAttachments.length === 0) {
@@ -1063,15 +1379,15 @@
     }
     strip.style.display = 'flex';
     strip.innerHTML = state.pendingAttachments.map(function (att, idx) {
-      if (att.isImage) {
+      if (att.isImage && isSafeImageSrc(att.dataUrl)) {
         return '<div class="preview-thumb-card">'
-          + '<img src="' + att.dataUrl + '" alt="' + escapeHtml(att.name) + '">'
-          + '<button type="button" class="preview-remove-btn" onclick="removePendingAttachment(' + idx + ')" aria-label="移除">×</button>'
+          + '<img src="' + escapeAttr(att.dataUrl) + '" alt="' + escapeAttr(att.name) + '">'
+          + '<button type="button" class="preview-remove-btn" data-att-remove-idx="' + idx + '" aria-label="移除">×</button>'
           + '</div>';
       }
       return '<div class="preview-file-chip">'
         + '<span>' + escapeHtml(att.name) + '</span>'
-        + '<button type="button" class="preview-remove-btn" onclick="removePendingAttachment(' + idx + ')" aria-label="移除">×</button>'
+        + '<button type="button" class="preview-remove-btn" data-att-remove-idx="' + idx + '" aria-label="移除">×</button>'
         + '</div>';
     }).join('');
   }
@@ -1112,12 +1428,15 @@
     };
 
     speechRec.onresult = function (event) {
+      // 從 index 0 全量累加，避免 Android WebView / Chrome 推進 resultIndex 後遺失前段詞句
       var transcript = '';
-      for (var i = event.resultIndex; i < event.results.length; i++) {
+      for (var i = 0; i < event.results.length; i++) {
         transcript += event.results[i][0].transcript;
       }
       if (inputEl) {
-        inputEl.value = (baseText ? baseText + ' ' : '') + transcript;
+        inputEl.value = baseText
+          ? (transcript ? (baseText + ' ' + transcript) : baseText)
+          : transcript;
         window.handleComposerInputChange();
       }
     };
@@ -1142,34 +1461,48 @@
   };
 
   /* =====================================================================
-     多輪對話上下文組裝與多供應商 AI 備援呼叫引擎
+     多輪對話上下文組裝（確保角色交替）與多供應商 AI 備援呼叫引擎
      ===================================================================== */
-  function buildRecentConversationHistory(excludeLastCount) {
-    var limitIdx = Math.max(0, state.messages.length - (excludeLastCount || 0));
-    var slice = state.messages.slice(Math.max(0, limitIdx - 14), limitIdx);
-    var history = [];
+  function buildRecentConversationHistory(excludeOpts) {
+    var opts = (excludeOpts && typeof excludeOpts === 'object') ? excludeOpts : { excludeLastCount: Number(excludeOpts) || 0 };
+    var excludeLastCount = Number(opts.excludeLastCount || 0);
+    var excludeSet = [];
+    if (Array.isArray(opts.excludeMsgs)) excludeSet = opts.excludeMsgs;
+
+    var limitIdx = Math.max(0, state.messages.length - excludeLastCount);
+    var slice = state.messages.slice(Math.max(0, limitIdx - 16), limitIdx);
+    var rawTurns = [];
+
     for (var i = 0; i < slice.length; i++) {
       var m = slice[i];
       if (!m || !m.content) continue;
-      var cleanTxt = String(m.content).replace(/\[(?:OPEN_APP|TOOL_CALL):[^\]]*\]/gi, '').trim();
+      if (excludeSet.length > 0 && excludeSet.indexOf(m) !== -1) continue;
+      var cleanTxt = stripControlTags(m.content);
       if (!cleanTxt || cleanTxt === '正在處理與分析中...' || cleanTxt === '正在讀取與執行中...') continue;
-      history.push({
-        role: m.role === 'assistant' ? 'assistant' : 'user',
-        text: cleanTxt.slice(0, 1200)
-      });
+      var role = m.role === 'assistant' ? 'assistant' : 'user';
+      var text = cleanTxt.slice(0, 1200);
+      if (rawTurns.length > 0 && rawTurns[rawTurns.length - 1].role === role) {
+        rawTurns[rawTurns.length - 1].text += '\n\n' + text;
+      } else {
+        rawTurns.push({ role: role, text: text });
+      }
     }
-    return history.slice(-12);
+
+    // 確保對話開頭為 user，符合 Gemini 與多數嚴格 API 的輪替規範
+    while (rawTurns.length > 0 && rawTurns[0].role !== 'user') {
+      rawTurns.shift();
+    }
+    return rawTurns.slice(-12);
   }
 
   function sanitizeAiTextOutput(rawReply) {
-    return String(rawReply || '')
-      .replace(/\[(?:OPEN_APP|TOOL_CALL):[^\]]*\]/gi, '')
+    return stripControlTags(rawReply)
       .replace(/\*\*/g, '')
       .replace(/^\* /gm, '• ')
       .trim();
   }
 
-  async function callAiModel(userText, attachments, onProgress) {
+  async function callAiModel(userText, attachments, onProgress, options) {
     harvestAllAvailableKeys();
 
     var totalKeys = getTotalKeyCount();
@@ -1197,7 +1530,7 @@
       sysPrompt += '\n目前對話正在討論的導航目的地為：「' + state.lastRouteContext.destText + '」，出發地為：「' + (state.lastRouteContext.originText || '目前位置/住家') + '」。';
     }
 
-    var historyTurns = buildRecentConversationHistory(2);
+    var historyTurns = buildRecentConversationHistory(options || { excludeLastCount: 0 });
     var safeAtts = Array.isArray(attachments) ? attachments : [];
     var errorLogs = [];
 
@@ -1225,7 +1558,13 @@
           currentParts.push({ text: '【附件檔案：' + att.name + '】\n' + att.textContent });
         }
       }
-      geminiContents.push({ role: 'user', parts: currentParts });
+
+      // 避免連續兩個 user 訊息觸發 Gemini 400
+      if (geminiContents.length > 0 && geminiContents[geminiContents.length - 1].role === 'user') {
+        geminiContents[geminiContents.length - 1].parts = geminiContents[geminiContents.length - 1].parts.concat(currentParts);
+      } else {
+        geminiContents.push({ role: 'user', parts: currentParts });
+      }
 
       for (var k = 0; k < state.geminiKeys.length; k++) {
         var apiKey = state.geminiKeys[k];
@@ -1235,10 +1574,13 @@
           var modelName = geminiModels[m];
           if (onProgress) onProgress('正在連線 Gemini（' + modelName + '）...');
           try {
-            var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent?key=' + encodeURIComponent(apiKey);
+            var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelName) + ':generateContent';
             var resp = await fetchWithTimeout(url, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey
+              },
               body: JSON.stringify({
                 systemInstruction: { parts: [{ text: sysPrompt }] },
                 contents: geminiContents
@@ -1249,7 +1591,8 @@
               var errCode = (json && json.error && json.error.code) ? json.error.code : resp.status;
               var errMsg = (json && json.error && json.error.message) ? json.error.message : 'HTTP ' + resp.status;
               errorLogs.push(keyTag + ' [' + modelName + '][' + errCode + ']: ' + errMsg);
-              if (errCode === 400 || errCode === 403) {
+              if (errCode === 404) invalidateModelCache('gemini', 'discoveredGeminiModels');
+              if (isGeminiKeyFatalError(errCode, json, errMsg)) {
                 state.keyStatuses[apiKey] = { ok: false, msg: '❌ 失效：[' + errCode + '] ' + errMsg };
                 break;
               }
@@ -1290,7 +1633,11 @@
         content: historyTurns[oh].text
       });
     }
-    oaiMessages.push({ role: 'user', content: oaiUserText });
+    if (oaiMessages.length > 1 && oaiMessages[oaiMessages.length - 1].role === 'user') {
+      oaiMessages[oaiMessages.length - 1].content += '\n\n' + oaiUserText;
+    } else {
+      oaiMessages.push({ role: 'user', content: oaiUserText });
+    }
 
     for (var pIdx = 0; pIdx < PROVIDERS.length; pIdx++) {
       var prov = PROVIDERS[pIdx];
@@ -1322,6 +1669,7 @@
               return sanitizeAiTextOutput(res.reply);
             }
             errorLogs.push(tag + ' [' + curModel + '][' + res.status + ']: ' + res.error);
+            if (res.status === 404) invalidateModelCache(cfg.cacheKey, cfg.stateField);
             if (res.status === 401 || res.status === 402 || res.status === 403) {
               state.keyStatuses[curKey] = { ok: false, msg: '❌ 失效：[' + res.status + '] ' + res.error };
               break;
@@ -1341,7 +1689,7 @@
   }
 
   /* =====================================================================
-     地點別名正規化、反轉紀錄自動修復與導航入口防呆
+     地點別名正規化、反轉紀錄自動修復與導航入口防呆（保留收藏座標）
      ===================================================================== */
   function looksLikeAddress(str) {
     var s = String(str || '').trim();
@@ -1399,26 +1747,28 @@
       state.savedPlaces = fixed;
       persistStateToLocalVault();
       if (!skipPush && typeof window.pushCloudVault === 'function') {
-        window.pushCloudVault(false);
+        window.pushCloudVault(false, { replaceCollections: ['savedPlaces'] });
       }
     }
     return changed;
   }
 
+  // 純查詢包裝：不在讀取路徑觸發 repairSwappedSavedPlaces 寫入／同步副作用
   var origFindSavedPlaceByName = app.findSavedPlaceByName;
   if (typeof origFindSavedPlaceByName === 'function' && !origFindSavedPlaceByName.__kashinAliasPatched) {
     app.findSavedPlaceByName = function (name) {
-      repairSwappedSavedPlaces(false);
       var raw = String(name || '').trim();
       var norm = normalizeAliasName(raw);
-      for (var i = state.savedPlaces.length - 1; i >= 0; i--) {
-        var p = state.savedPlaces[i];
-        if (!p) continue;
-        var pn = String(p.name || '').trim();
-        var pa = String(p.address || '').trim();
-        if (pn === raw || pn === norm || normalizeAliasName(pn) === norm) {
-          if ((pa && !isProtectedAlias(pa)) || (p.lat != null && p.lng != null)) {
-            return p;
+      if (Array.isArray(state.savedPlaces)) {
+        for (var i = state.savedPlaces.length - 1; i >= 0; i--) {
+          var p = state.savedPlaces[i];
+          if (!p) continue;
+          var pn = String(p.name || '').trim();
+          var pa = String(p.address || '').trim();
+          if (pn === raw || pn === norm || normalizeAliasName(pn) === norm) {
+            if ((pa && !isProtectedAlias(pa)) || (p.lat != null && (p.lng != null || p.lon != null))) {
+              return p;
+            }
           }
         }
       }
@@ -1429,34 +1779,34 @@
 
   function resolveSavedPlaceInput(rawTarget) {
     var raw = String(rawTarget || '').trim();
-    if (!raw) return { resolved: '', label: '', missingAlias: '' };
-    repairSwappedSavedPlaces(false);
+    if (!raw) return { passValue: '', displayLabel: '', missingAlias: '' };
 
     var norm = normalizeAliasName(raw);
-    for (var i = state.savedPlaces.length - 1; i >= 0; i--) {
-      var p = state.savedPlaces[i];
-      if (!p) continue;
-      var pn = String(p.name || '').trim();
-      var pa = String(p.address || '').trim();
-      if (pn === raw || pn === norm || normalizeAliasName(pn) === norm) {
-        if (pa && !isProtectedAlias(pa)) {
-          return { resolved: pa, label: pn, missingAlias: '' };
-        }
-        if (p.lat != null && p.lng != null) {
-          return { resolved: String(p.lat) + ',' + String(p.lng), label: pn, missingAlias: '' };
+    if (Array.isArray(state.savedPlaces)) {
+      for (var i = state.savedPlaces.length - 1; i >= 0; i--) {
+        var p = state.savedPlaces[i];
+        if (!p) continue;
+        var pn = String(p.name || '').trim();
+        var pa = String(p.address || '').trim();
+        if (pn === raw || pn === norm || normalizeAliasName(pn) === norm) {
+          if ((pa && !isProtectedAlias(pa)) || (p.lat != null && (p.lng != null || p.lon != null))) {
+            // 保留已儲存地點名稱往下傳，讓 app-services.js 直接命中收藏座標與顯示標籤
+            return { passValue: pn, displayLabel: pn, missingAlias: '' };
+          }
         }
       }
     }
     if (typeof origFindSavedPlaceByName === 'function') {
       var found = origFindSavedPlaceByName(norm) || origFindSavedPlaceByName(raw);
-      if (found && found.address && !isProtectedAlias(found.address)) {
-        return { resolved: String(found.address).trim(), label: String(found.name || norm).trim(), missingAlias: '' };
+      if (found && ((found.address && !isProtectedAlias(found.address)) || (found.lat != null && (found.lng != null || found.lon != null)))) {
+        var fName = String(found.name || norm).trim();
+        return { passValue: fName, displayLabel: fName, missingAlias: '' };
       }
     }
     if (isProtectedAlias(norm) && !looksLikeAddress(raw)) {
-      return { resolved: '', label: norm, missingAlias: norm };
+      return { passValue: '', displayLabel: norm, missingAlias: norm };
     }
-    return { resolved: raw, label: raw, missingAlias: '' };
+    return { passValue: raw, displayLabel: raw, missingAlias: '' };
   }
 
   var origExecuteRealRouteFlow = window.executeRealRouteFlow;
@@ -1466,22 +1816,24 @@
       var dRes = resolveSavedPlaceInput(dest);
       if (dRes.missingAlias || oRes.missingAlias) {
         var miss = dRes.missingAlias || oRes.missingAlias;
-        if (rawPrompt) state.messages.push({ role: 'user', content: rawPrompt, timestamp: Date.now() });
+        if (rawPrompt) state.messages.push({ id: makeMsgId(), role: 'user', content: rawPrompt, timestamp: Date.now() });
         state.messages.push({
+          id: makeMsgId(),
           role: 'assistant',
           content: '尚未設定「' + miss + '」的有效地址，已避免誤導航到其他縣市。\n請先輸入：把「' + miss + '」設為 你的完整縣市區路名門牌',
           timestamp: Date.now()
         });
+        persistStateToLocalVault();
         window.renderChatMessages();
         window.pushCloudVault(false);
         return;
       }
       state.lastRouteContext = {
-        originText: oRes.resolved || origin || '',
-        destText: dRes.resolved || dest || '',
+        originText: oRes.passValue || origin || '',
+        destText: dRes.passValue || dest || '',
         mode: mode || 'driving'
       };
-      return origExecuteRealRouteFlow(oRes.resolved, dRes.resolved, mode, rawPrompt);
+      return origExecuteRealRouteFlow(oRes.passValue, dRes.passValue, mode, rawPrompt);
     };
     window.executeRealRouteFlow.__kashinAliasPatched = true;
   }
@@ -1557,9 +1909,13 @@
       if (/^(?:定位已開|已開定位|定位好了|重新定位)$/.test(clean)) {
         return { origin: '', dest: state.lastRouteContext.destText, mode: state.lastRouteContext.mode || 'driving' };
       }
-      var savedDestMatch = app.findSavedPlaceByName(clean);
-      if (savedDestMatch || /(?:車站|機場|大學|醫院|百貨|公園|市場|夜市|老街|交流道|路|街|號)$/.test(clean)) {
-        return { origin: state.lastRouteContext.originText || '', dest: clean, mode: state.lastRouteContext.mode || 'driving' };
+      // 收緊追問目的地條件，避免「今天幾號」「幾月幾號」等一般問句誤觸發導航
+      var isQuestionLike = /[?？]|幾號|幾月|什麼|哪裡|哪個|怎麼|為何|為什麼|多少|是不是|能不能|可以嗎|嗎$|呢$/.test(clean);
+      if (!isQuestionLike && clean.length <= 24) {
+        var savedDestMatch = app.findSavedPlaceByName(clean);
+        if (savedDestMatch || /(?:車站|機場|大學|醫院|百貨|公園|市場|夜市|老街|交流道|路|街|\d+號)$/.test(clean)) {
+          return { origin: state.lastRouteContext.originText || '', dest: clean, mode: state.lastRouteContext.mode || 'driving' };
+        }
       }
     }
 
@@ -1586,8 +1942,9 @@
           inputEl.value = '';
           window.autoResizeComposerInput();
         }
-        state.messages.push({ role: 'user', content: rawText, timestamp: Date.now() });
-        state.messages.push({ role: 'assistant', content: pendingReply, timestamp: Date.now() });
+        state.messages.push({ id: makeMsgId(), role: 'user', content: rawText, timestamp: Date.now() });
+        state.messages.push({ id: makeMsgId(), role: 'assistant', content: pendingReply, timestamp: Date.now() });
+        persistStateToLocalVault();
         window.renderChatMessages();
         window.pushCloudVault(false);
         return;
@@ -1671,15 +2028,16 @@
           return true;
         });
         state.savedPlaces.push({ name: pName, address: pAddr, category: '常用地點' });
-        persistStateToLocalVault();
-        state.messages.push({ role: 'user', content: rawText, timestamp: Date.now() });
+        state.messages.push({ id: makeMsgId(), role: 'user', content: rawText, timestamp: Date.now() });
         state.messages.push({
+          id: makeMsgId(),
           role: 'assistant',
           content: '已儲存地點「' + pName + '」：' + pAddr + '（已同步至雲端，之後可直接說「我要回家」、「我要去' + pName + '」或「從' + pName + '到...」）。',
           timestamp: Date.now()
         });
+        persistStateToLocalVault();
         window.renderChatMessages();
-        window.pushCloudVault(false);
+        window.pushCloudVault(false, { replaceCollections: ['savedPlaces'] });
         return;
       }
 
@@ -1709,49 +2067,64 @@
     renderAttachmentPreviewStrip();
 
     var imageUrls = currentAtts.filter(function (a) { return a.isImage; }).map(function (a) { return a.dataUrl; });
-    state.messages.push({
+    var userMsgObj = {
+      id: makeMsgId(),
       role: 'user',
       content: rawText || ('已傳送 ' + imageUrls.length + ' 張圖片'),
       images: imageUrls,
       timestamp: Date.now()
-    });
+    };
+    state.messages.push(userMsgObj);
 
-    var thinkingIdx = state.messages.length;
-    state.messages.push({
+    var thinkingMsg = {
+      id: makeMsgId(),
       role: 'assistant',
       content: '正在處理與分析中...',
       timestamp: Date.now()
-    });
+    };
+    state.messages.push(thinkingMsg);
     window.renderChatMessages();
 
     try {
-      var replyText = await callAiModel(rawText, currentAtts, function (statusLine) {
-        if (state.messages[thinkingIdx]) {
-          state.messages[thinkingIdx].content = statusLine;
-          window.renderChatMessages();
-        }
-      });
-      state.messages[thinkingIdx] = {
-        role: 'assistant',
-        content: replyText,
-        timestamp: Date.now()
-      };
+      var replyText = await callAiModel(
+        rawText,
+        currentAtts,
+        function (statusLine) {
+          if (state.messages.indexOf(thinkingMsg) !== -1) {
+            thinkingMsg.content = statusLine;
+            window.renderChatMessages();
+          }
+        },
+        { excludeMsgs: [userMsgObj, thinkingMsg] }
+      );
+      if (state.messages.indexOf(thinkingMsg) !== -1) {
+        thinkingMsg.content = replyText;
+        thinkingMsg.timestamp = Date.now();
+      }
     } catch (err) {
-      state.messages[thinkingIdx] = {
-        role: 'assistant',
-        content: '執行發生錯誤：' + String(err && err.message ? err.message : err),
-        timestamp: Date.now()
-      };
+      if (state.messages.indexOf(thinkingMsg) !== -1) {
+        thinkingMsg.content = '執行發生錯誤：' + String(err && err.message ? err.message : err);
+        thinkingMsg.timestamp = Date.now();
+      }
     } finally {
       state.isSending = false;
+      persistStateToLocalVault();
       window.renderChatMessages();
       window.pushCloudVault(false);
     }
   };
   window.sendMessage = window.handleUnifiedSendMessage;
 
+  /* 初始化委派監聽 */
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', ensureDelegatedListeners, { once: true });
+  } else {
+    ensureDelegatedListeners();
+  }
+
   /* 掛載給其他模組呼叫的 AI 與地點修復介面 */
   app.probeSingleKey = probeSingleKey;
   app.callAiModel = callAiModel;
   app.repairSwappedSavedPlaces = repairSwappedSavedPlaces;
+  app.buildMessageKey = buildMessageKey;
 })();
