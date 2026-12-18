@@ -1615,4 +1615,818 @@
 
       for (var k = 0; k < state.geminiKeys.length; k++) {
         var apiKey = state.geminiKeys[k];
-        var keyTag = 'Gemini #' + (k +
+        var keyTag = 'Gemini #' + (k + 1) + ' (' + apiKey.slice(0, 6) + '..' + apiKey.slice(-4) + ')';
+        var geminiModels = await getGeminiCandidateModels(apiKey);
+        for (var m = 0; m < geminiModels.length; m++) {
+          var modelName = geminiModels[m];
+          if (onProgress) onProgress('正在連線 Gemini（' + modelName + '）...');
+          try {
+            var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelName) + ':generateContent';
+            var resp = await fetchWithTimeout(url, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey
+              },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: sysPrompt }] },
+                contents: geminiContents
+              })
+            }, 12000);
+            var json = await resp.json().catch(function () { return {}; });
+            if (!resp.ok || (json && json.error)) {
+              var errCode = (json && json.error && json.error.code) ? json.error.code : resp.status;
+              var errMsg = (json && json.error && json.error.message) ? json.error.message : 'HTTP ' + resp.status;
+              errorLogs.push(keyTag + ' [' + modelName + '][' + errCode + ']: ' + errMsg);
+              if (errCode === 404) invalidateModelCache('gemini', 'discoveredGeminiModels');
+              if (isGeminiKeyFatalError(errCode, json, errMsg)) {
+                state.keyStatuses[apiKey] = { ok: false, msg: '❌ 失效：[' + errCode + '] ' + errMsg };
+                break;
+              }
+              continue;
+            }
+            var reply = json && json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts
+              ? json.candidates[0].content.parts.map(function (p) { return p.text || ''; }).join('')
+              : '';
+            if (reply) {
+              state.keyStatuses[apiKey] = { ok: true, model: modelName, msg: '✅ 有效可用（' + modelName + '）' };
+              return sanitizeAiTextOutput(reply);
+            }
+          } catch (e) {
+            errorLogs.push(keyTag + ' [' + modelName + ']: ' + String(e && e.message ? e.message : e));
+          }
+        }
+      }
+    }
+
+    var textChunks = [userText || '你好'];
+    var imgFallbackCount = 0;
+    for (var ta = 0; ta < safeAtts.length; ta++) {
+      if (safeAtts[ta].isImage) {
+        imgFallbackCount++;
+      } else if (safeAtts[ta].textContent) {
+        textChunks.push('【附件檔案：' + safeAtts[ta].name + '】\n' + safeAtts[ta].textContent);
+      }
+    }
+    if (imgFallbackCount > 0) {
+      textChunks.push('（系統提示：使用者另附 ' + imgFallbackCount + ' 張圖片，目前備援通道僅解析文字內容。）');
+    }
+    var oaiUserText = textChunks.join('\n\n');
+
+    var oaiMessages = [{ role: 'system', content: sysPrompt }];
+    for (var oh = 0; oh < historyTurns.length; oh++) {
+      oaiMessages.push({
+        role: historyTurns[oh].role === 'assistant' ? 'assistant' : 'user',
+        content: historyTurns[oh].text
+      });
+    }
+    if (oaiMessages.length > 1 && oaiMessages[oaiMessages.length - 1].role === 'user') {
+      oaiMessages[oaiMessages.length - 1].content += '\n\n' + oaiUserText;
+    } else {
+      oaiMessages.push({ role: 'user', content: oaiUserText });
+    }
+
+    for (var pIdx = 0; pIdx < PROVIDERS.length; pIdx++) {
+      var prov = PROVIDERS[pIdx];
+      if (prov.type === 'Gemini') continue;
+      var keysArr = state[prov.stateKey] || [];
+      if (keysArr.length === 0) continue;
+      var cfg = getOpenAiProviderConfig(prov.type);
+      if (!cfg) continue;
+
+      for (var kIdx = 0; kIdx < keysArr.length; kIdx++) {
+        var curKey = keysArr[kIdx];
+        var tag = cfg.label + ' #' + (kIdx + 1) + ' (' + curKey.slice(0, 6) + '..' + curKey.slice(-4) + ')';
+        var modelList = await cfg.getModels(curKey);
+        for (var mIdx = 0; mIdx < modelList.length; mIdx++) {
+          var curModel = modelList[mIdx];
+          if (onProgress) onProgress('正在切換 ' + cfg.label + ' 備援（' + curModel + '）...');
+          try {
+            var res = await callOpenAiCompatibleChat({
+              endpoint: cfg.endpoint,
+              apiKey: curKey,
+              model: curModel,
+              messages: oaiMessages,
+              extraHeaders: cfg.extraHeaders,
+              timeoutMs: 15000
+            });
+            if (res.ok) {
+              var usedModel = res.actualModel || curModel;
+              state.keyStatuses[curKey] = { ok: true, model: usedModel, msg: '✅ 有效可用（' + usedModel + '）' };
+              return sanitizeAiTextOutput(res.reply);
+            }
+            errorLogs.push(tag + ' [' + curModel + '][' + res.status + ']: ' + res.error);
+            if (res.status === 404) invalidateModelCache(cfg.cacheKey, cfg.stateField);
+            if (res.status === 401 || res.status === 402 || res.status === 403) {
+              state.keyStatuses[curKey] = { ok: false, msg: '❌ 失效：[' + res.status + '] ' + res.error };
+              break;
+            }
+            if (prov.type === 'OpenRouter' && (res.limitSource === 'openrouter_free_tier_per_minute' || /free-models-per-day/i.test(res.rawError || res.error))) {
+              state.keyStatuses[curKey] = { ok: null, rateLimited: true, msg: '⚠️ 金鑰有效（暫時限流）：[' + res.status + '] ' + res.error };
+              break;
+            }
+          } catch (e) {
+            errorLogs.push(tag + ' [' + curModel + ']: ' + String(e && e.message ? e.message : e));
+          }
+        }
+      }
+    }
+
+    return '已嘗試 ' + totalKeys + ' 組 API 金鑰，但未能取得回覆：\n' + errorLogs.join('\n');
+  }
+
+  /* =====================================================================
+     地點別名正規化、反轉紀錄自動修復與導航入口防呆（保留收藏座標）
+     ===================================================================== */
+  function looksLikeAddress(str) {
+    var s = String(str || '').trim();
+    if (!s) return false;
+    if (/\d+\s*(?:號|樓|巷|弄|段)/.test(s)) return true;
+    if (/(?:路|街|大道).{0,6}\d/.test(s)) return true;
+    if (/(?:市|縣).{1,5}(?:區|鄉|鎮)/.test(s)) return true;
+    return false;
+  }
+
+  function normalizeAliasName(raw) {
+    var s = String(raw || '').trim();
+    if (/^(?:家|家裡|家裏|我家|住家|我住家)$/.test(s)) return '住家';
+    if (/^(?:公司|辦公室|上班地方)$/.test(s)) return '公司';
+    return s;
+  }
+
+  function isProtectedAlias(name) {
+    return /^(?:住家|家|家裡|家裏|我家|公司|辦公室|學校|宿舍|老家)$/.test(String(name || '').trim());
+  }
+
+  function repairSwappedSavedPlaces(skipPush) {
+    if (!Array.isArray(state.savedPlaces) || state.savedPlaces.length === 0) return false;
+    var changed = false;
+    var seen = {};
+    var fixed = [];
+    for (var i = 0; i < state.savedPlaces.length; i++) {
+      var p = state.savedPlaces[i];
+      if (!p) continue;
+      var nm = String(p.name || '').trim();
+      var ad = String(p.address || '').trim();
+      if (!nm && !ad) {
+        changed = true;
+        continue;
+      }
+      if (looksLikeAddress(nm) && !looksLikeAddress(ad) && ad.length <= 16) {
+        var tmp = nm;
+        nm = normalizeAliasName(ad);
+        ad = tmp;
+        changed = true;
+      }
+      if (isProtectedAlias(nm) && (!ad || isProtectedAlias(ad)) && !(p.lat != null && p.lng != null)) {
+        changed = true;
+        continue;
+      }
+      var dedupKey = nm + '|' + ad;
+      if (seen[dedupKey]) {
+        changed = true;
+        continue;
+      }
+      seen[dedupKey] = true;
+      fixed.push(Object.assign({}, p, { name: nm, address: ad }));
+    }
+    if (changed) {
+      state.savedPlaces = fixed;
+      persistStateToLocalVault();
+      if (!skipPush && typeof window.pushCloudVault === 'function') {
+        window.pushCloudVault(false, { replaceCollections: ['savedPlaces'] });
+      }
+    }
+    return changed;
+  }
+
+  // 純查詢包裝：不在讀取路徑觸發 repairSwappedSavedPlaces 寫入／同步副作用
+  var origFindSavedPlaceByName = app.findSavedPlaceByName;
+  if (typeof origFindSavedPlaceByName === 'function' && !origFindSavedPlaceByName.__kashinAliasPatched) {
+    app.findSavedPlaceByName = function (name) {
+      var raw = String(name || '').trim();
+      var norm = normalizeAliasName(raw);
+      if (Array.isArray(state.savedPlaces)) {
+        for (var i = state.savedPlaces.length - 1; i >= 0; i--) {
+          var p = state.savedPlaces[i];
+          if (!p) continue;
+          var pn = String(p.name || '').trim();
+          var pa = String(p.address || '').trim();
+          if (pn === raw || pn === norm || normalizeAliasName(pn) === norm) {
+            if ((pa && !isProtectedAlias(pa)) || (p.lat != null && (p.lng != null || p.lon != null))) {
+              return p;
+            }
+          }
+        }
+      }
+      return origFindSavedPlaceByName(norm) || origFindSavedPlaceByName(raw);
+    };
+    app.findSavedPlaceByName.__kashinAliasPatched = true;
+  }
+
+  function resolveSavedPlaceInput(rawTarget) {
+    var raw = String(rawTarget || '').trim();
+    if (!raw) return { passValue: '', displayLabel: '', missingAlias: '' };
+
+    var norm = normalizeAliasName(raw);
+    if (Array.isArray(state.savedPlaces)) {
+      for (var i = state.savedPlaces.length - 1; i >= 0; i--) {
+        var p = state.savedPlaces[i];
+        if (!p) continue;
+        var pn = String(p.name || '').trim();
+        var pa = String(p.address || '').trim();
+        if (pn === raw || pn === norm || normalizeAliasName(pn) === norm) {
+          if ((pa && !isProtectedAlias(pa)) || (p.lat != null && (p.lng != null || p.lon != null))) {
+            // 保留已儲存地點名稱往下傳，讓 app-services.js 直接命中收藏座標與顯示標籤
+            return { passValue: pn, displayLabel: pn, missingAlias: '' };
+          }
+        }
+      }
+    }
+    if (typeof origFindSavedPlaceByName === 'function') {
+      var found = origFindSavedPlaceByName(norm) || origFindSavedPlaceByName(raw);
+      if (found && ((found.address && !isProtectedAlias(found.address)) || (found.lat != null && (found.lng != null || found.lon != null)))) {
+        var fName = String(found.name || norm).trim();
+        return { passValue: fName, displayLabel: fName, missingAlias: '' };
+      }
+    }
+    if (isProtectedAlias(norm) && !looksLikeAddress(raw)) {
+      return { passValue: '', displayLabel: norm, missingAlias: norm };
+    }
+    return { passValue: raw, displayLabel: raw, missingAlias: '' };
+  }
+
+  var origExecuteRealRouteFlow = window.executeRealRouteFlow;
+  if (typeof origExecuteRealRouteFlow === 'function' && !origExecuteRealRouteFlow.__kashinAliasPatched) {
+    window.executeRealRouteFlow = function (origin, dest, mode, rawPrompt) {
+      var oRes = resolveSavedPlaceInput(origin);
+      var dRes = resolveSavedPlaceInput(dest);
+      if (dRes.missingAlias || oRes.missingAlias) {
+        var miss = dRes.missingAlias || oRes.missingAlias;
+        if (rawPrompt) state.messages.push({ id: makeMsgId(), role: 'user', content: rawPrompt, timestamp: Date.now() });
+        state.messages.push({
+          id: makeMsgId(),
+          role: 'assistant',
+          content: '尚未設定「' + miss + '」的有效地址，已避免誤導航到其他縣市。\n請先輸入：把「' + miss + '」設為 你的完整縣市區路名門牌',
+          timestamp: Date.now()
+        });
+        persistStateToLocalVault();
+        window.renderChatMessages();
+        window.pushCloudVault(false);
+        return;
+      }
+      state.lastRouteContext = {
+        originText: oRes.passValue || origin || '',
+        destText: dRes.passValue || dest || '',
+        mode: mode || 'driving'
+      };
+      return origExecuteRealRouteFlow(oRes.passValue, dRes.passValue, mode, rawPrompt);
+    };
+    window.executeRealRouteFlow.__kashinAliasPatched = true;
+  }
+
+  /* =====================================================================
+     免 API 郵箱指令解析與自然語言意圖分流
+     ===================================================================== */
+  function matchPendingFeatureNotice(rawText) {
+    var clean = String(rawText || '').trim();
+    if (/^設定鬧鐘(?:\s|$)/.test(clean)) {
+      return '「直接寫入系統鬧鐘 App」排定於第 3 部分實作（目前尚未串接系統鬧鐘介面）。\n提示詞選單與全功能標籤點擊送出功能已可正常運作；後續完成第 3 部分時將接上鬧鐘儲存與 Android 系統鬧鐘喚起。';
+    }
+    if (/^設定天氣通知(?:\s|$)/.test(clean)) {
+      return '「定時天氣系統推播通知」排定於第 3 部分實作（需啟用排程通知機制並確認天氣 API）。';
+    }
+    if (/^新增日曆行程$/.test(clean)) {
+      return '「直接選擇時間並寫入 Google 日曆」排定於第 3 部分實作（目前可先使用「讀取綁定日曆」查看現有連結行程）。';
+    }
+    if (/^地圖依洲國家分類$/.test(clean)) {
+      return '「Google Maps 帳戶收藏讀取與 洲 → 國家 → 縣市 分類」排定於第 3 部分實作（目前可先使用「讀取地圖資料」檢視已儲存地點）。';
+    }
+    return '';
+  }
+
+  function findLinkedMailAccountIndex(query) {
+    var q = String(query || '').trim().toLowerCase();
+    var accounts = Array.isArray(state.mailAccounts) ? state.mailAccounts : [];
+    if (!q || accounts.length === 0) return -1;
+    for (var i = 0; i < accounts.length; i++) {
+      var a = accounts[i];
+      if (!a) continue;
+      var hay = (String(a.label || '') + ' ' + String(a.email || '') + ' ' + String(a.provider || '')).toLowerCase();
+      if (String(a.label || '').trim().toLowerCase() === q || String(a.email || '').trim().toLowerCase() === q) {
+        return i;
+      }
+      if (hay.indexOf(q) !== -1) return i;
+    }
+    return -1;
+  }
+
+  function getDefaultWebInboxUrl(providerKey) {
+    var p = String(providerKey || '').toLowerCase();
+    if (p.indexOf('gmail') !== -1) return { label: 'Gmail 收件匣', url: 'https://mail.google.com/mail/' };
+    if (p.indexOf('outlook') !== -1) return { label: 'Outlook 收件匣', url: 'https://outlook.live.com/mail/0/' };
+    if (p.indexOf('yahoo') !== -1) return { label: 'Yahoo Mail 收件匣', url: 'https://mail.yahoo.com/' };
+    if (p.indexOf('icloud') !== -1) return { label: 'iCloud Mail 收件匣', url: 'https://www.icloud.com/mail/' };
+    return null;
+  }
+
+  function parseMailComposeCommand(rawText) {
+    var clean = String(rawText || '').trim();
+    var m = clean.match(/^(?:幫我)?(?:寫信給|寄信給|發信給|傳信給|寫信|寄信)(?:\s|$|[:：])(.*)$/i);
+    if (!m) return null;
+    var rest = String(m[1] || '').trim();
+    if (!rest) return { openModalOnly: true };
+
+    var emailMatch = rest.match(/([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})/);
+    var toEmail = emailMatch ? emailMatch[1] : '';
+
+    var subject = '';
+    var body = '';
+    var subIdx = rest.search(/(?:主旨|標題)\s*[:：\s]/);
+    var bodyIdx = rest.search(/(?:內文|內容|正文)\s*[:：\s]/);
+
+    if (subIdx !== -1) {
+      var subSlice = (bodyIdx !== -1 && bodyIdx > subIdx) ? rest.slice(subIdx, bodyIdx) : rest.slice(subIdx);
+      subject = subSlice.replace(/^(?:主旨|標題)\s*[:：\s]*/, '').trim();
+    }
+    if (bodyIdx !== -1) {
+      var bodySlice = (subIdx !== -1 && subIdx > bodyIdx) ? rest.slice(bodyIdx, subIdx) : rest.slice(bodyIdx);
+      body = bodySlice.replace(/^(?:內文|內容|正文)\s*[:：\s]*/, '').trim();
+    }
+
+    return {
+      openModalOnly: false,
+      to: toEmail,
+      subject: subject,
+      body: body,
+      rawRest: rest
+    };
+  }
+
+  function parseNaturalRouteIntent(rawText) {
+    var clean = String(rawText || '').trim();
+    var detectMode = function (s) {
+      if (/火車|高鐵|捷運|公車|大眾運輸|客運/.test(s)) return 'transit';
+      if (/步行|走路/.test(s)) return 'walking';
+      return 'driving';
+    };
+
+    var fromToMatch = clean.match(/^(?:請規劃|幫我查|查詢)?\s*(?:從|由)\s*[「『]?([^」』，,。？?]+?)[」』]?\s*(?:到|往|去|回)\s*[「『]?([^」』，,。？?]+?)[」』]?(?:的.*)?$/);
+    if (fromToMatch && fromToMatch[1] && fromToMatch[2]) {
+      return {
+        origin: normalizeAliasName(fromToMatch[1].trim()),
+        dest: normalizeAliasName(fromToMatch[2].trim()),
+        mode: detectMode(clean)
+      };
+    }
+
+    var goHomeMatch = clean.match(/^(?:搭火車|坐火車|開車|騎車|走路|步行)?\s*(?:我要|我想|幫我|帶我|請帶我)?\s*(?:導航)?\s*(?:回|去)\s*[「『]?((?:住家|家裡|家裏|我家|家|公司|辦公室|學校|宿舍|老家))[」』]?(?:[，,。？?].*)?$/);
+    if (goHomeMatch && goHomeMatch[1]) {
+      return {
+        origin: '',
+        dest: normalizeAliasName(goHomeMatch[1]),
+        mode: detectMode(clean)
+      };
+    }
+
+    var goToMatch = clean.match(/^(?:我要去|帶我去|導航到|導航至|前往|往)\s*[「『]?([^」』，,。？?]+?)[」』]?(?:[，,。].*)?$/);
+    if (goToMatch && goToMatch[1]) {
+      return {
+        origin: '',
+        dest: normalizeAliasName(goToMatch[1].trim()),
+        mode: detectMode(clean)
+      };
+    }
+
+    if (state.lastRouteContext && state.lastRouteContext.destText) {
+      if (/^(?:搭火車|坐火車|火車|高鐵|大眾運輸|公車|捷運)呢?[？?]?$/.test(clean)) {
+        return { origin: state.lastRouteContext.originText || '', dest: state.lastRouteContext.destText, mode: 'transit' };
+      }
+      if (/^(?:步行|走路)呢?[？?]?$/.test(clean)) {
+        return { origin: state.lastRouteContext.originText || '', dest: state.lastRouteContext.destText, mode: 'walking' };
+      }
+      if (/^(?:開車|騎車)呢?[？?]?$/.test(clean)) {
+        return { origin: state.lastRouteContext.originText || '', dest: state.lastRouteContext.destText, mode: 'driving' };
+      }
+      if (/^(?:定位已開|已開定位|定位好了|重新定位)$/.test(clean)) {
+        return { origin: '', dest: state.lastRouteContext.destText, mode: state.lastRouteContext.mode || 'driving' };
+      }
+      // 收緊追問目的地條件，避免「今天幾號」「幾月幾號」等一般問句誤觸發導航
+      var isQuestionLike = /[?？]|幾號|幾月|什麼|哪裡|哪個|怎麼|為何|為什麼|多少|是不是|能不能|可以嗎|嗎$|呢$/.test(clean);
+      if (!isQuestionLike && clean.length <= 24) {
+        var savedDestMatch = app.findSavedPlaceByName(clean);
+        if (savedDestMatch || /(?:車站|機場|大學|醫院|百貨|公園|市場|夜市|老街|交流道|路|街|\d+號)$/.test(clean)) {
+          return { origin: state.lastRouteContext.originText || '', dest: clean, mode: state.lastRouteContext.mode || 'driving' };
+        }
+      }
+    }
+
+    return null;
+  }
+
+  window.handleUnifiedSendMessage = async function () {
+    window.hideComposerSuggestions();
+    if (state.isSending) return;
+    var inputEl = document.getElementById('input');
+    var rawText = inputEl ? String(inputEl.value || '').trim() : '';
+    var currentAtts = Array.isArray(state.pendingAttachments) ? state.pendingAttachments.slice() : [];
+
+    if (!rawText && currentAtts.length === 0) {
+      window.showToast('請輸入訊息或選擇圖片');
+      return;
+    }
+
+    // 0. 尚未實作之第 3 部分快捷詞，給予明確進度回覆避免 AI 誤答
+    if (currentAtts.length === 0) {
+      var pendingReply = matchPendingFeatureNotice(rawText);
+      if (pendingReply) {
+        clearComposerInput(inputEl);
+        state.messages.push({ id: makeMsgId(), role: 'user', content: rawText, timestamp: Date.now() });
+        state.messages.push({ id: makeMsgId(), role: 'assistant', content: pendingReply, timestamp: Date.now() });
+        persistStateToLocalVault();
+        window.renderChatMessages();
+        window.pushCloudVault(false);
+        return;
+      }
+    }
+
+    // 1. Spotify 項目代號選擇
+    if (currentAtts.length === 0 && Array.isArray(state.pendingSpotifyResults) && state.pendingSpotifyResults.length > 0) {
+      var codeMatch = rawText.match(/^(?:選|選擇|播放|點播|代號|第)?\s*#?\s*(\d{1,2})\s*(?:號|首|項|組)?$/i);
+      if (codeMatch) {
+        clearComposerInput(inputEl);
+        app.handleSpotifyCodeSelection(parseInt(codeMatch[1], 10), rawText);
+        return;
+      }
+    }
+
+    if (currentAtts.length === 0) {
+      // 2. 「Hello KA」系統捷徑與喚醒入口（免 API）
+      if (/^(?:hello\s*ka\s*(?:喚醒|捷徑|設定|網址|入口|語音)|ka\s*(?:喚醒|捷徑)|喚醒捷徑|語音喚醒(?:設定|捷徑)?|系統捷徑|開啟喚醒捷徑)$/i.test(rawText)) {
+        clearComposerInput(inputEl);
+        if (typeof window.openWakeShortcutModal === 'function') window.openWakeShortcutModal();
+        return;
+      }
+      if (/^(?:hello\s*ka|哈囉\s*ka)[!！。,.]?$/i.test(rawText)) {
+        clearComposerInput(inputEl);
+        var sampleWake = (typeof window.getWakeShortcutUrls === 'function') ? window.getWakeShortcutUrls().voiceEntry : '';
+        state.messages.push({ id: makeMsgId(), role: 'user', content: rawText, timestamp: Date.now() });
+        state.messages.push({
+          id: makeMsgId(),
+          role: 'assistant',
+          content: '【Hello KA 免 API 喚醒說明】\n'
+            + '網頁基於瀏覽器安全限制無法背景常駐聽取喚醒詞；請透過系統捷徑網址開啟本頁並帶入語音入口或預填指令（不會自動執行，須確認後送出）：\n'
+            + (sampleWake ? ('• 語音入口網址：' + sampleWake + '\n') : '')
+            + '可點擊上方「全功能中心」或輸入「Hello KA 喚醒捷徑」複製內建與自訂捷徑網址。',
+          timestamp: Date.now()
+        });
+        persistStateToLocalVault();
+        window.renderChatMessages();
+        window.pushCloudVault(false);
+        return;
+      }
+
+      // 3. 多郵箱帳號連結、狀態摘要、切換收件匣與寫信跳轉（免 API）
+      if (/^(?:查看郵箱通知設定|郵箱通知設定|郵箱通知|郵箱設定|查看郵箱|查看信箱|我的郵箱|我的信箱|郵箱狀態|信箱狀態|巡信設定)$/.test(rawText)) {
+        clearComposerInput(inputEl);
+        if (typeof window.executeQuickCommand === 'function') window.executeQuickCommand('mail');
+        return;
+      }
+      if (/^(?:開啟郵箱帳號連結|郵箱帳號連結|郵箱管理|管理郵箱|新增郵箱|連結郵箱|信箱管理|管理信箱|設定巡信提醒|巡信提醒)$/.test(rawText)) {
+        clearComposerInput(inputEl);
+        if (typeof window.openMailAccountsModal === 'function') window.openMailAccountsModal();
+        return;
+      }
+      var openMailMatch = rawText.match(/^(?:開啟|打開|切換|前往|進入)\s*(?:信箱|郵箱)\s*[:：]?\s*(.+)$/);
+      if (openMailMatch && openMailMatch[1]) {
+        clearComposerInput(inputEl);
+        var mailQ = openMailMatch[1].trim();
+        var mIdx = findLinkedMailAccountIndex(mailQ);
+        if (mIdx !== -1) {
+          var matchedAcc = state.mailAccounts[mIdx];
+          var inboxUrl = (window.KashinAccountLinks && typeof window.KashinAccountLinks.buildMailInboxUrl === 'function')
+            ? window.KashinAccountLinks.buildMailInboxUrl(matchedAcc)
+            : '';
+          if (typeof window.openLinkedMailInbox === 'function') window.openLinkedMailInbox(mIdx);
+          state.messages.push({ id: makeMsgId(), role: 'user', content: rawText, timestamp: Date.now() });
+          state.messages.push({
+            id: makeMsgId(),
+            role: 'assistant',
+            content: '已切換開啟郵箱「' + (matchedAcc.label || matchedAcc.email || mailProviderLabel(matchedAcc.provider)) + '」（' + mailProviderLabel(matchedAcc.provider) + '）。若瀏覽器阻擋彈出視窗，請點擊下方按鈕開啟：',
+            routeActions: isSafeHttpUrl(inboxUrl) ? [{ label: '📧 開啟收件匣', url: inboxUrl, isPrimary: true }] : undefined,
+            timestamp: Date.now()
+          });
+          persistStateToLocalVault();
+          window.renderChatMessages();
+          window.pushCloudVault(false);
+          return;
+        }
+        var defInbox = getDefaultWebInboxUrl(mailQ);
+        if (defInbox && isSafeHttpUrl(defInbox.url)) {
+          window.open(defInbox.url, '_blank', 'noopener,noreferrer');
+          state.messages.push({ id: makeMsgId(), role: 'user', content: rawText, timestamp: Date.now() });
+          state.messages.push({
+            id: makeMsgId(),
+            role: 'assistant',
+            content: '已直接開啟 ' + defInbox.label + '。如需綁定特定多帳號，可輸入「郵箱帳號連結」新增。',
+            routeActions: [{ label: '📧 ' + defInbox.label, url: defInbox.url, isPrimary: true }],
+            timestamp: Date.now()
+          });
+          persistStateToLocalVault();
+          window.renderChatMessages();
+          window.pushCloudVault(false);
+          return;
+        }
+        state.messages.push({ id: makeMsgId(), role: 'user', content: rawText, timestamp: Date.now() });
+        state.messages.push({
+          id: makeMsgId(),
+          role: 'assistant',
+          content: '在已連結郵箱中找不到「' + mailQ + '」。可輸入「查看郵箱通知設定」檢視清單，或輸入「郵箱帳號連結」新增帳號。',
+          timestamp: Date.now()
+        });
+        persistStateToLocalVault();
+        window.renderChatMessages();
+        window.pushCloudVault(false);
+        return;
+      }
+      var providerOnlyMatch = rawText.match(/^(?:開啟|打開|切換)?\s*(gmail|outlook|yahoo(?:\s*mail)?|icloud(?:\s*mail)?)\s*(?:信箱|郵箱)?$/i);
+      if (providerOnlyMatch && providerOnlyMatch[1]) {
+        clearComposerInput(inputEl);
+        var provKey = providerOnlyMatch[1].trim();
+        var pFoundIdx = findLinkedMailAccountIndex(provKey);
+        if (pFoundIdx !== -1 && typeof window.openLinkedMailInbox === 'function') {
+          var pAcc = state.mailAccounts[pFoundIdx];
+          var pUrl = (window.KashinAccountLinks && typeof window.KashinAccountLinks.buildMailInboxUrl === 'function')
+            ? window.KashinAccountLinks.buildMailInboxUrl(pAcc)
+            : '';
+          window.openLinkedMailInbox(pFoundIdx);
+          state.messages.push({ id: makeMsgId(), role: 'user', content: rawText, timestamp: Date.now() });
+          state.messages.push({
+            id: makeMsgId(),
+            role: 'assistant',
+            content: '已開啟已連結帳號「' + (pAcc.label || pAcc.email || mailProviderLabel(pAcc.provider)) + '」。',
+            routeActions: isSafeHttpUrl(pUrl) ? [{ label: '📧 開啟收件匣', url: pUrl, isPrimary: true }] : undefined,
+            timestamp: Date.now()
+          });
+        } else {
+          var defProvInbox = getDefaultWebInboxUrl(provKey);
+          if (defProvInbox) {
+            window.open(defProvInbox.url, '_blank', 'noopener,noreferrer');
+            state.messages.push({ id: makeMsgId(), role: 'user', content: rawText, timestamp: Date.now() });
+            state.messages.push({
+              id: makeMsgId(),
+              role: 'assistant',
+              content: '已開啟 ' + defProvInbox.label + '。',
+              routeActions: [{ label: '📧 ' + defProvInbox.label, url: defProvInbox.url, isPrimary: true }],
+              timestamp: Date.now()
+            });
+          }
+        }
+        persistStateToLocalVault();
+        window.renderChatMessages();
+        window.pushCloudVault(false);
+        return;
+      }
+
+      var composeCmd = parseMailComposeCommand(rawText);
+      if (composeCmd) {
+        clearComposerInput(inputEl);
+        if (composeCmd.openModalOnly || !composeCmd.to) {
+          if (typeof window.openMailAccountsModal === 'function') {
+            window.openMailAccountsModal();
+            var subInput = document.getElementById('mail-compose-subject');
+            var bodyInput = document.getElementById('mail-compose-body');
+            if (subInput && composeCmd.subject) subInput.value = composeCmd.subject;
+            if (bodyInput && composeCmd.body) bodyInput.value = composeCmd.body;
+          }
+          if (!composeCmd.openModalOnly) {
+            state.messages.push({ id: makeMsgId(), role: 'user', content: rawText, timestamp: Date.now() });
+            state.messages.push({
+              id: makeMsgId(),
+              role: 'assistant',
+              content: '尚未偵測到完整的收件人 Email 地址，已為您開啟「多郵箱帳號連結與快速寫信」視窗（若有填寫主旨／內容已先預填）。\n也可直接輸入：寫信給 name@example.com 主旨 測試 內容 你好',
+              timestamp: Date.now()
+            });
+            persistStateToLocalVault();
+            window.renderChatMessages();
+            window.pushCloudVault(false);
+          }
+          return;
+        }
+        var accountsArr = Array.isArray(state.mailAccounts) ? state.mailAccounts : [];
+        var senderIdx = accountsArr.length > 0 ? 0 : -1;
+        var senderAcc = senderIdx >= 0 ? accountsArr[senderIdx] : {};
+        var draftObj = { to: composeCmd.to, subject: composeCmd.subject, body: composeCmd.body };
+        var composeMode = (state.extraVaultFields && state.extraVaultFields.mailComposeMode === 'mailto') ? 'mailto' : 'web';
+        var composeUrl = '';
+        var webFallbackUrl = '';
+        if (window.KashinAccountLinks && typeof window.KashinAccountLinks.buildMailComposeUrl === 'function') {
+          composeUrl = window.KashinAccountLinks.buildMailComposeUrl(senderAcc, draftObj, '');
+          webFallbackUrl = window.KashinAccountLinks.buildMailComposeUrl(senderAcc, draftObj, 'web');
+        }
+        if (typeof window.openLinkedMailCompose === 'function') {
+          window.openLinkedMailCompose(senderIdx, draftObj, '');
+        }
+        var mailActions = [];
+        if (isSafeHttpUrl(composeUrl)) {
+          mailActions.push({ label: '✉️ 開啟網頁寫信頁', url: composeUrl, isPrimary: true });
+        } else if (isSafeHttpUrl(webFallbackUrl)) {
+          mailActions.push({ label: '✉️ 改用網頁版寫信', url: webFallbackUrl, isPrimary: false });
+        }
+        var senderLabel = senderIdx >= 0
+          ? ((senderAcc.label || senderAcc.email || mailProviderLabel(senderAcc.provider)) + '（' + mailProviderLabel(senderAcc.provider) + '）')
+          : '裝置預設郵件 App（mailto:）';
+        state.messages.push({ id: makeMsgId(), role: 'user', content: rawText, timestamp: Date.now() });
+        state.messages.push({
+          id: makeMsgId(),
+          role: 'assistant',
+          content: '【已跳轉撰寫信件（免 API）】\n'
+            + '• 寄件帳號／方式：' + senderLabel + '｜預設模式：' + (composeMode === 'mailto' ? 'mailto: App' : '網頁寫信') + '\n'
+            + '• 收件人：' + composeCmd.to
+            + (composeCmd.subject ? ('\n• 主旨：' + composeCmd.subject) : '')
+            + (composeCmd.body ? ('\n• 內文草稿：' + composeCmd.body) : '')
+            + '\n若欲切換預設寫信模式或更換寄件帳號，請開啟「郵箱帳號連結」。',
+          routeActions: mailActions.length > 0 ? mailActions : undefined,
+          timestamp: Date.now()
+        });
+        persistStateToLocalVault();
+        window.renderChatMessages();
+        window.pushCloudVault(false);
+        return;
+      }
+
+      // 4. Spotify 連結直貼、按讚的歌曲與點歌／歌單指令（免 API）
+      if (/^(?:https?:\/\/(?:open\.spotify\.com|spotify\.link)\/|spotify:)/i.test(rawText)) {
+        clearComposerInput(inputEl);
+        window.executeSpotifySongSearch(rawText);
+        return;
+      }
+      if (/^(?:spotify\s*)?(?:按讚的歌曲|我按讚的歌|喜歡的歌曲|我的喜歡|liked\s*songs)$/i.test(rawText)) {
+        clearComposerInput(inputEl);
+        state.messages.push({ id: makeMsgId(), role: 'user', content: rawText, timestamp: Date.now() });
+        state.messages.push({
+          id: makeMsgId(),
+          role: 'assistant',
+          content: '【Spotify 按讚的歌曲直達】\n已為您喚起 Spotify App（免 API 模式，需已登入您的 Spotify 帳號）。',
+          tracks: [{
+            code: 1,
+            isPlaylist: true,
+            isSearchLink: false,
+            trackName: 'Spotify 按讚的歌曲（官方帳號連結）',
+            artistName: '免 API・開啟已登入的 Spotify App',
+            albumName: '',
+            previewUrl: '',
+            spotifyTrackId: '',
+            spotifyUrl: 'https://open.spotify.com/collection/tracks'
+          }],
+          timestamp: Date.now()
+        });
+        persistStateToLocalVault();
+        window.renderChatMessages();
+        window.pushCloudVault(false);
+        if (typeof window.launchSpotifyAppOrPlayStore === 'function') {
+          window.launchSpotifyAppOrPlayStore('https://open.spotify.com/collection/tracks', '', '');
+        }
+        return;
+      }
+      if (/^(?:spotify|點歌|選歌|點播)$/i.test(rawText)) {
+        clearComposerInput(inputEl);
+        window.openSpotifySearchModal();
+        return;
+      }
+      if (/^(?:spotify\s*)?(?:我的)?(?:全部|所有)?(?:歌單|播放清單)$/i.test(rawText)) {
+        clearComposerInput(inputEl);
+        window.executeSpotifySongSearch('我的歌單');
+        return;
+      }
+      var songCmdMatch = rawText.match(/^(?:spotify\s*(?:點歌|選歌|搜尋|播放|歌單)?|點歌|點播歌單|播放歌單|選歌單|點播|選歌|播歌|想聽)\s*[:：]?\s*(.+)$/i);
+      if (songCmdMatch && songCmdMatch[1] && songCmdMatch[1].trim()) {
+        clearComposerInput(inputEl);
+        window.executeSpotifySongSearch(songCmdMatch[1].trim());
+        return;
+      }
+
+      // 5. 讀取地圖資料／儲存地點（支援雙向辨識名稱與地址）
+      if (/^(?:讀取地圖資料|地圖資料|讀取地圖|我的地圖|收藏地點|地圖收藏|查看地圖資料)$/.test(rawText)) {
+        clearComposerInput(inputEl);
+        repairSwappedSavedPlaces(false);
+        window.executeQuickCommand('places');
+        return;
+      }
+
+      var savePlaceMatch = rawText.match(/^(?:幫我)?(?:把|將)\s*[「『"“]?([^」』"”]+?)[」』"”]?\s*(?:設為|設定為|儲存為|存為)\s*[「『"“]?([^」』"”]+?)[」』"”]?[。！!]?$/);
+      if (savePlaceMatch && savePlaceMatch[1] && savePlaceMatch[2]) {
+        clearComposerInput(inputEl);
+        var sideA = savePlaceMatch[1].trim();
+        var sideB = savePlaceMatch[2].trim();
+        var pName, pAddr;
+        if (looksLikeAddress(sideA) && !looksLikeAddress(sideB) && sideB.length <= 16) {
+          pName = normalizeAliasName(sideB);
+          pAddr = sideA;
+        } else {
+          pName = normalizeAliasName(sideA);
+          pAddr = sideB;
+        }
+        state.savedPlaces = (Array.isArray(state.savedPlaces) ? state.savedPlaces : []).filter(function (p) {
+          var pn = String(p.name || '').trim();
+          var pa = String(p.address || '').trim();
+          if (pn === pName) return false;
+          if (pn === pAddr && pa === pName) return false;
+          if ((pName === '住家' || pName === '公司') && normalizeAliasName(pn) === pName) return false;
+          return true;
+        });
+        state.savedPlaces.push({ name: pName, address: pAddr, category: '常用地點' });
+        state.messages.push({ id: makeMsgId(), role: 'user', content: rawText, timestamp: Date.now() });
+        state.messages.push({
+          id: makeMsgId(),
+          role: 'assistant',
+          content: '已儲存地點「' + pName + '」：' + pAddr + '（已同步至雲端，之後可直接說「我要回家」、「我要去' + pName + '」或「從' + pName + '到...」）。',
+          timestamp: Date.now()
+        });
+        persistStateToLocalVault();
+        window.renderChatMessages();
+        window.pushCloudVault(false, { replaceCollections: ['savedPlaces'] });
+        return;
+      }
+
+      // 6. 真實路線規劃／導航指令
+      var routeIntent = parseNaturalRouteIntent(rawText);
+      if (routeIntent) {
+        clearComposerInput(inputEl);
+        window.executeRealRouteFlow(routeIntent.origin, routeIntent.dest, routeIntent.mode, rawText);
+        return;
+      }
+    }
+
+    // 7. 一般多輪對話送出
+    if (inputEl && Array.isArray(state.pendingSpotifyResults) && state.pendingSpotifyResults.length > 0) {
+      inputEl.placeholder = '輸入指令、歌名或「我的歌單」...';
+    }
+
+    state.isSending = true;
+    clearComposerInput(inputEl);
+    state.pendingAttachments = [];
+    renderAttachmentPreviewStrip();
+
+    var imageUrls = currentAtts.filter(function (a) { return a.isImage; }).map(function (a) { return a.dataUrl; });
+    var userMsgObj = {
+      id: makeMsgId(),
+      role: 'user',
+      content: rawText || ('已傳送 ' + imageUrls.length + ' 張圖片'),
+      images: imageUrls,
+      timestamp: Date.now()
+    };
+    state.messages.push(userMsgObj);
+
+    var thinkingMsg = {
+      id: makeMsgId(),
+      role: 'assistant',
+      content: '正在處理與分析中...',
+      timestamp: Date.now()
+    };
+    state.messages.push(thinkingMsg);
+    window.renderChatMessages();
+
+    try {
+      var replyText = await callAiModel(
+        rawText,
+        currentAtts,
+        function (statusLine) {
+          if (state.messages.indexOf(thinkingMsg) !== -1) {
+            thinkingMsg.content = statusLine;
+            window.renderChatMessages();
+          }
+        },
+        { excludeMsgs: [userMsgObj, thinkingMsg] }
+      );
+      if (state.messages.indexOf(thinkingMsg) !== -1) {
+        thinkingMsg.content = replyText;
+        thinkingMsg.timestamp = Date.now();
+      }
+    } catch (err) {
+      if (state.messages.indexOf(thinkingMsg) !== -1) {
+        thinkingMsg.content = '執行發生錯誤：' + String(err && err.message ? err.message : err);
+        thinkingMsg.timestamp = Date.now();
+      }
+    } finally {
+      state.isSending = false;
+      persistStateToLocalVault();
+      window.renderChatMessages();
+      window.pushCloudVault(false);
+    }
+  };
+  window.sendMessage = window.handleUnifiedSendMessage;
+
+  /* 初始化委派監聽 */
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', ensureDelegatedListeners, { once: true });
+  } else {
+    ensureDelegatedListeners();
+  }
+
+  /* 掛載給其他模組呼叫的 AI 與地點修復介面 */
+  app.probeSingleKey = probeSingleKey;
+  app.callAiModel = callAiModel;
+  app.repairSwappedSavedPlaces = repairSwappedSavedPlaces;
+  app.buildMessageKey = buildMessageKey;
+})();
