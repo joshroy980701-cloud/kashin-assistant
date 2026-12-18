@@ -1971,3 +1971,1752 @@
     buildCustomWakeUrl: window.buildCustomWakeUrl
   };
 })();
+/* =====================================================================
+   Kashin Assistant - v1267 第 3 部分完整擴充模組（免 API）
+   涵蓋：鬧鐘管理 / 新增日曆行程 / 天氣通知排程 / 地圖階層分類與匯入
+   ===================================================================== */
+(function () {
+  'use strict';
+
+  var app = window.KashinApp = window.KashinApp || {};
+  var state = app.state = app.state || {};
+  var fetchWithTimeout = app.fetchWithTimeout || function (url, opts, timeoutMs) {
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs || 10000) : null;
+    var merged = Object.assign({}, opts || {}, ctrl ? { signal: ctrl.signal } : {});
+    return fetch(url, merged).finally(function () { if (timer) clearTimeout(timer); });
+  };
+  var normalizeUrl = app.normalizeUrl || function (u) { return String(u || '').trim(); };
+
+  var MAX_CALENDAR_DRAFTS = 15;
+  var placesTreeFilterKw = '';
+
+  function ensurePart3State() {
+    if (!Array.isArray(state.savedPlaces)) state.savedPlaces = [];
+    if (!Array.isArray(state.messages)) state.messages = [];
+    if (!state.extraVaultFields || typeof state.extraVaultFields !== 'object') {
+      state.extraVaultFields = {};
+    }
+    if (!Array.isArray(state.extraVaultFields.alarms)) {
+      state.extraVaultFields.alarms = [];
+    }
+    if (!Array.isArray(state.extraVaultFields.calendarDrafts)) {
+      state.extraVaultFields.calendarDrafts = [];
+    }
+    if (!Array.isArray(state.extraVaultFields.weatherAlerts)) {
+      state.extraVaultFields.weatherAlerts = [];
+    }
+  }
+  ensurePart3State();
+
+  function toast(msg) {
+    if (typeof window.showToast === 'function') window.showToast(msg);
+  }
+
+  function makeMsgId() {
+    if (typeof app.makeMsgId === 'function') return app.makeMsgId();
+    return 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  }
+
+  function escapeHtml(str) {
+    if (typeof app.escapeHtml === 'function') return app.escapeHtml(str);
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function escapeAttr(str) {
+    return escapeHtml(str);
+  }
+
+  function isHttpUrl(rawUrl) {
+    return /^https?:\/\//i.test(String(rawUrl || '').trim());
+  }
+
+  function safePersistLocal() {
+    if (typeof app.persistStateToLocalVault === 'function') {
+      try { app.persistStateToLocalVault(); } catch (e) {}
+    }
+  }
+
+  function safePushCloudVault(showFeedback) {
+    safePersistLocal();
+    if (typeof window.pushCloudVault === 'function') {
+      try { window.pushCloudVault(Boolean(showFeedback)); } catch (e) {}
+    }
+  }
+
+  function pad2(n) {
+    return (n < 10 ? '0' : '') + n;
+  }
+
+  function todayDateStr() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  function formatTimeHHMM(raw) {
+    var m = String(raw || '').trim().match(/^(\d{1,2}):(\d{1,2})$/);
+    if (!m) return '';
+    var h = parseInt(m[1], 10);
+    var min = parseInt(m[2], 10);
+    if (h < 0 || h > 23 || min < 0 || min > 59) return '';
+    return pad2(h) + ':' + pad2(min);
+  }
+
+  function parseNumericCoord(val) {
+    if (val === null || val === undefined || String(val).trim() === '') return null;
+    var n = parseFloat(val);
+    return isFinite(n) ? n : null;
+  }
+
+  function icsEscape(str) {
+    return String(str || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/;/g, '\\;')
+      .replace(/,/g, '\\,')
+      .replace(/\r?\n/g, '\\n');
+  }
+
+  function formatIcsUtcStamp(dateObj) {
+    var d = dateObj || new Date();
+    return d.getUTCFullYear()
+      + pad2(d.getUTCMonth() + 1)
+      + pad2(d.getUTCDate())
+      + 'T'
+      + pad2(d.getUTCHours())
+      + pad2(d.getUTCMinutes())
+      + pad2(d.getUTCSeconds())
+      + 'Z';
+  }
+
+  function downloadTextFile(filename, content, mimeType) {
+    try {
+      var blob = new Blob([content], { type: mimeType || 'text/calendar;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+      return true;
+    } catch (e) {
+      toast('檔案下載失敗：' + String(e && e.message ? e.message : e));
+      return false;
+    }
+  }
+
+  function notifStatusMessage() {
+    if (!('Notification' in window)) {
+      return '網頁通知：此瀏覽器不支援桌面通知（改用站內氣泡與響鈴提醒）';
+    }
+    var perm = Notification.permission;
+    if (perm === 'granted') return '網頁通知：已允許（網頁開啟期間有效；關閉分頁後建議搭配 .ics 系統提醒）';
+    if (perm === 'denied') return '網頁通知：已封鎖（請至瀏覽器網站設定開啟，目前改用站內氣泡提醒）';
+    return '網頁通知：尚未授權（點擊下方按鈕開啟）';
+  }
+
+  function refreshAllNotifHints() {
+    var text = notifStatusMessage();
+    var el1 = document.getElementById('alarm-notif-status');
+    var el2 = document.getElementById('weather-alert-notif-status');
+    if (el1) el1.textContent = text;
+    if (el2) el2.textContent = text;
+  }
+
+  function setModalVisible(modalId, open) {
+    var el = document.getElementById(modalId);
+    if (!el) return;
+    if (open) {
+      el.classList.remove('hidden');
+      el.classList.add('open');
+      el.style.display = 'flex';
+    } else {
+      el.classList.remove('open');
+      el.classList.add('hidden');
+      el.style.display = 'none';
+    }
+  }
+
+  function closePart3Modals() {
+    setModalVisible('alarm-modal', false);
+    setModalVisible('calendar-add-modal', false);
+    setModalVisible('weather-alert-modal', false);
+    setModalVisible('places-tree-modal', false);
+  }
+
+  function closeOtherAppModals() {
+    if (typeof window.closeFeaturesModal === 'function') window.closeFeaturesModal();
+    if (typeof window.closeToolsDrawer === 'function') window.closeToolsDrawer();
+    if (typeof window.closeSpotifySearchModal === 'function') window.closeSpotifySearchModal();
+    if (typeof window.closeMailAccountsModal === 'function') window.closeMailAccountsModal();
+    if (typeof window.closeWakeShortcutModal === 'function') window.closeWakeShortcutModal();
+    closePart3Modals();
+  }
+
+  function safeAddChatMessage(userText, replyText, routeActions) {
+    ensurePart3State();
+    if (userText) {
+      state.messages.push({ id: makeMsgId(), role: 'user', content: userText, timestamp: Date.now() });
+    }
+    var msg = { id: makeMsgId(), role: 'assistant', content: replyText, timestamp: Date.now() };
+    if (Array.isArray(routeActions) && routeActions.length > 0) msg.routeActions = routeActions;
+    state.messages.push(msg);
+    safePersistLocal();
+    if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
+    safePushCloudVault(false);
+  }
+
+  /* 包裝通知權限按鈕：授權後同步更新郵箱、鬧鐘、天氣通知狀態列 */
+  window.requestInPageNotificationPermission = function () {
+    if (!('Notification' in window)) {
+      toast('目前瀏覽器不支援桌面／網頁通知，仍會使用站內氣泡提醒');
+      refreshAllNotifHints();
+      return;
+    }
+    Notification.requestPermission().then(function (perm) {
+      toast(perm === 'granted' ? '已開啟網頁通知權限（頁面開啟期間有效）' : '未允許網頁通知，將改以站內氣泡提醒');
+      if (typeof window.renderMailAccountsList === 'function') window.renderMailAccountsList();
+      refreshAllNotifHints();
+    }).catch(function () {
+      toast('無法請求通知權限');
+    });
+  };
+
+  /* 包裝開啟其他彈窗函式，避免與第 3 部分彈窗重疊 */
+  ['openFeaturesModal', 'openSpotifySearchModal', 'openMailAccountsModal', 'openWakeShortcutModal'].forEach(function (fnName) {
+    var orig = window[fnName];
+    if (typeof orig === 'function' && !orig.__kashinP3Wrapped) {
+      var wrapped = function () {
+        closePart3Modals();
+        return orig.apply(this, arguments);
+      };
+      wrapped.__kashinP3Wrapped = true;
+      window[fnName] = wrapped;
+    }
+  });
+
+  /* 包裝 executeQuickCommand：直接接通 4 個新快捷鍵 */
+  var origExecQuick = window.executeQuickCommand;
+  window.executeQuickCommand = async function (cmdType) {
+    if (cmdType === 'alarm') { closeOtherAppModals(); window.openAlarmModal(); return; }
+    if (cmdType === 'calendar_add') { closeOtherAppModals(); window.openCalendarAddModal(); return; }
+    if (cmdType === 'weather_alert') { closeOtherAppModals(); window.openWeatherAlertModal(); return; }
+    if (cmdType === 'places_tree') { closeOtherAppModals(); window.openPlacesTreeModal(); return; }
+    closePart3Modals();
+    if (typeof origExecQuick === 'function') return origExecQuick.apply(this, arguments);
+  };
+
+  /* =====================================================================
+     1. 鬧鐘設定與管理（#alarm-modal）
+     ===================================================================== */
+  var REPEAT_LABEL_MAP = {
+    daily: '每天',
+    weekdays: '平日（週一～五）',
+    weekends: '週末（週六、日）',
+    once: '單次提醒'
+  };
+
+  function isAndroidDevice() {
+    return /Android/i.test(navigator.userAgent || '');
+  }
+
+  function buildAlarmIcsContent(alarm) {
+    var time = formatTimeHHMM(alarm.time) || '07:00';
+    var parts = time.split(':');
+    var hh = parseInt(parts[0], 10);
+    var mm = parseInt(parts[1], 10);
+    var now = new Date();
+    var target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
+    if (target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1);
+    var end = new Date(target.getTime() + 5 * 60000);
+
+    var dtStart = target.getFullYear() + pad2(target.getMonth() + 1) + pad2(target.getDate())
+      + 'T' + pad2(target.getHours()) + pad2(target.getMinutes()) + '00';
+    var dtEnd = end.getFullYear() + pad2(end.getMonth() + 1) + pad2(end.getDate())
+      + 'T' + pad2(end.getHours()) + pad2(end.getMinutes()) + '00';
+
+    var summary = alarm.label ? ('鬧鐘：' + alarm.label) : ('Kashin 鬧鐘 ' + time);
+    var lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Kashin Assistant//v1267//ZH',
+      'CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT',
+      'UID:kashin-alarm-' + (alarm.id || Date.now()) + '@kashin.local',
+      'DTSTAMP:' + formatIcsUtcStamp(now),
+      'DTSTART:' + dtStart,
+      'DTEND:' + dtEnd,
+      'SUMMARY:' + icsEscape(summary)
+    ];
+    if (alarm.repeat === 'daily') lines.push('RRULE:FREQ=DAILY');
+    else if (alarm.repeat === 'weekdays') lines.push('RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR');
+    else if (alarm.repeat === 'weekends') lines.push('RRULE:FREQ=WEEKLY;BYDAY=SA,SU');
+    lines.push(
+      'BEGIN:VALARM',
+      'TRIGGER:PT0S',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:' + icsEscape(summary),
+      'END:VALARM',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    );
+    return lines.join('\r\n') + '\r\n';
+  }
+
+  function launchSystemAlarmIntent(timeStr, label) {
+    var time = formatTimeHHMM(timeStr) || '07:00';
+    var parts = time.split(':');
+    var h = parseInt(parts[0], 10);
+    var m = parseInt(parts[1], 10);
+    var msg = String(label || 'Kashin 鬧鐘').trim();
+
+    if (isAndroidDevice()) {
+      var intentUrl = 'intent:#Intent;action=android.intent.action.SET_ALARM'
+        + ';i.android.intent.extra.alarm.HOUR=' + h
+        + ';i.android.intent.extra.alarm.MINUTES=' + m
+        + ';S.android.intent.extra.alarm.MESSAGE=' + encodeURIComponent(msg)
+        + ';B.android.intent.extra.alarm.SKIP_UI=false;end;';
+      window.location.href = intentUrl;
+      toast('正在喚起 Android 系統時鐘預填 ' + time + '...');
+      return;
+    }
+    var downloaded = downloadTextFile('kashin-alarm-' + time.replace(':', '') + '.ics', buildAlarmIcsContent({
+      id: Date.now(), time: time, label: msg, repeat: 'daily'
+    }), 'text/calendar;charset=utf-8');
+    if (downloaded) {
+      toast('此裝置不支援 Android 時鐘 intent，已改為下載 ' + time + ' 鬧鐘 .ics 檔');
+    }
+  }
+
+  window.testAlarmChime = function () {
+    try {
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) {
+        toast('此瀏覽器不支援 Web Audio 提示音');
+        return;
+      }
+      var ctx = new AudioCtx();
+      if (ctx.state === 'suspended') ctx.resume();
+      var notes = [880, 1175, 880, 1175, 1318];
+      var now = ctx.currentTime;
+      notes.forEach(function (freq, idx) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.2);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.2);
+        gain.gain.exponentialRampToValueAtTime(0.22, now + idx * 0.2 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.2 + 0.17);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.2);
+        osc.stop(now + idx * 0.2 + 0.19);
+      });
+      setTimeout(function () { if (ctx && ctx.close) ctx.close().catch(function () {}); }, 1600);
+      toast('已播放鬧鐘測試提示音');
+    } catch (e) {
+      toast('無法播放提示音：請先點擊畫面互動後再試');
+    }
+  };
+
+  function ensureAlarmModalDelegation() {
+    var modal = document.getElementById('alarm-modal');
+    if (!modal || modal.__kashinAlarmBound) return;
+    modal.__kashinAlarmBound = true;
+    modal.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-alarm-action]') : null;
+      if (!btn) return;
+      ensurePart3State();
+      var action = btn.getAttribute('data-alarm-action');
+      var idx = parseInt(btn.getAttribute('data-idx'), 10);
+      var alarms = state.extraVaultFields.alarms;
+      if (isNaN(idx) || idx < 0 || idx >= alarms.length) return;
+      var item = alarms[idx];
+      if (action === 'toggle') {
+        item.enabled = !item.enabled;
+        safePushCloudVault(false);
+        renderAlarmList();
+        toast(item.enabled ? ('已啟用 ' + item.time + ' 鬧鐘') : ('已停用 ' + item.time + ' 鬧鐘'));
+      } else if (action === 'intent') {
+        launchSystemAlarmIntent(item.time, item.label);
+      } else if (action === 'ics') {
+        if (downloadTextFile('kashin-alarm-' + item.time.replace(':', '') + '.ics', buildAlarmIcsContent(item), 'text/calendar;charset=utf-8')) {
+          toast('已下載鬧鐘 .ics 檔，可匯入系統行事曆提醒');
+        }
+      } else if (action === 'remove') {
+        alarms.splice(idx, 1);
+        safePushCloudVault(false);
+        renderAlarmList();
+        toast('已刪除鬧鐘');
+      }
+    });
+  }
+
+  function renderAlarmList() {
+    ensurePart3State();
+    ensureAlarmModalDelegation();
+    refreshAllNotifHints();
+    var listEl = document.getElementById('alarm-list');
+    if (!listEl) return;
+    var alarms = state.extraVaultFields.alarms;
+    if (alarms.length === 0) {
+      listEl.innerHTML = '<div class="section-desc">尚未設定任何鬧鐘。新增後可在網頁開啟期間提醒，或一鍵喚起手機時鐘／下載 .ics。</div>';
+      return;
+    }
+    listEl.innerHTML = alarms.map(function (a, i) {
+      var chipCls = a.enabled ? 'is-on' : 'is-off';
+      var chipText = a.enabled ? '啟用中' : '已停用';
+      var repLabel = REPEAT_LABEL_MAP[a.repeat] || '每天';
+      return '<div class="list-item-row">'
+        + '<div class="list-item-info">'
+        + '<div class="list-item-title">' + escapeHtml(a.time || '07:00') + ' — ' + escapeHtml(a.label || '鬧鐘提醒')
+        + '<span class="p3-status-chip ' + chipCls + '">' + chipText + '</span></div>'
+        + '<div class="list-item-sub">週期：' + escapeHtml(repLabel) + '</div>'
+        + '</div>'
+        + '<div class="inline-btn-group">'
+        + '<button type="button" class="pill-btn compact-pill" data-alarm-action="toggle" data-idx="' + i + '">' + (a.enabled ? '停用' : '啟用') + '</button>'
+        + '<button type="button" class="pill-btn compact-pill primary-btn" data-alarm-action="intent" data-idx="' + i + '">手機時鐘</button>'
+        + '<button type="button" class="pill-btn compact-pill" data-alarm-action="ics" data-idx="' + i + '">.ics</button>'
+        + '<button type="button" class="pill-btn compact-pill danger-btn" data-alarm-action="remove" data-idx="' + i + '">刪除</button>'
+        + '</div></div>';
+    }).join('');
+  }
+
+  window.openAlarmModal = function () {
+    closeOtherAppModals();
+    setModalVisible('alarm-modal', true);
+    renderAlarmList();
+  };
+
+  window.closeAlarmModal = function (e) {
+    if (e && e.target && e.target.id !== 'alarm-modal') return;
+    setModalVisible('alarm-modal', false);
+  };
+
+  window.addAlarmFromModal = function () {
+    ensurePart3State();
+    var tEl = document.getElementById('alarm-time-input');
+    var rEl = document.getElementById('alarm-repeat-select');
+    var lEl = document.getElementById('alarm-label-input');
+    var time = formatTimeHHMM(tEl ? tEl.value : '');
+    if (!time) {
+      toast('請輸入正確的鬧鐘時間（HH:MM）');
+      return;
+    }
+    var repeat = (rEl && REPEAT_LABEL_MAP[rEl.value]) ? rEl.value : 'daily';
+    var label = String(lEl ? lEl.value : '').trim().slice(0, 60) || '鬧鐘提醒';
+    state.extraVaultFields.alarms.push({
+      id: 'al_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      time: time,
+      repeat: repeat,
+      label: label,
+      enabled: true,
+      lastFiredKey: ''
+    });
+    state.extraVaultFields.alarms.sort(function (a, b) {
+      return String(a.time || '').localeCompare(String(b.time || ''));
+    });
+    if (lEl) lEl.value = '';
+    safePushCloudVault(false);
+    renderAlarmList();
+    toast('已儲存鬧鐘：' + time + '（' + REPEAT_LABEL_MAP[repeat] + '）');
+  };
+
+  window.launchAlarmIntentFromModal = function () {
+    var tEl = document.getElementById('alarm-time-input');
+    var lEl = document.getElementById('alarm-label-input');
+    launchSystemAlarmIntent(tEl ? tEl.value : '07:00', lEl ? lEl.value : '鬧鐘提醒');
+  };
+
+  /* 供聊天室快捷指令「設定鬧鐘 07:30 起床」呼叫 */
+  app.quickAddAlarmFromChat = function (timeStr, label, repeat) {
+    ensurePart3State();
+    var time = formatTimeHHMM(timeStr);
+    if (!time) return false;
+    var rep = REPEAT_LABEL_MAP[repeat] ? repeat : 'daily';
+    var cleanLabel = String(label || '鬧鐘提醒').trim().slice(0, 60) || '鬧鐘提醒';
+    state.extraVaultFields.alarms.push({
+      id: 'al_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      time: time,
+      repeat: rep,
+      label: cleanLabel,
+      enabled: true,
+      lastFiredKey: ''
+    });
+    safePushCloudVault(false);
+    renderAlarmList();
+    return { time: time, label: cleanLabel, repeatLabel: REPEAT_LABEL_MAP[rep] };
+  };
+
+  /* =====================================================================
+     2. 新增日曆行程（#calendar-add-modal）
+     ===================================================================== */
+  var CAL_REPEAT_LABELS = { none: '不重複', DAILY: '每天', WEEKLY: '每週', MONTHLY: '每月' };
+
+  function readCalendarForm(requireTitle) {
+    var titleEl = document.getElementById('cal-title-input');
+    var dateEl = document.getElementById('cal-date-input');
+    var repEl = document.getElementById('cal-repeat-select');
+    var allDayEl = document.getElementById('cal-allday-check');
+    var startEl = document.getElementById('cal-start-time');
+    var endEl = document.getElementById('cal-end-time');
+    var locEl = document.getElementById('cal-location-input');
+    var descEl = document.getElementById('cal-desc-input');
+
+    var title = String(titleEl ? titleEl.value : '').trim();
+    if (requireTitle && !title) {
+      toast('請先輸入行程標題');
+      if (titleEl) titleEl.focus();
+      return null;
+    }
+    var dateStr = String(dateEl ? dateEl.value : '').trim() || todayDateStr();
+    var allDay = Boolean(allDayEl && allDayEl.checked);
+    var startTime = formatTimeHHMM(startEl ? startEl.value : '') || '10:00';
+    var endTime = formatTimeHHMM(endEl ? endEl.value : '') || '11:00';
+    var repeat = (repEl && CAL_REPEAT_LABELS[repEl.value]) ? repEl.value : 'none';
+
+    return {
+      id: 'ev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      title: title || '未命名行程',
+      date: dateStr,
+      allDay: allDay,
+      startTime: startTime,
+      endTime: endTime,
+      repeat: repeat,
+      location: String(locEl ? locEl.value : '').trim(),
+      desc: String(descEl ? descEl.value : '').trim(),
+      createdAt: Date.now()
+    };
+  }
+
+  function addDaysToYmd(dateStr, days) {
+    var m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return todayDateStr();
+    var d = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+    d.setDate(d.getDate() + days);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  function buildGoogleCalendarUrl(ev) {
+    var startYmd = ev.date.replace(/-/g, '');
+    var datesParam = '';
+    if (ev.allDay) {
+      datesParam = startYmd + '/' + addDaysToYmd(ev.date, 1).replace(/-/g, '');
+    } else {
+      var sCompact = ev.startTime.replace(':', '') + '00';
+      var endDate = (ev.endTime <= ev.startTime) ? addDaysToYmd(ev.date, 1) : ev.date;
+      var eCompact = ev.endTime.replace(':', '') + '00';
+      datesParam = startYmd + 'T' + sCompact + '/' + endDate.replace(/-/g, '') + 'T' + eCompact;
+    }
+    var url = 'https://calendar.google.com/calendar/render?action=TEMPLATE'
+      + '&text=' + encodeURIComponent(ev.title)
+      + '&dates=' + encodeURIComponent(datesParam);
+    if (ev.location) url += '&location=' + encodeURIComponent(ev.location);
+    if (ev.desc) url += '&details=' + encodeURIComponent(ev.desc);
+    if (ev.repeat && ev.repeat !== 'none') url += '&recur=' + encodeURIComponent('RRULE:FREQ=' + ev.repeat);
+    return url;
+  }
+
+  function buildCalendarEventIcs(ev) {
+    var startYmd = ev.date.replace(/-/g, '');
+    var lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Kashin Assistant//v1267//ZH',
+      'CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT',
+      'UID:' + (ev.id || Date.now()) + '@kashin.local',
+      'DTSTAMP:' + formatIcsUtcStamp(new Date())
+    ];
+    if (ev.allDay) {
+      lines.push('DTSTART;VALUE=DATE:' + startYmd);
+      lines.push('DTEND;VALUE=DATE:' + addDaysToYmd(ev.date, 1).replace(/-/g, ''));
+    } else {
+      var endDate = (ev.endTime <= ev.startTime) ? addDaysToYmd(ev.date, 1) : ev.date;
+      lines.push('DTSTART:' + startYmd + 'T' + ev.startTime.replace(':', '') + '00');
+      lines.push('DTEND:' + endDate.replace(/-/g, '') + 'T' + ev.endTime.replace(':', '') + '00');
+    }
+    lines.push('SUMMARY:' + icsEscape(ev.title));
+    if (ev.location) lines.push('LOCATION:' + icsEscape(ev.location));
+    if (ev.desc) lines.push('DESCRIPTION:' + icsEscape(ev.desc));
+    if (ev.repeat && ev.repeat !== 'none') lines.push('RRULE:FREQ=' + ev.repeat);
+    lines.push('END:VEVENT', 'END:VCALENDAR');
+    return lines.join('\r\n') + '\r\n';
+  }
+
+  function upsertCalendarDraft(ev) {
+    ensurePart3State();
+    var arr = state.extraVaultFields.calendarDrafts;
+    arr.unshift(ev);
+    if (arr.length > MAX_CALENDAR_DRAFTS) arr.length = MAX_CALENDAR_DRAFTS;
+    safePushCloudVault(false);
+    renderCalendarDrafts();
+  }
+
+  function ensureCalendarModalDelegation() {
+    var modal = document.getElementById('calendar-add-modal');
+    if (!modal || modal.__kashinCalBound) return;
+    modal.__kashinCalBound = true;
+    modal.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-cal-action]') : null;
+      if (!btn) return;
+      ensurePart3State();
+      var action = btn.getAttribute('data-cal-action');
+      var idx = parseInt(btn.getAttribute('data-idx'), 10);
+      var arr = state.extraVaultFields.calendarDrafts;
+      if (isNaN(idx) || idx < 0 || idx >= arr.length) return;
+      var item = arr[idx];
+      if (action === 'gcal') {
+        window.open(buildGoogleCalendarUrl(item), '_blank', 'noopener,noreferrer');
+      } else if (action === 'ics') {
+        var fname = ('kashin-event-' + (item.date || 'event') + '.ics');
+        if (downloadTextFile(fname, buildCalendarEventIcs(item), 'text/calendar;charset=utf-8')) {
+          toast('已下載 .ics 行事曆檔');
+        }
+      } else if (action === 'load') {
+        var tEl = document.getElementById('cal-title-input');
+        var dEl = document.getElementById('cal-date-input');
+        var rEl = document.getElementById('cal-repeat-select');
+        var aEl = document.getElementById('cal-allday-check');
+        var sEl = document.getElementById('cal-start-time');
+        var eEl = document.getElementById('cal-end-time');
+        var lEl = document.getElementById('cal-location-input');
+        var dsEl = document.getElementById('cal-desc-input');
+        if (tEl) tEl.value = item.title || '';
+        if (dEl) dEl.value = item.date || todayDateStr();
+        if (rEl) rEl.value = item.repeat || 'none';
+        if (aEl) aEl.checked = Boolean(item.allDay);
+        if (sEl) sEl.value = item.startTime || '10:00';
+        if (eEl) eEl.value = item.endTime || '11:00';
+        if (lEl) lEl.value = item.location || '';
+        if (dsEl) dsEl.value = item.desc || '';
+        window.toggleCalendarAllDay();
+        toast('已將草稿載回表單');
+      } else if (action === 'remove') {
+        arr.splice(idx, 1);
+        safePushCloudVault(false);
+        renderCalendarDrafts();
+        toast('已刪除行程草稿');
+      }
+    });
+  }
+
+  function renderCalendarDrafts() {
+    ensurePart3State();
+    ensureCalendarModalDelegation();
+    var listEl = document.getElementById('cal-drafts-list');
+    if (!listEl) return;
+    var arr = state.extraVaultFields.calendarDrafts;
+    if (arr.length === 0) {
+      listEl.innerHTML = '<div class="section-desc">尚無已儲存的行程草稿。</div>';
+      return;
+    }
+    listEl.innerHTML = arr.map(function (ev, i) {
+      var timeInfo = ev.allDay ? '全天' : (ev.startTime + '–' + ev.endTime);
+      var repText = (ev.repeat && ev.repeat !== 'none') ? ('・' + (CAL_REPEAT_LABELS[ev.repeat] || ev.repeat)) : '';
+      return '<div class="list-item-row">'
+        + '<div class="list-item-info">'
+        + '<div class="list-item-title">' + escapeHtml(ev.title) + '</div>'
+        + '<div class="list-item-sub">' + escapeHtml(ev.date + ' ' + timeInfo + repText + (ev.location ? '・' + ev.location : '')) + '</div>'
+        + '</div>'
+        + '<div class="inline-btn-group">'
+        + '<button type="button" class="pill-btn compact-pill primary-btn" data-cal-action="gcal" data-idx="' + i + '">Google 日曆</button>'
+        + '<button type="button" class="pill-btn compact-pill" data-cal-action="ics" data-idx="' + i + '">.ics</button>'
+        + '<button type="button" class="pill-btn compact-pill" data-cal-action="load" data-idx="' + i + '">載入</button>'
+        + '<button type="button" class="pill-btn compact-pill danger-btn" data-cal-action="remove" data-idx="' + i + '">刪除</button>'
+        + '</div></div>';
+    }).join('');
+  }
+
+  window.toggleCalendarAllDay = function () {
+    var chk = document.getElementById('cal-allday-check');
+    var row = document.getElementById('cal-time-row');
+    if (!row) return;
+    row.style.display = (chk && chk.checked) ? 'none' : '';
+  };
+
+  window.openCalendarAddModal = function () {
+    closeOtherAppModals();
+    var dateEl = document.getElementById('cal-date-input');
+    if (dateEl && !dateEl.value) dateEl.value = todayDateStr();
+    window.toggleCalendarAllDay();
+    setModalVisible('calendar-add-modal', true);
+    renderCalendarDrafts();
+  };
+
+  window.closeCalendarAddModal = function (e) {
+    if (e && e.target && e.target.id !== 'calendar-add-modal') return;
+    setModalVisible('calendar-add-modal', false);
+  };
+
+  window.openGoogleCalendarFromModal = function () {
+    var ev = readCalendarForm(true);
+    if (!ev) return;
+    upsertCalendarDraft(ev);
+    var url = buildGoogleCalendarUrl(ev);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    toast('已開啟 Google 日曆新增頁面（確認內容後按儲存即可）');
+  };
+
+  window.downloadCalendarIcsFromModal = function () {
+    var ev = readCalendarForm(true);
+    if (!ev) return;
+    upsertCalendarDraft(ev);
+    var safeDate = ev.date || 'event';
+    if (downloadTextFile('kashin-event-' + safeDate + '.ics', buildCalendarEventIcs(ev), 'text/calendar;charset=utf-8')) {
+      toast('已儲存草稿並下載 .ics 檔');
+    }
+  };
+
+  window.saveCalendarDraftAndLog = function () {
+    var ev = readCalendarForm(true);
+    if (!ev) return;
+    upsertCalendarDraft(ev);
+    var gcalUrl = buildGoogleCalendarUrl(ev);
+    var timeInfo = ev.allDay ? '全天行程' : (ev.startTime + ' ～ ' + ev.endTime);
+    var summary = '【已建立行程草稿】\n'
+      + '• 標題：' + ev.title + '\n'
+      + '• 日期：' + ev.date + '（' + timeInfo + '）'
+      + (ev.repeat !== 'none' ? ('\n• 重複：' + (CAL_REPEAT_LABELS[ev.repeat] || ev.repeat)) : '')
+      + (ev.location ? ('\n• 地點：' + ev.location) : '')
+      + (ev.desc ? ('\n• 備註：' + ev.desc) : '');
+    safeAddChatMessage('新增日曆行程：' + ev.title, summary, [
+      { label: '📅 開啟 Google 日曆確認新增', url: gcalUrl, isPrimary: true }
+    ]);
+    setModalVisible('calendar-add-modal', false);
+    toast('已儲存行程草稿並記錄到對話');
+  };
+
+  /* =====================================================================
+     3. 天氣通知排程（#weather-alert-modal）
+     ===================================================================== */
+  function weatherCodeToTextP3(code) {
+    var map = {
+      0: '晴朗無雲', 1: '大致晴朗', 2: '局部多雲', 3: '陰天',
+      45: '有霧', 48: '濃霧', 51: '毛毛雨', 53: '中度毛毛雨', 55: '密集毛毛雨',
+      56: '輕微凍毛毛雨', 57: '密集凍毛毛雨', 61: '小雨', 63: '中雨', 65: '大雨',
+      66: '輕微凍雨', 67: '強凍雨', 71: '小雪', 73: '中雪', 75: '大雪', 77: '雪粒',
+      80: '短暫陣雨', 81: '陣雨', 82: '強陣雨', 85: '短暫小雪陣', 86: '短暫大雪陣',
+      95: '雷陣雨', 96: '雷陣雨伴隨冰雹', 99: '雷陣雨伴隨強冰雹'
+    };
+    return map[code] || ('天氣代碼 ' + code);
+  }
+
+  function getBrowserGpsCoords() {
+    return new Promise(function (resolve) {
+      if (!navigator.geolocation) { resolve(null); return; }
+      navigator.geolocation.getCurrentPosition(
+        function (pos) {
+          resolve({
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+            label: '目前裝置 GPS 位置'
+          });
+        },
+        function () { resolve(null); },
+        { enableHighAccuracy: false, timeout: 6000, maximumAge: 180000 }
+      );
+    });
+  }
+
+  async function resolveCoordsForWeather(cityQuery) {
+    var q = String(cityQuery || '').trim();
+    if (q) {
+      if (typeof app.findSavedPlaceByName === 'function') {
+        var sp = app.findSavedPlaceByName(q);
+        if (sp) {
+          var sLat = parseNumericCoord(sp.lat);
+          var sLon = parseNumericCoord(sp.lng !== undefined ? sp.lng : sp.lon);
+          if (sLat !== null && sLon !== null) {
+            return { lat: sLat, lon: sLon, label: sp.name + (sp.address ? '（' + sp.address + '）' : '') };
+          }
+          if (sp.address) q = sp.address;
+        }
+      }
+      try {
+        var geoUrl = 'https://geocoding-api.open-meteo.com/v1/search?count=1&language=zh&format=json&name=' + encodeURIComponent(q);
+        var gResp = await fetchWithTimeout(geoUrl, {}, 7000);
+        if (gResp && gResp.ok) {
+          var gJson = await gResp.json();
+          if (gJson && Array.isArray(gJson.results) && gJson.results.length > 0) {
+            var r0 = gJson.results[0];
+            return {
+              lat: r0.latitude,
+              lon: r0.longitude,
+              label: [r0.name, r0.admin1, r0.country].filter(Boolean).join(' ')
+            };
+          }
+        }
+      } catch (e) {}
+      try {
+        var nUrl = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q);
+        var nResp = await fetchWithTimeout(nUrl, { headers: { 'Accept-Language': 'zh-TW,zh;q=0.9' } }, 7000);
+        if (nResp && nResp.ok) {
+          var nArr = await nResp.json();
+          if (Array.isArray(nArr) && nArr.length > 0) {
+            return { lat: parseFloat(nArr[0].lat), lon: parseFloat(nArr[0].lon), label: q };
+          }
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    var gps = await getBrowserGpsCoords();
+    if (gps) return gps;
+    if (typeof app.findSavedPlaceByName === 'function') {
+      var home = app.findSavedPlaceByName('住家');
+      if (home) {
+        var hLat = parseNumericCoord(home.lat);
+        var hLon = parseNumericCoord(home.lng !== undefined ? home.lng : home.lon);
+        if (hLat !== null && hLon !== null) {
+          return { lat: hLat, lon: hLon, label: '住家（未取得 GPS，改用住家座標）' };
+        }
+        if (home.address) return resolveCoordsForWeather(home.address);
+      }
+    }
+    return null;
+  }
+
+  async function fetchWeatherSnapshot(cityQuery) {
+    var coords = await resolveCoordsForWeather(cityQuery);
+    if (!coords) throw new Error('無法定位查詢地點（請輸入城市名稱、開啟 GPS 或先設定「住家」）');
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + coords.lat + '&longitude=' + coords.lon
+      + '&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m'
+      + '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto';
+    var resp = await fetchWithTimeout(url, {}, 9000);
+    if (!resp || !resp.ok) throw new Error('氣象 API 暫時無法連線');
+    var data = await resp.json();
+    if (!data || !data.current) throw new Error('氣象回傳格式異常');
+    var c = data.current;
+    var d = data.daily || {};
+    var maxT = (Array.isArray(d.temperature_2m_max) && d.temperature_2m_max[0] != null) ? d.temperature_2m_max[0] : '-';
+    var minT = (Array.isArray(d.temperature_2m_min) && d.temperature_2m_min[0] != null) ? d.temperature_2m_min[0] : '-';
+    var rainProb = (Array.isArray(d.precipitation_probability_max) && d.precipitation_probability_max[0] != null)
+      ? d.precipitation_probability_max[0] : (c.precipitation_probability != null ? c.precipitation_probability : 0);
+    var desc = weatherCodeToTextP3(c.weather_code);
+    return {
+      label: coords.label,
+      desc: desc,
+      temp: c.temperature_2m,
+      apparent: c.apparent_temperature,
+      minT: minT,
+      maxT: maxT,
+      rainProb: Number(rainProb || 0),
+      humidity: c.relative_humidity_2m,
+      wind: c.wind_speed_10m,
+      shortText: coords.label + '：' + desc + '，' + c.temperature_2m + '°C（高低 ' + minT + '~' + maxT + '°C），降雨機率 ' + rainProb + '%',
+      fullText: '【天氣通知查詢結果】\n'
+        + '• 查詢地點：' + coords.label
+        + '\n• 目前天氣：' + desc
+        + '\n• 目前氣溫：' + c.temperature_2m + '°C（體感 ' + c.apparent_temperature + '°C）'
+        + '\n• 今日高低溫：' + minT + '°C ～ ' + maxT + '°C'
+        + '\n• 降雨機率：' + rainProb + '%'
+        + '\n• 濕度：' + c.relative_humidity_2m + '%｜風速：' + c.wind_speed_10m + ' km/h'
+    };
+  }
+
+  function buildWeatherAlertIcs(wa) {
+    var time = formatTimeHHMM(wa.time) || '08:00';
+    var parts = time.split(':');
+    var now = new Date();
+    var target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parseInt(parts[0], 10), parseInt(parts[1], 10), 0);
+    if (target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1);
+    var end = new Date(target.getTime() + 5 * 60000);
+    var summary = '查看天氣：' + (wa.city || '目前位置') + (wa.minRain > 0 ? ('（降雨門檻≥' + wa.minRain + '%）') : '');
+    var dtS = target.getFullYear() + pad2(target.getMonth() + 1) + pad2(target.getDate()) + 'T' + pad2(target.getHours()) + pad2(target.getMinutes()) + '00';
+    var dtE = end.getFullYear() + pad2(end.getMonth() + 1) + pad2(end.getDate()) + 'T' + pad2(end.getHours()) + pad2(end.getMinutes()) + '00';
+    return [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Kashin Assistant//v1267//ZH',
+      'BEGIN:VEVENT',
+      'UID:kashin-wa-' + (wa.id || Date.now()) + '@kashin.local',
+      'DTSTAMP:' + formatIcsUtcStamp(now),
+      'DTSTART:' + dtS,
+      'DTEND:' + dtE,
+      'RRULE:FREQ=DAILY',
+      'SUMMARY:' + icsEscape(summary),
+      'BEGIN:VALARM',
+      'TRIGGER:PT0S',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:' + icsEscape(summary),
+      'END:VALARM',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n') + '\r\n';
+  }
+
+  function ensureWeatherModalDelegation() {
+    var modal = document.getElementById('weather-alert-modal');
+    if (!modal || modal.__kashinWaBound) return;
+    modal.__kashinWaBound = true;
+    modal.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-wa-action]') : null;
+      if (!btn) return;
+      ensurePart3State();
+      var action = btn.getAttribute('data-wa-action');
+      var idx = parseInt(btn.getAttribute('data-idx'), 10);
+      var arr = state.extraVaultFields.weatherAlerts;
+      if (isNaN(idx) || idx < 0 || idx >= arr.length) return;
+      var item = arr[idx];
+      if (action === 'toggle') {
+        item.enabled = !item.enabled;
+        safePushCloudVault(false);
+        renderWeatherAlertsList();
+        toast(item.enabled ? '已啟用天氣通知排程' : '已停用天氣通知排程');
+      } else if (action === 'test') {
+        toast('正在查詢 ' + (item.city || '目前位置') + ' 天氣...');
+        fetchWeatherSnapshot(item.city).then(function (snap) {
+          toast('【天氣】' + snap.shortText);
+          safeAddChatMessage('', snap.fullText);
+        }).catch(function (err) {
+          toast(err && err.message ? err.message : '查詢失敗');
+        });
+      } else if (action === 'ics') {
+        if (downloadTextFile('kashin-weather-' + item.time.replace(':', '') + '.ics', buildWeatherAlertIcs(item), 'text/calendar;charset=utf-8')) {
+          toast('已下載每日天氣提醒 .ics 檔');
+        }
+      } else if (action === 'remove') {
+        arr.splice(idx, 1);
+        safePushCloudVault(false);
+        renderWeatherAlertsList();
+        toast('已刪除天氣通知排程');
+      }
+    });
+  }
+
+  function renderWeatherAlertsList() {
+    ensurePart3State();
+    ensureWeatherModalDelegation();
+    refreshAllNotifHints();
+    var listEl = document.getElementById('weather-alert-list');
+    if (!listEl) return;
+    var arr = state.extraVaultFields.weatherAlerts;
+    if (arr.length === 0) {
+      listEl.innerHTML = '<div class="section-desc">尚未設定每日天氣通知排程。</div>';
+      return;
+    }
+    listEl.innerHTML = arr.map(function (w, i) {
+      var chipCls = w.enabled ? 'is-on' : 'is-off';
+      var thresholdText = Number(w.minRain || 0) > 0 ? ('僅降雨 ≥ ' + w.minRain + '% 時通知') : '每次皆提醒';
+      return '<div class="list-item-row">'
+        + '<div class="list-item-info">'
+        + '<div class="list-item-title">每日 ' + escapeHtml(w.time || '08:00') + ' — ' + escapeHtml(w.city || 'GPS／住家')
+        + '<span class="p3-status-chip ' + chipCls + '">' + (w.enabled ? '啟用中' : '已停用') + '</span></div>'
+        + '<div class="list-item-sub">' + escapeHtml(thresholdText) + '</div>'
+        + '</div>'
+        + '<div class="inline-btn-group">'
+        + '<button type="button" class="pill-btn compact-pill" data-wa-action="toggle" data-idx="' + i + '">' + (w.enabled ? '停用' : '啟用') + '</button>'
+        + '<button type="button" class="pill-btn compact-pill primary-btn" data-wa-action="test" data-idx="' + i + '">立即測</button>'
+        + '<button type="button" class="pill-btn compact-pill" data-wa-action="ics" data-idx="' + i + '">.ics</button>'
+        + '<button type="button" class="pill-btn compact-pill danger-btn" data-wa-action="remove" data-idx="' + i + '">刪除</button>'
+        + '</div></div>';
+    }).join('');
+  }
+
+  window.openWeatherAlertModal = function () {
+    closeOtherAppModals();
+    setModalVisible('weather-alert-modal', true);
+    renderWeatherAlertsList();
+  };
+
+  window.closeWeatherAlertModal = function (e) {
+    if (e && e.target && e.target.id !== 'weather-alert-modal') return;
+    setModalVisible('weather-alert-modal', false);
+  };
+
+  window.addWeatherAlertFromModal = function () {
+    ensurePart3State();
+    var tEl = document.getElementById('weather-alert-time');
+    var rEl = document.getElementById('weather-alert-rain-select');
+    var cEl = document.getElementById('weather-alert-city');
+    var time = formatTimeHHMM(tEl ? tEl.value : '');
+    if (!time) {
+      toast('請輸入正確的提醒時間（HH:MM）');
+      return;
+    }
+    var minRain = parseInt(rEl ? rEl.value : '0', 10) || 0;
+    var city = String(cEl ? cEl.value : '').trim().slice(0, 80);
+    state.extraVaultFields.weatherAlerts.push({
+      id: 'wa_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      time: time,
+      minRain: minRain,
+      city: city,
+      enabled: true,
+      lastFiredDate: ''
+    });
+    if (cEl) cEl.value = '';
+    safePushCloudVault(false);
+    renderWeatherAlertsList();
+    toast('已新增每日 ' + time + ' 天氣通知排程（' + (city || 'GPS／住家') + '）');
+  };
+
+  window.testWeatherAlertNow = async function () {
+    var cEl = document.getElementById('weather-alert-city');
+    var city = String(cEl ? cEl.value : '').trim();
+    toast('正在透過 Open-Meteo 查詢天氣...');
+    try {
+      var snap = await fetchWeatherSnapshot(city);
+      toast('【即時天氣】' + snap.shortText);
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try { new Notification('Kashin 天氣提醒', { body: snap.shortText }); } catch (e) {}
+      }
+      safeAddChatMessage('查詢天氣通知：' + (city || '目前位置'), snap.fullText);
+    } catch (err) {
+      toast(err && err.message ? err.message : '查詢天氣失敗');
+    }
+  };
+
+  /* 供聊天室快捷指令「設定天氣通知 08:00 台北」呼叫 */
+  app.quickAddWeatherAlertFromChat = function (timeStr, cityStr, minRain) {
+    ensurePart3State();
+    var time = formatTimeHHMM(timeStr);
+    if (!time) return false;
+    var city = String(cityStr || '').trim().slice(0, 80);
+    var threshold = parseInt(minRain, 10) || 0;
+    state.extraVaultFields.weatherAlerts.push({
+      id: 'wa_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      time: time,
+      minRain: threshold,
+      city: city,
+      enabled: true,
+      lastFiredDate: ''
+    });
+    safePushCloudVault(false);
+    renderWeatherAlertsList();
+    return { time: time, city: city || 'GPS／住家', minRain: threshold };
+  };
+
+  /* 統一 30 秒排程檢查（鬧鐘 + 天氣通知） */
+  function checkPart3SchedulesTick() {
+    ensurePart3State();
+    var now = new Date();
+    var curTime = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+    var curDate = todayDateStr();
+    var day = now.getDay(); // 0=Sun, 6=Sat
+    var fireKey = curDate + ' ' + curTime;
+    var needPersist = false;
+
+    /* 鬧鐘檢查 */
+    var alarms = state.extraVaultFields.alarms;
+    for (var i = 0; i < alarms.length; i++) {
+      var a = alarms[i];
+      if (!a || !a.enabled || a.time !== curTime || a.lastFiredKey === fireKey) continue;
+      var dayMatch = (a.repeat === 'daily')
+        || (a.repeat === 'once')
+        || (a.repeat === 'weekdays' && day >= 1 && day <= 5)
+        || (a.repeat === 'weekends' && (day === 0 || day === 6));
+      if (!dayMatch) continue;
+      a.lastFiredKey = fireKey;
+      if (a.repeat === 'once') a.enabled = false;
+      needPersist = true;
+      var alMsg = '【鬧鐘】' + a.time + ' ' + (a.label || '時間到了');
+      toast(alMsg);
+      window.testAlarmChime();
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try { new Notification('Kashin 鬧鐘提醒', { body: a.time + ' — ' + (a.label || '時間到了') }); } catch (e) {}
+      }
+      if (document.getElementById('alarm-modal') && !document.getElementById('alarm-modal').classList.contains('hidden')) {
+        renderAlarmList();
+      }
+    }
+
+    /* 天氣通知檢查 */
+    var wAlerts = state.extraVaultFields.weatherAlerts;
+    for (var j = 0; j < wAlerts.length; j++) {
+      var w = wAlerts[j];
+      if (!w || !w.enabled || w.time !== curTime || w.lastFiredDate === curDate) continue;
+      w.lastFiredDate = curDate;
+      needPersist = true;
+      (function (waObj) {
+        fetchWeatherSnapshot(waObj.city).then(function (snap) {
+          if (snap.rainProb >= Number(waObj.minRain || 0)) {
+            toast('【天氣通知】' + snap.shortText);
+            if ('Notification' in window && Notification.permission === 'granted') {
+              try { new Notification('Kashin 每日天氣通知', { body: snap.shortText }); } catch (e) {}
+            }
+          }
+        }).catch(function () {});
+      })(w);
+    }
+
+    if (needPersist) safePushCloudVault(false);
+  }
+
+  if (!window.__kashinPart3Timer) {
+    window.__kashinPart3Timer = setInterval(checkPart3SchedulesTick, 30000);
+  }
+
+  /* =====================================================================
+     4. 地圖收藏階層分類（洲 → 國家 → 縣市）與 Takeout 匯入（#places-tree-modal）
+     ===================================================================== */
+  var TW_CITIES = [
+    '臺北市', '新北市', '桃園市', '臺中市', '臺南市', '高雄市',
+    '基隆市', '新竹市', '新竹縣', '苗栗縣', '彰化縣', '南投縣',
+    '雲林縣', '嘉義市', '嘉義縣', '屏東縣', '宜蘭縣', '花蓮縣',
+    '臺東縣', '澎湖縣', '金門縣', '連江縣'
+  ];
+
+  var COUNTRY_CONTINENT_RULES = [
+    { re: /台灣|臺灣|\bTW\b|\bTaiwan\b/i, continent: '亞洲', country: '台灣' },
+    { re: /日本|\bJP\b|\bJapan\b|東京|大阪|京都|福岡|札幌|沖繩|名古屋|神戶|橫濱|Tokyo|Osaka|Kyoto|Fukuoka|Sapporo|Okinawa/i, continent: '亞洲', country: '日本' },
+    { re: /韓國|南韓|\bKR\b|\bKorea\b|首爾|釜山|濟州|Seoul|Busan|Jeju/i, continent: '亞洲', country: '韓國' },
+    { re: /香港|\bHK\b|Hong Kong/i, continent: '亞洲', country: '香港' },
+    { re: /澳門|\bMO\b|Macau|Macao/i, continent: '亞洲', country: '澳門' },
+    { re: /中國|大陸|\bCN\b|\bChina\b|上海|北京|廣州|深圳|成都|杭州|廈門|Shanghai|Beijing/i, continent: '亞洲', country: '中國' },
+    { re: /泰國|\bTH\b|Thailand|曼谷|清邁|普吉|Bangkok|Chiang Mai/i, continent: '亞洲', country: '泰國' },
+    { re: /新加坡|\bSG\b|Singapore/i, continent: '亞洲', country: '新加坡' },
+    { re: /馬來西亞|\bMY\b|Malaysia|吉隆坡|檳城|Kuala Lumpur/i, continent: '亞洲', country: '馬來西亞' },
+    { re: /越南|\bVN\b|Vietnam|河內|胡志明|峴港|Hanoi|Ho Chi Minh/i, continent: '亞洲', country: '越南' },
+    { re: /菲律賓|\bPH\b|Philippines|馬尼拉|宿霧|Manila|Cebu/i, continent: '亞洲', country: '菲律賓' },
+    { re: /印尼|印度尼西亞|\bID\b|Indonesia|峇里島|雅加達|Bali|Jakarta/i, continent: '亞洲', country: '印尼' },
+    { re: /美國|\bUS\b|\bUSA\b|United States|紐約|洛杉磯|舊金山|西雅圖|芝加哥|波士頓|New York|Los Angeles|San Francisco|Seattle/i, continent: '北美洲', country: '美國' },
+    { re: /加拿大|\bCA\b|Canada|溫哥華|多倫多|Vancouver|Toronto/i, continent: '北美洲', country: '加拿大' },
+    { re: /英國|\bGB\b|\bUK\b|United Kingdom|倫敦|愛丁堡|London|Edinburgh/i, continent: '歐洲', country: '英國' },
+    { re: /法國|\bFR\b|France|巴黎|里昂|Paris|Lyon/i, continent: '歐洲', country: '法國' },
+    { re: /德國|\bDE\b|Germany|柏林|慕尼黑|法蘭克福|Berlin|Munich|Frankfurt/i, continent: '歐洲', country: '德國' },
+    { re: /義大利|意大利|\bIT\b|Italy|羅馬|米蘭|威尼斯|佛羅倫斯|Rome|Milan|Venice|Florence/i, continent: '歐洲', country: '義大利' },
+    { re: /西班牙|\bES\b|Spain|馬德里|巴塞隆納|Madrid|Barcelona/i, continent: '歐洲', country: '西班牙' },
+    { re: /荷蘭|\bNL\b|Netherlands|阿姆斯特丹|Amsterdam/i, continent: '歐洲', country: '荷蘭' },
+    { re: /瑞士|\bCH\b|Switzerland|蘇黎世|日內瓦|Zurich|Geneva/i, continent: '歐洲', country: '瑞士' },
+    { re: /奧地利|\bAT\b|Austria|維也納|Vienna/i, continent: '歐洲', country: '奧地利' },
+    { re: /澳洲|澳大利亞|\bAU\b|Australia|雪梨|墨爾本|布里斯本|Sydney|Melbourne|Brisbane/i, continent: '大洋洲', country: '澳洲' },
+    { re: /紐西蘭|\bNZ\b|New Zealand|奧克蘭|皇后鎮|Auckland|Queenstown/i, continent: '大洋洲', country: '紐西蘭' },
+    { re: /巴西|\bBR\b|Brazil|里約|聖保羅/i, continent: '南美洲', country: '巴西' },
+    { re: /阿根廷|\bAR\b|Argentina|布宜諾斯艾利斯/i, continent: '南美洲', country: '阿根廷' },
+    { re: /埃及|\bEG\b|Egypt|開羅|Cairo/i, continent: '非洲', country: '埃及' },
+    { re: /南非|\bZA\b|South Africa|開普敦|Cape Town/i, continent: '非洲', country: '南非' }
+  ];
+
+  var ISO_TO_CONTINENT = {
+    TW: ['亞洲', '台灣'], JP: ['亞洲', '日本'], KR: ['亞洲', '韓國'],
+    CN: ['亞洲', '中國'], HK: ['亞洲', '香港'], MO: ['亞洲', '澳門'],
+    TH: ['亞洲', '泰國'], SG: ['亞洲', '新加坡'], MY: ['亞洲', '馬來西亞'],
+    VN: ['亞洲', '越南'], PH: ['亞洲', '菲律賓'], ID: ['亞洲', '印尼'],
+    IN: ['亞洲', '印度'], AE: ['亞洲', '阿聯酋'], TR: ['亞洲', '土耳其'],
+    US: ['北美洲', '美國'], CA: ['北美洲', '加拿大'], MX: ['北美洲', '墨西哥'],
+    GB: ['歐洲', '英國'], UK: ['歐洲', '英國'], FR: ['歐洲', '法國'],
+    DE: ['歐洲', '德國'], IT: ['歐洲', '義大利'], ES: ['歐洲', '西班牙'],
+    PT: ['歐洲', '葡萄牙'], NL: ['歐洲', '荷蘭'], BE: ['歐洲', '比利時'],
+    CH: ['歐洲', '瑞士'], AT: ['歐洲', '奧地利'], CZ: ['歐洲', '捷克'],
+    NO: ['歐洲', '挪威'], SE: ['歐洲', '瑞典'], FI: ['歐洲', '芬蘭'],
+    DK: ['歐洲', '丹麥'], IS: ['歐洲', '冰島'], GR: ['歐洲', '希臘'],
+    AU: ['大洋洲', '澳洲'], NZ: ['大洋洲', '紐西蘭'],
+    BR: ['南美洲', '巴西'], AR: ['南美洲', '阿根廷'], CL: ['南美洲', '智利'],
+    PE: ['南美洲', '秘魯'], EG: ['非洲', '埃及'], ZA: ['非洲', '南非'],
+    MA: ['非洲', '摩洛哥'], KE: ['非洲', '肯亞']
+  };
+
+  function normalizeTwCity(raw) {
+    return String(raw || '').replace(/台([北中南東])/g, '臺$1');
+  }
+
+  function classifyPlaceOffline(place) {
+    var text = normalizeTwCity([place.address || '', place.name || '', place.category || ''].join(' '));
+    var continent = String(place.continent || '').trim();
+    var country = String(place.country || '').trim();
+    var city = normalizeTwCity(String(place.city || '').trim());
+
+    /* 先檢查台灣 22 縣市 */
+    if (!city) {
+      for (var i = 0; i < TW_CITIES.length; i++) {
+        if (text.indexOf(TW_CITIES[i]) !== -1) {
+          city = TW_CITIES[i];
+          if (!country) country = '台灣';
+          if (!continent) continent = '亞洲';
+          break;
+        }
+      }
+    }
+
+    /* 比對 ISO 國家代碼 */
+    if (place.countryCode && ISO_TO_CONTINENT[String(place.countryCode).toUpperCase()]) {
+      var iso = ISO_TO_CONTINENT[String(place.countryCode).toUpperCase()];
+      if (!continent) continent = iso[0];
+      if (!country) country = iso[1];
+    }
+
+    /* 比對國家／知名城市關鍵字 */
+    if (!continent || !country) {
+      for (var r = 0; r < COUNTRY_CONTINENT_RULES.length; r++) {
+        if (COUNTRY_CONTINENT_RULES[r].re.test(text)) {
+          if (!continent) continent = COUNTRY_CONTINENT_RULES[r].continent;
+          if (!country) country = COUNTRY_CONTINENT_RULES[r].country;
+          break;
+        }
+      }
+    }
+
+    /* 台灣常見座標範圍判斷 */
+    var lat = parseNumericCoord(place.lat);
+    var lng = parseNumericCoord(place.lng !== undefined ? place.lng : place.lon);
+    if ((!continent || !country) && lat !== null && lng !== null) {
+      if (lat >= 21.8 && lat <= 25.4 && lng >= 119.3 && lng <= 122.1) {
+        if (!continent) continent = '亞洲';
+        if (!country) country = '台灣';
+      }
+    }
+
+    /* 嘗試從日本/美國/海外文字抓城市 */
+    if (!city && country === '日本') {
+      var jpMatch = text.match(/(東京都?|大阪府|京都府|北海道|福岡縣|福岡市|沖繩縣|那霸市|名古屋市|神戶市|橫濱市|札幌市|Tokyo|Osaka|Kyoto|Fukuoka|Sapporo|Okinawa)/i);
+      if (jpMatch) city = jpMatch[1];
+    }
+    if (!city && country === '韓國') {
+      var krMatch = text.match(/(首爾|釜山|濟州|仁川|大邱|Seoul|Busan|Jeju)/i);
+      if (krMatch) city = krMatch[1];
+    }
+
+    return {
+      continent: continent || '未分類',
+      country: country || '未分類',
+      city: city || '未分類'
+    };
+  }
+
+  function extractLatLngFromMapsUrl(rawUrl) {
+    var s = String(rawUrl || '');
+    var mAt = s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+    if (mAt) return { lat: parseFloat(mAt[1]), lng: parseFloat(mAt[2]) };
+    var mQ = s.match(/[?&](?:q|query|ll)=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)/i);
+    if (mQ) return { lat: parseFloat(mQ[1]), lng: parseFloat(mQ[2]) };
+    return { lat: null, lng: null };
+  }
+
+  function parseCsvRows(text) {
+    var rows = [];
+    var row = [];
+    var field = '';
+    var inQuotes = false;
+    var s = String(text || '').replace(/^\uFEFF/, '');
+    for (var i = 0; i < s.length; i++) {
+      var ch = s[i];
+      if (inQuotes) {
+        if (ch === '"' && s[i + 1] === '"') { field += '"'; i++; }
+        else if (ch === '"') inQuotes = false;
+        else field += ch;
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === ',') { row.push(field.trim()); field = ''; }
+        else if (ch === '\n' || ch === '\r') {
+          if (ch === '\r' && s[i + 1] === '\n') i++;
+          row.push(field.trim());
+          if (row.some(function (c) { return c !== ''; })) rows.push(row);
+          row = [];
+          field = '';
+        } else field += ch;
+      }
+    }
+    row.push(field.trim());
+    if (row.some(function (c) { return c !== ''; })) rows.push(row);
+    return rows;
+  }
+
+  function parseImportedPlacesFile(filename, content) {
+    var lower = String(filename || '').toLowerCase();
+    var out = [];
+
+    if (lower.endsWith('.json') || lower.endsWith('.geojson')) {
+      var parsed = JSON.parse(content);
+      var features = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.features) ? parsed.features : []);
+      features.forEach(function (f) {
+        if (!f) return;
+        var props = f.properties || f;
+        var loc = props.Location || props.location || {};
+        var name = String(props.Title || props.title || props.name || loc['Business Name'] || '').trim();
+        var address = String(loc.Address || loc.address || props.address || props.formatted_address || '').trim();
+        var url = String(props['Google Maps URL'] || props.url || '').trim();
+        var lat = null, lng = null;
+        if (f.geometry && Array.isArray(f.geometry.coordinates) && f.geometry.coordinates.length >= 2) {
+          var c0 = parseNumericCoord(f.geometry.coordinates[0]);
+          var c1 = parseNumericCoord(f.geometry.coordinates[1]);
+          if (c0 !== null && c1 !== null && (c0 !== 0 || c1 !== 0)) { lng = c0; lat = c1; }
+        }
+        if ((lat === null || lng === null) && loc['Geo Coordinates']) {
+          lat = parseNumericCoord(loc['Geo Coordinates'].Latitude);
+          lng = parseNumericCoord(loc['Geo Coordinates'].Longitude);
+        }
+        if (lat === null || lng === null) {
+          var ul = extractLatLngFromMapsUrl(url);
+          lat = ul.lat; lng = ul.lng;
+        }
+        var cc = loc['Country Code'] || props.countryCode || '';
+        if (name || address || (lat !== null && lng !== null)) {
+          out.push({
+            name: name || address || '未命名地點',
+            address: address,
+            lat: lat,
+            lng: lng,
+            countryCode: cc
+          });
+        }
+      });
+    } else if (lower.endsWith('.csv')) {
+      var rows = parseCsvRows(content);
+      if (rows.length >= 2) {
+        var headers = rows[0].map(function (h) { return String(h || '').toLowerCase(); });
+        var findCol = function (re) {
+          for (var c = 0; c < headers.length; c++) if (re.test(headers[c])) return c;
+          return -1;
+        };
+        var iName = findCol(/^(title|name|標題|名稱|地點)/);
+        var iAddr = findCol(/^(address|地址)/);
+        var iUrl = findCol(/^(url|link|連結|網址)/);
+        var iLat = findCol(/^(lat|latitude|緯度)/);
+        var iLng = findCol(/^(lng|lon|longitude|經度)/);
+        var iNote = findCol(/^(note|comment|備註)/);
+        for (var r = 1; r < rows.length; r++) {
+          var cols = rows[r];
+          var rName = iName >= 0 ? String(cols[iName] || '').trim() : String(cols[0] || '').trim();
+          var rAddr = iAddr >= 0 ? String(cols[iAddr] || '').trim() : '';
+          var rUrl = iUrl >= 0 ? String(cols[iUrl] || '').trim() : '';
+          var rLat = iLat >= 0 ? parseNumericCoord(cols[iLat]) : null;
+          var rLng = iLng >= 0 ? parseNumericCoord(cols[iLng]) : null;
+          if (rLat === null || rLng === null) {
+            var uCoord = extractLatLngFromMapsUrl(rUrl);
+            rLat = uCoord.lat; rLng = uCoord.lng;
+          }
+          if (!rAddr && iNote >= 0 && cols[iNote]) rAddr = String(cols[iNote]).trim();
+          if (rName || rAddr) {
+            out.push({ name: rName || rAddr, address: rAddr, lat: rLat, lng: rLng });
+          }
+        }
+      }
+    } else if (lower.endsWith('.kml')) {
+      var parser = new DOMParser();
+      var doc = parser.parseFromString(content, 'text/xml');
+      var placemarks = doc.getElementsByTagName('Placemark');
+      for (var p = 0; p < placemarks.length; p++) {
+        var pm = placemarks[p];
+        var nEl = pm.getElementsByTagName('name')[0];
+        var aEl = pm.getElementsByTagName('address')[0];
+        var cEl = pm.getElementsByTagName('coordinates')[0];
+        var pName = nEl ? String(nEl.textContent || '').trim() : '';
+        var pAddr = aEl ? String(aEl.textContent || '').trim() : '';
+        var pLat = null, pLng = null;
+        if (cEl && cEl.textContent) {
+          var cParts = cEl.textContent.trim().split(/[\s,]+/);
+          if (cParts.length >= 2) {
+            pLng = parseNumericCoord(cParts[0]);
+            pLat = parseNumericCoord(cParts[1]);
+          }
+        }
+        if (pName || pAddr || (pLat !== null && pLng !== null)) {
+          out.push({ name: pName || pAddr || 'KML 地點', address: pAddr, lat: pLat, lng: pLng });
+        }
+      }
+    }
+    return out;
+  }
+
+  function buildPlaceDedupKey(p) {
+    var nm = String(p.name || '').trim().toLowerCase();
+    var addr = String(p.address || '').trim().toLowerCase();
+    var lat = parseNumericCoord(p.lat);
+    var lng = parseNumericCoord(p.lng !== undefined ? p.lng : p.lon);
+    if (nm && addr) return 'na:' + nm + '|' + addr;
+    if (lat !== null && lng !== null) return 'll:' + lat.toFixed(4) + ',' + lng.toFixed(4);
+    return 'nm:' + nm;
+  }
+
+  function ensurePlacesModalDelegation() {
+    var container = document.getElementById('places-tree-container');
+    if (!container || container.__kashinPlacesBound) return;
+    container.__kashinPlacesBound = true;
+    container.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-place-action]') : null;
+      if (!btn) return;
+      ensurePart3State();
+      var action = btn.getAttribute('data-place-action');
+      var idx = parseInt(btn.getAttribute('data-idx'), 10);
+      if (isNaN(idx) || idx < 0 || idx >= state.savedPlaces.length) return;
+      var p = state.savedPlaces[idx];
+      if (action === 'edit') {
+        openPlaceEditFormWithIndex(idx);
+      } else if (action === 'delete') {
+        if (window.confirm('確定刪除地點「' + (p.name || '未命名地點') + '」？')) {
+          state.savedPlaces.splice(idx, 1);
+          safePushCloudVault(false);
+          renderPlacesTree(placesTreeFilterKw);
+          toast('已刪除地點');
+        }
+      }
+    });
+  }
+
+  function openPlaceEditFormWithIndex(idx) {
+    ensurePart3State();
+    var p = state.savedPlaces[idx] || {};
+    var box = document.getElementById('places-edit-box');
+    var titleEl = document.getElementById('places-edit-title');
+    document.getElementById('place-edit-idx').value = String(idx);
+    document.getElementById('place-edit-name').value = p.name || '';
+    document.getElementById('place-edit-address').value = p.address || '';
+    document.getElementById('place-edit-continent').value = p.continent || '';
+    document.getElementById('place-edit-country').value = p.country || '';
+    document.getElementById('place-edit-city').value = p.city || '';
+    document.getElementById('place-edit-lat').value = (p.lat !== undefined && p.lat !== null) ? String(p.lat) : '';
+    document.getElementById('place-edit-lng').value = (p.lng !== undefined && p.lng !== null) ? String(p.lng) : (p.lon !== undefined && p.lon !== null ? String(p.lon) : '');
+    if (titleEl) titleEl.textContent = '編輯地點與分類：' + (p.name || '未命名');
+    if (box) {
+      box.classList.remove('hidden');
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
+
+  function renderPlacesTree(filterKw) {
+    ensurePart3State();
+    ensurePlacesModalDelegation();
+    placesTreeFilterKw = String(filterKw || '').trim();
+    var kwLower = placesTreeFilterKw.toLowerCase();
+    var container = document.getElementById('places-tree-container');
+    var summaryEl = document.getElementById('places-summary-text');
+    if (!container) return;
+
+    var total = state.savedPlaces.length;
+    var unclassified = 0;
+    var tree = {};
+    var matchedCount = 0;
+
+    state.savedPlaces.forEach(function (p, origIdx) {
+      if (!p) return;
+      var cont = String(p.continent || '').trim() || '未分類';
+      var ctry = String(p.country || '').trim() || '未分類';
+      var city = normalizeTwCity(String(p.city || '').trim()) || '未分類';
+      if (cont === '未分類' || ctry === '未分類' || city === '未分類') unclassified++;
+
+      if (kwLower) {
+        var hay = [p.name, p.address, cont, ctry, city, p.category].join(' ').toLowerCase();
+        if (hay.indexOf(kwLower) === -1) return;
+      }
+      matchedCount++;
+      if (!tree[cont]) tree[cont] = { count: 0, countries: {} };
+      tree[cont].count++;
+      if (!tree[cont].countries[ctry]) tree[cont].countries[ctry] = { count: 0, cities: {} };
+      tree[cont].countries[ctry].count++;
+      if (!tree[cont].countries[ctry].cities[city]) tree[cont].countries[ctry].cities[city] = [];
+      tree[cont].countries[ctry].cities[city].push({ place: p, origIdx: origIdx });
+    });
+
+    if (summaryEl) {
+      summaryEl.textContent = '共 ' + total + ' 筆收藏地點'
+        + (unclassified > 0 ? ('（其中 ' + unclassified + ' 筆待分類，可按「離線自動分類」或「座標線上補齊」）') : '（已全部分類完成）')
+        + (kwLower ? ('・篩選顯示 ' + matchedCount + ' 筆') : '');
+    }
+
+    if (matchedCount === 0) {
+      container.innerHTML = '<div class="section-desc" style="margin-top:8px;">'
+        + (total === 0 ? '目前尚無地圖收藏。可點「新增地點」或「匯入 Takeout 檔」。' : '找不到符合關鍵字的地點。')
+        + '</div>';
+      return;
+    }
+
+    var shouldOpen = Boolean(kwLower) || matchedCount <= 25;
+    var contKeys = Object.keys(tree).sort(function (a, b) {
+      if (a === '未分類') return 1;
+      if (b === '未分類') return -1;
+      return a.localeCompare(b, 'zh-Hant');
+    });
+
+    var html = '';
+    contKeys.forEach(function (cont) {
+      var contObj = tree[cont];
+      html += '<details class="p3-tree-details"' + (shouldOpen ? ' open' : '') + '>'
+        + '<summary class="p3-tree-summary"><span class="p3-tree-title-wrap">' + escapeHtml(cont) + '</span>'
+        + '<span class="count-chip">' + contObj.count + '</span></summary>';
+
+      var ctryKeys = Object.keys(contObj.countries).sort(function (a, b) {
+        if (a === '未分類') return 1;
+        if (b === '未分類') return -1;
+        return a.localeCompare(b, 'zh-Hant');
+      });
+
+      ctryKeys.forEach(function (ctry) {
+        var ctryObj = contObj.countries[ctry];
+        html += '<details class="p3-tree-details"' + (shouldOpen ? ' open' : '') + '>'
+          + '<summary class="p3-tree-summary"><span class="p3-tree-title-wrap">' + escapeHtml(ctry) + '</span>'
+          + '<span class="count-chip">' + ctryObj.count + '</span></summary>';
+
+        var cityKeys = Object.keys(ctryObj.cities).sort(function (a, b) {
+          if (a === '未分類') return 1;
+          if (b === '未分類') return -1;
+          return a.localeCompare(b, 'zh-Hant');
+        });
+
+        cityKeys.forEach(function (city) {
+          var items = ctryObj.cities[city];
+          html += '<details class="p3-tree-details"' + (shouldOpen ? ' open' : '') + '>'
+            + '<summary class="p3-tree-summary"><span class="p3-tree-title-wrap">' + escapeHtml(city) + '</span>'
+            + '<span class="count-chip">' + items.length + '</span></summary>';
+
+          items.forEach(function (entry) {
+            var p = entry.place;
+            var destQuery = p.address || ((p.lat != null && p.lng != null) ? (p.lat + ',' + p.lng) : (p.name || ''));
+            var mapsUrl = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(destQuery) + '&travelmode=driving';
+            html += '<div class="p3-place-row">'
+              + '<div class="p3-place-info">'
+              + '<div class="p3-place-name">' + escapeHtml(p.name || '未命名地點') + '</div>'
+              + (p.address ? '<div class="p3-place-addr">' + escapeHtml(p.address) + '</div>' : '')
+              + '</div>'
+              + '<div class="inline-btn-group">'
+              + '<a class="pill-btn compact-pill primary-btn" href="' + escapeAttr(mapsUrl) + '" target="_blank" rel="noopener noreferrer">導航</a>'
+              + '<button type="button" class="pill-btn compact-pill" data-place-action="edit" data-idx="' + entry.origIdx + '">編輯</button>'
+              + '<button type="button" class="pill-btn compact-pill danger-btn" data-place-action="delete" data-idx="' + entry.origIdx + '">刪</button>'
+              + '</div></div>';
+          });
+          html += '</details>';
+        });
+        html += '</details>';
+      });
+      html += '</details>';
+    });
+    container.innerHTML = html;
+  }
+
+  window.openPlacesTreeModal = function () {
+    closeOtherAppModals();
+    setModalVisible('places-tree-modal', true);
+    var searchEl = document.getElementById('places-tree-search');
+    renderPlacesTree(searchEl ? searchEl.value : '');
+  };
+
+  window.closePlacesTreeModal = function (e) {
+    if (e && e.target && e.target.id !== 'places-tree-modal') return;
+    setModalVisible('places-tree-modal', false);
+  };
+
+  window.filterPlacesTree = function (val) {
+    renderPlacesTree(val);
+  };
+
+  window.autoClassifySavedPlaces = function () {
+    ensurePart3State();
+    var updated = 0;
+    state.savedPlaces.forEach(function (p) {
+      if (!p) return;
+      var cls = classifyPlaceOffline(p);
+      var changed = false;
+      if ((!p.continent || p.continent === '未分類') && cls.continent !== '未分類') { p.continent = cls.continent; changed = true; }
+      if ((!p.country || p.country === '未分類') && cls.country !== '未分類') { p.country = cls.country; changed = true; }
+      if ((!p.city || p.city === '未分類') && cls.city !== '未分類') { p.city = cls.city; changed = true; }
+      if (changed) updated++;
+    });
+    if (updated > 0) safePushCloudVault(false);
+    renderPlacesTree(placesTreeFilterKw);
+    toast(updated > 0 ? ('已離線自動補齊 ' + updated + ' 筆地點分類') : '目前沒有可由文字自動辨識的新分類（有座標者可點「座標線上補齊」）');
+  };
+
+  window.onlineReverseGeocodeUnclassified = async function () {
+    ensurePart3State();
+    var targets = [];
+    for (var i = 0; i < state.savedPlaces.length; i++) {
+      var p = state.savedPlaces[i];
+      if (!p) continue;
+      var missing = (!p.continent || p.continent === '未分類' || !p.country || p.country === '未分類' || !p.city || p.city === '未分類');
+      var lat = parseNumericCoord(p.lat);
+      var lng = parseNumericCoord(p.lng !== undefined ? p.lng : p.lon);
+      if (missing && lat !== null && lng !== null) {
+        targets.push({ place: p, lat: lat, lng: lng });
+      }
+    }
+    if (targets.length === 0) {
+      toast('沒有具備經緯度且待補齊分類的地點');
+      return;
+    }
+    var batch = targets.slice(0, 10);
+    var summaryEl = document.getElementById('places-summary-text');
+    var done = 0;
+
+    for (var b = 0; b < batch.length; b++) {
+      var t = batch[b];
+      if (summaryEl) summaryEl.textContent = '正在透過 Nominatim 補齊座標分類（' + (b + 1) + '/' + batch.length + '）...';
+      try {
+        var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=zh-TW&lat=' + t.lat + '&lon=' + t.lng;
+        var resp = await fetchWithTimeout(url, { headers: { 'Accept-Language': 'zh-TW,zh;q=0.9' } }, 8000);
+        if (resp && resp.ok) {
+          var json = await resp.json();
+          var addr = json && json.address ? json.address : {};
+          var cc = String(addr.country_code || '').toUpperCase();
+          var iso = ISO_TO_CONTINENT[cc];
+          var resolvedCountry = addr.country || (iso ? iso[1] : '');
+          var resolvedContinent = iso ? iso[0] : '';
+          var resolvedCity = normalizeTwCity(addr.city || addr.county || addr.state || addr.town || '');
+          if (resolvedContinent) t.place.continent = resolvedContinent;
+          if (resolvedCountry) t.place.country = resolvedCountry;
+          if (resolvedCity) t.place.city = resolvedCity;
+          if (!t.place.address && json.display_name) t.place.address = json.display_name;
+          done++;
+        }
+      } catch (e) {}
+      if (b < batch.length - 1) {
+        await new Promise(function (r) { setTimeout(r, 1100); });
+      }
+    }
+    if (done > 0) safePushCloudVault(false);
+    renderPlacesTree(placesTreeFilterKw);
+    toast('已線上補齊 ' + done + ' / ' + batch.length + ' 筆' + (targets.length > 10 ? '（單批上限 10 筆，可再點一次繼續）' : ''));
+  };
+
+  window.triggerPlacesImport = function () {
+    var input = document.getElementById('places-import-input');
+    if (input) {
+      input.value = '';
+      input.click();
+    }
+  };
+
+  window.handlePlacesImportFile = function (event) {
+    var file = event && event.target && event.target.files ? event.target.files[0] : null;
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        ensurePart3State();
+        var imported = parseImportedPlacesFile(file.name, String(reader.result || ''));
+        if (imported.length === 0) {
+          toast('檔案中沒有解析到有效的地點資料');
+          return;
+        }
+        var existingKeys = {};
+        state.savedPlaces.forEach(function (ep) {
+          if (ep) existingKeys[buildPlaceDedupKey(ep)] = true;
+        });
+        var added = 0;
+        imported.forEach(function (np) {
+          var key = buildPlaceDedupKey(np);
+          if (existingKeys[key]) return;
+          existingKeys[key] = true;
+          var cls = classifyPlaceOffline(np);
+          state.savedPlaces.push({
+            name: np.name,
+            address: np.address || '',
+            lat: np.lat,
+            lng: np.lng,
+            continent: cls.continent,
+            country: cls.country,
+            city: cls.city,
+            category: 'Takeout 匯入'
+          });
+          added++;
+        });
+        safePushCloudVault(false);
+        renderPlacesTree(placesTreeFilterKw);
+        toast('已匯入 ' + added + ' 筆新地點（略過 ' + (imported.length - added) + ' 筆重複資料）');
+      } catch (e) {
+        toast('解析檔案失敗：' + String(e && e.message ? e.message : e));
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  };
+
+  window.openNewPlaceEditForm = function () {
+    document.getElementById('place-edit-idx').value = '-1';
+    document.getElementById('place-edit-name').value = '';
+    document.getElementById('place-edit-address').value = '';
+    document.getElementById('place-edit-continent').value = '';
+    document.getElementById('place-edit-country').value = '';
+    document.getElementById('place-edit-city').value = '';
+    document.getElementById('place-edit-lat').value = '';
+    document.getElementById('place-edit-lng').value = '';
+    var titleEl = document.getElementById('places-edit-title');
+    if (titleEl) titleEl.textContent = '新增地點與分類';
+    var box = document.getElementById('places-edit-box');
+    if (box) {
+      box.classList.remove('hidden');
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
+
+  window.cancelEditPlace = function () {
+    var box = document.getElementById('places-edit-box');
+    if (box) box.classList.add('hidden');
+  };
+
+  window.savePlaceFromModal = function () {
+    ensurePart3State();
+    var idx = parseInt(document.getElementById('place-edit-idx').value, 10);
+    var name = String(document.getElementById('place-edit-name').value || '').trim();
+    if (!name) {
+      toast('請輸入地點名稱');
+      return;
+    }
+    var address = String(document.getElementById('place-edit-address').value || '').trim();
+    var continent = String(document.getElementById('place-edit-continent').value || '').trim();
+    var country = String(document.getElementById('place-edit-country').value || '').trim();
+    var city = normalizeTwCity(String(document.getElementById('place-edit-city').value || '').trim());
+    var latRaw = String(document.getElementById('place-edit-lat').value || '').trim();
+    var lngRaw = String(document.getElementById('place-edit-lng').value || '').trim();
+    var lat = latRaw ? parseNumericCoord(latRaw) : null;
+    var lng = lngRaw ? parseNumericCoord(lngRaw) : null;
+    if ((latRaw && (lat === null || lat < -90 || lat > 90)) || (lngRaw && (lng === null || lng < -180 || lng > 180))) {
+      toast('經緯度格式錯誤（緯度 -90~90、經度 -180~180）');
+      return;
+    }
+    var draft = { name: name, address: address, continent: continent, country: country, city: city, lat: lat, lng: lng };
+    if (!continent || !country || !city) {
+      var auto = classifyPlaceOffline(draft);
+      if (!continent) continent = auto.continent;
+      if (!country) country = auto.country;
+      if (!city) city = auto.city;
+    }
+
+    if (!isNaN(idx) && idx >= 0 && idx < state.savedPlaces.length) {
+      var target = state.savedPlaces[idx];
+      target.name = name;
+      target.address = address;
+      target.continent = continent;
+      target.country = country;
+      target.city = city;
+      target.lat = lat;
+      target.lng = lng;
+      toast('已更新地點「' + name + '」');
+    } else {
+      state.savedPlaces.push({
+        name: name, address: address, continent: continent, country: country, city: city, lat: lat, lng: lng, category: '手動新增'
+      });
+      toast('已新增地點「' + name + '」');
+    }
+    safePushCloudVault(false);
+    window.cancelEditPlace();
+    renderPlacesTree(placesTreeFilterKw);
+  };
+
+  window.postPlacesTreeToChat = function () {
+    ensurePart3State();
+    if (state.savedPlaces.length === 0) {
+      toast('目前尚無地圖收藏可輸出');
+      return;
+    }
+    var grouped = {};
+    var actions = [];
+    state.savedPlaces.forEach(function (p) {
+      if (!p) return;
+      var path = (p.continent || '未分類') + ' ＞ ' + (p.country || '未分類') + ' ＞ ' + (normalizeTwCity(p.city || '') || '未分類');
+      if (!grouped[path]) grouped[path] = [];
+      grouped[path].push(p);
+      if (actions.length < 4) {
+        var dest = p.address || ((p.lat != null && p.lng != null) ? (p.lat + ',' + p.lng) : (p.name || ''));
+        actions.push({
+          label: '🧭 導航「' + (p.name || '地點') + '」',
+          url: 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest) + '&travelmode=driving',
+          isPrimary: actions.length === 0
+        });
+      }
+    });
+    var lines = ['【地圖收藏階層分類（共 ' + state.savedPlaces.length + ' 筆）】'];
+    Object.keys(grouped).sort().forEach(function (path) {
+      lines.push('\n' + path + '（' + grouped[path].length + '）');
+      grouped[path].forEach(function (p, i) {
+        lines.push((i + 1) + '. ' + (p.name || '未命名地點') + (p.address ? '：' + p.address : ''));
+      });
+    });
+    safeAddChatMessage('地圖依洲國家分類', lines.join('\n'), actions);
+    setModalVisible('places-tree-modal', false);
+  };
+})();
