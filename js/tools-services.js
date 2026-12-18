@@ -1,10 +1,37 @@
 /* =========================================================================
-   【全域預設 Google Apps Script 雲端同步網址鎖定】
+   【全域預設 Google Apps Script 雲端同步網址鎖定（對齊 config.js v1263）】
    ========================================================================= */
-const FIXED_GAS_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbygVseJgShErbe7BYcp6uTnhKMhBDP6T1oAVd0QwfSznJnnAHNU702E85rd-D3PxRxR/exec';
+const RETIRED_GAS_TOKEN = 'AKfycbygVseJgShErbe7BYcp6uTnhKMhBDP6T1oAVd0QwfSznJnnAHNU702E85rd-D3PxRxR';
+const FIXED_GAS_CLOUD_URL = (typeof DEFAULT_GAS_CLOUD_URL === 'string' && DEFAULT_GAS_CLOUD_URL.trim())
+  ? DEFAULT_GAS_CLOUD_URL.trim()
+  : 'https://script.google.com/macros/s/AKfycbyCQLDBwKijl_E_fvIVwjLZLWcSKQGjxX0NtsyhXgOgOsGwi2wmyBrgeZSxm5suEqmO/exec';
+
+function safeJsArg(val) {
+  return JSON.stringify(String(val == null ? '' : val))
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function safeHrefUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') ? parsed.href : '';
+  } catch (e) {
+    return '';
+  }
+}
 
 try {
   localStorage.setItem('kashin_global_cloud_url', FIXED_GAS_CLOUD_URL);
+  const prevSyncUrl = (localStorage.getItem('kashin_cloud_sync_url') || '').trim();
+  if (!prevSyncUrl || prevSyncUrl.indexOf(RETIRED_GAS_TOKEN) !== -1) {
+    localStorage.setItem('kashin_cloud_sync_url', FIXED_GAS_CLOUD_URL);
+  }
 } catch (e) {}
 
 window.getCloudSyncUrl = function () {
@@ -13,8 +40,8 @@ window.getCloudSyncUrl = function () {
 
 (function ensureGasInputPrefilled() {
   const applyUrl = () => {
-    const inp = document.getElementById('input-gas-url');
-    if (inp && !inp.value.trim()) {
+    const inp = document.getElementById('input-gas-url') || document.getElementById('cloud-sync-url-input');
+    if (inp && (!inp.value.trim() || inp.value.indexOf(RETIRED_GAS_TOKEN) !== -1)) {
       inp.value = FIXED_GAS_CLOUD_URL;
     }
   };
@@ -69,9 +96,13 @@ window.addEventListener('storage', (e) => {
 });
 
 window.addEventListener('beforeunload', () => {
-  if (weatherNotifyTimer) clearInterval(weatherNotifyTimer);
+  if (typeof weatherNotifyTimer !== 'undefined' && weatherNotifyTimer) {
+    clearInterval(weatherNotifyTimer);
+  }
   __vaultMemCache.clear();
-  APP_RUNTIME_CACHE.clear();
+  if (typeof APP_RUNTIME_CACHE !== 'undefined' && APP_RUNTIME_CACHE && typeof APP_RUNTIME_CACHE.clear === 'function') {
+    APP_RUNTIME_CACHE.clear();
+  }
 });
 
 /* =========================================================================
@@ -1109,6 +1140,11 @@ function renderRouteComparisonCard(routeBundle) {
     urls
   } = routeBundle;
 
+  const safeShortestUrl = safeHrefUrl(urls?.shortestDriving);
+  const safeFastestUrl = safeHrefUrl(urls?.fastestDriving);
+  const safeTransitUrl = safeHrefUrl(urls?.transit);
+  const safeWalkingUrl = safeHrefUrl(urls?.walking);
+
   const card = document.createElement('div');
   card.className = 'route-compare-card obsidian-panel';
 
@@ -1173,10 +1209,10 @@ function renderRouteComparisonCard(routeBundle) {
     ` : ''}
 
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;">
-      <a href="${escapeHtml(urls.shortestDriving)}" target="_blank" rel="noopener" class="pill-btn active spring-btn" style="font-size:11px;padding:5px 10px;text-decoration:none;">導航最短路線</a>
-      ${urls.fastestDriving !== urls.shortestDriving ? `<a href="${escapeHtml(urls.fastestDriving)}" target="_blank" rel="noopener" class="pill-btn spring-btn" style="font-size:11px;padding:5px 10px;text-decoration:none;">導航最快路線</a>` : ''}
-      <a href="${escapeHtml(urls.transit)}" target="_blank" rel="noopener" class="pill-btn spring-btn" style="font-size:11px;padding:5px 10px;text-decoration:none;">大眾運輸</a>
-      <a href="${escapeHtml(urls.walking)}" target="_blank" rel="noopener" class="pill-btn spring-btn" style="font-size:11px;padding:5px 10px;text-decoration:none;">步行導航</a>
+      ${safeShortestUrl ? `<a href="${escapeHtml(safeShortestUrl)}" target="_blank" rel="noopener" class="pill-btn active spring-btn" style="font-size:11px;padding:5px 10px;text-decoration:none;">導航最短路線</a>` : ''}
+      ${safeFastestUrl && safeFastestUrl !== safeShortestUrl ? `<a href="${escapeHtml(safeFastestUrl)}" target="_blank" rel="noopener" class="pill-btn spring-btn" style="font-size:11px;padding:5px 10px;text-decoration:none;">導航最快路線</a>` : ''}
+      ${safeTransitUrl ? `<a href="${escapeHtml(safeTransitUrl)}" target="_blank" rel="noopener" class="pill-btn spring-btn" style="font-size:11px;padding:5px 10px;text-decoration:none;">大眾運輸</a>` : ''}
+      ${safeWalkingUrl ? `<a href="${escapeHtml(safeWalkingUrl)}" target="_blank" rel="noopener" class="pill-btn spring-btn" style="font-size:11px;padding:5px 10px;text-decoration:none;">步行導航</a>` : ''}
     </div>
   `;
 
@@ -1188,27 +1224,16 @@ function renderRouteComparisonCard(routeBundle) {
 
 async function handlePlanCompleteRoute(args, accountKey) {
   const destinationRaw = String(args.destination || '').trim();
-    if (originPoint && destPoint) {
-    straightKm = Number(haversineDistanceKm(originPoint.lat, originPoint.lng, destPoint.lat, destPoint.lng).toFixed(2));
-
-    // 新增防呆：若出發地與目的地距離小於 50 公尺（例如預設出發地與目的地皆為「住家」）
-    if (straightKm < 0.05) {
-      return {
-        status: 'same_origin_destination',
-        verifiedOrigin: originPoint.displayName,
-        verifiedDestination: destPoint.displayName,
-        instructionForAI: '偵測到出發地與目的地距離小於 50 公尺（可能因未取得即時 GPS 定位，系統自動代入了與目的地相同的預設出發地）。請直接提醒使用者開啟手機 GPS 定位權限，或明確說出「從○○出發去住家」。'
-      };
-    }
-
   const mapsCfg = getMapsConfig(accountKey);
   const explicitOriginRaw = String(args.origin || '').trim();
   let originPoint = null;
   let originSource = '';
+  let originSourceType = '';
 
   if (explicitOriginRaw) {
     originPoint = await geocodePlaceSmart(explicitOriginRaw, mapsCfg.lastCoords || null);
     originSource = '使用者指定出發地';
+    originSourceType = 'explicit';
   } else {
     const freshCoords = await getCurrentGpsPosition(5500);
     if (freshCoords) {
@@ -1220,9 +1245,11 @@ async function handlePlanCompleteRoute(args, accountKey) {
         displayName: `目前所在位置 (${freshCoords.lat}, ${freshCoords.lng})`
       };
       originSource = `高精度 GPS 定位（誤差約 ${freshCoords.accuracy}m）`;
+      originSourceType = 'gps';
     } else if (mapsCfg.defaultOrigin) {
       originPoint = await geocodePlaceSmart(mapsCfg.defaultOrigin, mapsCfg.lastCoords || null);
       originSource = '已綁定 Google Maps 預設出發地';
+      originSourceType = 'default_origin';
     } else if (mapsCfg.lastCoords) {
       originPoint = {
         lat: mapsCfg.lastCoords.lat,
@@ -1231,6 +1258,7 @@ async function handlePlanCompleteRoute(args, accountKey) {
         displayName: `最近一次定位 (${mapsCfg.lastCoords.lat}, ${mapsCfg.lastCoords.lng})`
       };
       originSource = '最近一次 GPS 定位';
+      originSourceType = 'last_coords';
     }
   }
 
@@ -1244,6 +1272,17 @@ async function handlePlanCompleteRoute(args, accountKey) {
 
   if (originPoint && destPoint) {
     straightKm = Number(haversineDistanceKm(originPoint.lat, originPoint.lng, destPoint.lat, destPoint.lng).toFixed(2));
+
+    // 防呆：出發地與目的地直線距離小於 50 公尺（例如未取得 GPS 而預設起終點皆為住家）
+    if (straightKm < 0.05) {
+      return {
+        status: 'same_origin_destination',
+        verifiedOrigin: originPoint.displayName,
+        verifiedDestination: destPoint.displayName,
+        straightLineDistanceKm: straightKm,
+        instructionForAI: '尚未取得目前 GPS 定位（或出發地與目的地同為住家），距離小於 50 公尺。嚴禁編造「無繞路」或「請依循周邊道路指示」，請直接告知使用者開啟定位權限或指定目前所在位置（例如「從○○出發去住家」）。'
+      };
+    }
 
     const [drivingRoutes, footRoutes] = await Promise.all([
       fetchOsrmRoutesByProfile('driving', originPoint, destPoint),
@@ -1272,27 +1311,30 @@ async function handlePlanCompleteRoute(args, accountKey) {
     }
   }
 
-  const originCoordParam = originPoint ? `${originPoint.lat},${originPoint.lng}` : explicitOriginRaw;
+  const useOriginInUrl = (originSourceType === 'explicit' || originSourceType === 'gps');
+  const originCoordParam = (useOriginInUrl && originPoint)
+    ? `${originPoint.lat},${originPoint.lng}`
+    : (originSourceType === 'explicit' ? explicitOriginRaw : '');
   const destCoordParam = destPoint ? `${destPoint.lat},${destPoint.lng}` : destinationRaw;
 
   const shortestDrivingUrl = buildGoogleMapsDirectionUrl(
     originCoordParam,
     destCoordParam,
     'driving',
-    shortestDriving?.waypointsParam || ''
+    useOriginInUrl ? (shortestDriving?.waypointsParam || '') : ''
   );
   const fastestDrivingUrl = buildGoogleMapsDirectionUrl(
     originCoordParam,
     destCoordParam,
     'driving',
-    fastestDriving?.waypointsParam || ''
+    useOriginInUrl ? (fastestDriving?.waypointsParam || '') : ''
   );
   const transitUrl = buildGoogleMapsDirectionUrl(originCoordParam, destCoordParam, 'transit');
   const walkingUrl = buildGoogleMapsDirectionUrl(
     originCoordParam,
     destCoordParam,
     'walking',
-    walkingRoute?.waypointsParam || ''
+    useOriginInUrl ? (walkingRoute?.waypointsParam || '') : ''
   );
 
   const originTitle = originPoint
@@ -1328,6 +1370,17 @@ async function handlePlanCompleteRoute(args, accountKey) {
   const isLongDistance = straightKm !== null && straightKm > 35;
   const nowLocal = new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
 
+  if (!shortestDriving) {
+    return {
+      status: 'no_distance_data',
+      verifiedOrigin: originTitle,
+      originSource,
+      verifiedDestination: destTitle,
+      straightLineDistanceKm: straightKm,
+      instructionForAI: '目前尚未取得真實道路距離與轉彎步驟資料。嚴禁編造「經系統比對無繞路」或不存在的轉彎路名，請誠實告知缺少即時路網距離並提醒可直接點擊導航卡按鈕開啟 Google Maps。'
+    };
+  }
+
   return {
     status: 'route_verified',
     verifiedOrigin: originTitle,
@@ -1335,14 +1388,14 @@ async function handlePlanCompleteRoute(args, accountKey) {
     verifiedDestination: destTitle,
     straightLineDistanceKm: straightKm,
     preferredMode: args.travelMode || 'shortest',
-    shortestDistanceRoute: shortestDriving || '無法取得道路距離（已提供 Google Maps 精確座標導航）',
+    shortestDistanceRoute: shortestDriving,
     fastestTimeRoute: fastestDriving || undefined,
     detourComparison: detourWarning || '最短距離路線同時也是最快路線，無繞路問題',
     walkingOption: walkingRoute || undefined,
     needsSearchFallback: isLongDistance,
     instructionForAI: isLongDistance
       ? `這是一趟超過 35 公里的跨區域／長途行程（目前時間 ${nowLocal}）。請結合上方 verifiedOrigin、verifiedDestination 與真實距離數據，並透過 Google Search 查詢最新的高鐵／台鐵／新幹線／客運或航班即時班次與運行狀態（註明以官方即時時刻為準），不可編造未查證班次。`
-      : `這是市區／短中程導航（直線距離 ${straightKm ?? '未知'} 公里）。請嚴格根據上方 shortestDistanceRoute 與 fastestTimeRoute 的真實公里數、預估時間與 steps 轉彎路名進行說明：1. 明確指出「最短距離路線」的總距離、預估時間與主要行經路名；2. 若 detourComparison 顯示最快路線會多繞路，請誠實提醒多繞幾公里；3. 嚴禁編造公車班次時刻或不存在的站牌；4. 頁面下方已自動渲染「精準路線演算比對卡」與導航按鈕，無需貼上冗長網址。`
+      : `這是市區／短中程導航（直線距離 ${straightKm ?? '未知'} 公里）。請嚴格根據上方 shortestDistanceRoute 與 fastestTimeRoute 的真實公里數、預估時間與 steps 轉彎路名進行說明：1. 明確列出總公里數、預估時間與前 3 個以上具體轉彎路名；2. 若 detourComparison 顯示最快路線會多繞路，請誠實提醒多繞幾公里；3. 嚴禁編造公車班次時刻或不存在的站牌；4. 頁面下方已自動渲染「精準路線演算比對卡」與導航按鈕，無需貼上冗長網址。`
   };
 }
 
@@ -1387,8 +1440,9 @@ function triggerSpotifyBackgroundPlay(query) {
   const profiles = getProfileLinks(currentUser.email);
   let targetUrl = '';
   if (!q && profiles.spotify && profiles.spotify.length > 0) {
-    targetUrl = profiles.spotify[0].url;
-  } else {
+    targetUrl = safeHrefUrl(profiles.spotify[0].url);
+  }
+  if (!targetUrl) {
     targetUrl = `https://open.spotify.com/search/${encodeURIComponent(q || 'Top Hits')}`;
   }
   window.open(targetUrl, '_blank', 'noopener');
@@ -1510,7 +1564,7 @@ async function saveWeatherNotifySchedule() {
 }
 
 function startWeatherNotificationLoop() {
-  if (weatherNotifyTimer) {
+  if (typeof weatherNotifyTimer !== 'undefined' && weatherNotifyTimer) {
     clearInterval(weatherNotifyTimer);
     weatherNotifyTimer = null;
   }
@@ -1673,15 +1727,18 @@ function removeBoundEmailAccount(addr) {
 
 function openEmailComposeWindow(provider, emailAddr, toAddr, subject, body) {
   const p = String(provider || '').toLowerCase();
+  const safeAddr = String(emailAddr || '');
   let url = '';
-  if (p === 'gmail' || emailAddr.endsWith('@gmail.com')) {
-    url = `https://mail.google.com/mail/?view=cm&fs=1&authuser=${encodeURIComponent(emailAddr)}&to=${encodeURIComponent(toAddr || '')}&su=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`;
-  } else if (p === 'outlook' || /(outlook|hotmail|live)\./i.test(emailAddr)) {
+  if (p === 'gmail' || safeAddr.endsWith('@gmail.com')) {
+    url = `https://mail.google.com/mail/?view=cm&fs=1&authuser=${encodeURIComponent(safeAddr)}&to=${encodeURIComponent(toAddr || '')}&su=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`;
+  } else if (p === 'outlook' || /(outlook|hotmail|live)\./i.test(safeAddr)) {
     url = `https://outlook.live.com/mail/0/deeplink/compose?to=${encodeURIComponent(toAddr || '')}&subject=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`;
   } else {
     url = `mailto:${encodeURIComponent(toAddr || '')}?subject=${encodeURIComponent(subject || '')}&body=${encodeURIComponent(body || '')}`;
   }
-  window.open(url, '_blank', 'noopener');
+  if (/^(https?:|mailto:)/i.test(url)) {
+    window.open(url, '_blank', 'noopener');
+  }
 }
 
 function renderHubEmails() {
@@ -1690,11 +1747,11 @@ function renderHubEmails() {
   const list = getBoundEmails();
   if (!list.length) {
     container.innerHTML = `<span style="font-size:11px;color:var(--text-secondary);">尚未綁定額外信箱（預設使用 ${escapeHtml(currentUser.email)}）。</span>
-      <button class="pill-btn active spring-btn" style="font-size:11px;padding:4px 10px;" onclick="openEmailComposeWindow('gmail','${escapeHtml(currentUser.email)}','','','')">開啟 Gmail 發信</button>`;
+      <button class="pill-btn active spring-btn" style="font-size:11px;padding:4px 10px;" onclick="openEmailComposeWindow('gmail',${safeJsArg(currentUser.email)},'','','')">開啟 Gmail 發信</button>`;
     return;
   }
   container.innerHTML = list.map(item => `
-    <button class="pill-btn active spring-btn" style="font-size:11px;padding:5px 10px;" onclick="openEmailComposeWindow('${escapeHtml(item.provider)}','${escapeHtml(item.email)}','','','')">
+    <button class="pill-btn active spring-btn" style="font-size:11px;padding:5px 10px;" onclick="openEmailComposeWindow(${safeJsArg(item.provider)},${safeJsArg(item.email)},'','','')">
       ✉️ ${escapeHtml(item.email)}（前往發信）
     </button>
   `).join('');
@@ -1772,8 +1829,8 @@ function renderMultiLinkListHtml(appId, list) {
         <div style="font-size:10.5px;color:#93c5fd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(item.url)}</div>
       </div>
       <div style="display:flex;gap:4px;flex-shrink:0;">
-        <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="triggerSingleLinkRead('${escapeHtml(appId)}','${escapeHtml(item.id)}')">讀取</button>
-        <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="removeProfileLink('${escapeHtml(appId)}','${escapeHtml(item.id)}')">解除</button>
+        <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="triggerSingleLinkRead(${safeJsArg(appId)},${safeJsArg(item.id)})">讀取</button>
+        <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="removeProfileLink(${safeJsArg(appId)},${safeJsArg(item.id)})">解除</button>
       </div>
     </div>
   `).join('');
@@ -1795,9 +1852,9 @@ function refreshProfileBadges() {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
           <strong style="color:#dbeafe;font-size:12.5px;">📱 ${escapeHtml(group.name)}（${group.links.length} 組連結）</strong>
           <div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="promptAddLinkToCustomApp('${escapeHtml(group.id)}')">＋ 新增連結</button>
-            <button class="pill-btn spring-btn" style="padding:2px 8px;font-size:10px;" onclick="reScanCustomAppGroup('${escapeHtml(group.id)}')">全部讀取</button>
-            <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="removeCustomAppGroup('${escapeHtml(group.id)}')">移除程式</button>
+            <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="promptAddLinkToCustomApp(${safeJsArg(group.id)})">＋ 新增連結</button>
+            <button class="pill-btn spring-btn" style="padding:2px 8px;font-size:10px;" onclick="reScanCustomAppGroup(${safeJsArg(group.id)})">全部讀取</button>
+            <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="removeCustomAppGroup(${safeJsArg(group.id)})">移除程式</button>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:4px;">
@@ -1808,9 +1865,9 @@ function refreshProfileBadges() {
                 <div style="font-size:10px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(lnk.url)}</div>
               </div>
               <div style="display:flex;gap:4px;flex-shrink:0;">
-                <button class="pill-btn active spring-btn" style="padding:2px 7px;font-size:10px;" onclick="reScanCustomAppLink('${escapeHtml(group.id)}','${escapeHtml(lnk.id)}')">讀取</button>
-                <button class="pill-btn spring-btn" style="padding:2px 7px;font-size:10px;" onclick="window.open('${escapeHtml(lnk.url)}','_blank','noopener')">開啟</button>
-                <button class="pill-btn danger spring-btn" style="padding:2px 7px;font-size:10px;" onclick="removeCustomAppLink('${escapeHtml(group.id)}','${escapeHtml(lnk.id)}')">×</button>
+                <button class="pill-btn active spring-btn" style="padding:2px 7px;font-size:10px;" onclick="reScanCustomAppLink(${safeJsArg(group.id)},${safeJsArg(lnk.id)})">讀取</button>
+                <button class="pill-btn spring-btn" style="padding:2px 7px;font-size:10px;" onclick="openExternalAppSafe(${safeJsArg(lnk.url)})">開啟</button>
+                <button class="pill-btn danger spring-btn" style="padding:2px 7px;font-size:10px;" onclick="removeCustomAppLink(${safeJsArg(group.id)},${safeJsArg(lnk.id)})">×</button>
               </div>
             </div>
           `).join('')}
@@ -1832,8 +1889,8 @@ function refreshProfileBadges() {
             <div style="font-size:10px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(ap.prompt)}</div>
           </div>
           <div style="display:flex;gap:4px;flex-shrink:0;">
-            <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="triggerAutoPromptFromModal('${escapeHtml(ap.prompt)}')">執行</button>
-            <button class="pill-btn danger spring-btn" style="padding:2px 7px;font-size:10px;" onclick="removeAutoPrompt('${escapeHtml(ap.id)}')">×</button>
+            <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="triggerAutoPromptFromModal(${safeJsArg(ap.prompt)})">執行</button>
+            <button class="pill-btn danger spring-btn" style="padding:2px 7px;font-size:10px;" onclick="removeAutoPrompt(${safeJsArg(ap.id)})">×</button>
           </div>
         </div>
       `).join('');
@@ -1889,8 +1946,8 @@ function refreshProfileBadges() {
       <div class="bound-link-preview">
         <span>[${escapeHtml(e.provider.toUpperCase())}] ${escapeHtml(e.email)}</span>
         <div style="display:flex;gap:4px;">
-          <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="openEmailComposeWindow('${escapeHtml(e.provider)}','${escapeHtml(e.email)}','','','')">發信</button>
-          <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="removeBoundEmailAccount('${escapeHtml(e.email)}')">移除</button>
+          <button class="pill-btn active spring-btn" style="padding:2px 8px;font-size:10px;" onclick="openEmailComposeWindow(${safeJsArg(e.provider)},${safeJsArg(e.email)},'','','')">發信</button>
+          <button class="pill-btn danger spring-btn" style="padding:2px 8px;font-size:10px;" onclick="removeBoundEmailAccount(${safeJsArg(e.email)})">移除</button>
         </div>
       </div>
     `).join('');
@@ -1914,8 +1971,8 @@ function refreshProfileBadges() {
     preview.innerHTML = renderMultiLinkListHtml(item.key, list);
   });
 
-  const gasInput = document.getElementById('input-gas-url');
-  if (gasInput && !gasInput.value.trim()) {
+  const gasInput = document.getElementById('input-gas-url') || document.getElementById('cloud-sync-url-input');
+  if (gasInput && (!gasInput.value.trim() || gasInput.value.indexOf(RETIRED_GAS_TOKEN) !== -1)) {
     gasInput.value = FIXED_GAS_CLOUD_URL;
   }
 
@@ -2018,7 +2075,7 @@ function triggerProfileRead(appId) {
 }
 
 async function saveCloudSyncUrl() {
-  const gasInput = document.getElementById('input-gas-url');
+  const gasInput = document.getElementById('input-gas-url') || document.getElementById('cloud-sync-url-input');
   const val = (gasInput ? gasInput.value.trim() : '') || FIXED_GAS_CLOUD_URL;
   localStorage.setItem('kashin_global_cloud_url', val);
   if (gasInput) gasInput.value = val;
@@ -2380,6 +2437,7 @@ async function executeLocalTool(name, args, accountKey) {
   }
   return { status: "unknown_tool" };
 }
+
 /* =========================================================================
    【連結應用程式防呆儲存與 Android WebView 外部連結開啟補強】
    ========================================================================= */
@@ -2394,13 +2452,19 @@ function resolveSafeAccountEmail() {
   return 'guest@local';
 }
 
+window.isSafeExternalUrl = function (rawUrl) {
+  return Boolean(safeHrefUrl(rawUrl));
+};
+
 window.openExternalAppSafe = function (rawUrl) {
-  const url = String(rawUrl || '').trim();
-  if (!url) return;
-  const win = window.open(url, '_blank', 'noopener');
+  const safeUrl = safeHrefUrl(rawUrl);
+  if (!safeUrl) {
+    if (typeof showToast === 'function') showToast('無效或不安全的外部連結');
+    return;
+  }
+  const win = window.open(safeUrl, '_blank', 'noopener');
   if (!win) {
-    // 若 Android WebView 阻擋 _blank 新視窗，改以目前視窗導向或觸發系統瀏覽器開啟
-    window.location.href = url;
+    window.location.href = safeUrl;
   }
 };
 
@@ -2448,12 +2512,4 @@ window.saveProfileLink = async function (appId) {
     if (typeof showToast === 'function') showToast('連結已儲存至帳號');
   }
   if (typeof refreshProfileBadges === 'function') refreshProfileBadges();
-};
-window.isSafeExternalUrl = function (rawUrl) {
-  try {
-    const parsed = new URL(String(rawUrl || '').trim());
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch (e) {
-    return false;
-  }
 };
