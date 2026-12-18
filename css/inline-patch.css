@@ -298,3 +298,71 @@
   margin-top: 3px;
   word-break: break-all;
 }
+
+/* 頂部列防溢位、頭像防壓縮與「核心管理員」去重複圓點 */
+.top-bar {
+  max-width: 100% !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+.top-row,
+.top-bar-row {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px 8px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.user-identity-group {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px 8px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.user-avatar {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  min-height: 28px !important;
+  flex: 0 0 28px !important;
+  aspect-ratio: 1 / 1 !important;
+  object-fit: cover !important;
+  border-radius: 50% !important;
+  margin: 0 !important;
+  position: static !important;
+}
+
+.top-actions {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+  margin-left: auto !important;
+  max-width: 100% !important;
+}
+
+.top-actions .pill-btn {
+  max-width: 100% !important;
+  white-space: nowrap !important;
+}
+
+.role-pill.admin-badge::before {
+  content: none !important;
+  display: none !important;
+}
+
+@media (max-width: 480px) {
+  .top-actions {
+    width: 100% !important;
+    justify-content: flex-end !important;
+  }
+}
