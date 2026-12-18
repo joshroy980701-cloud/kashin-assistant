@@ -1,4 +1,4 @@
-/* Kashin Assistant - 多供應商模型探索、長按選單、對話渲染、附件/語音與 AI 意圖分流（v1260） */
+/* Kashin Assistant - 多供應商模型探索、長按選單、對話渲染、附件/語音與 AI 意圖分流（v1261） */
 (function () {
   'use strict';
 
@@ -694,7 +694,7 @@
     if (filtered.length === 0) {
       var emptyHint = state.activeFilter === 'starred'
         ? '尚無收藏訊息（長按或雙擊任一對話氣泡即可收藏）'
-        : '輸入問題、輸入「點歌 + 歌名」、「讀取地圖資料」或「我要去 + 目的地」';
+        : '輸入問題、輸入「點歌 + 歌名」、「讀取地圖資料」或「我要回家 / 我要去 + 目的地」';
       chatEl.innerHTML = '<div class="empty-chat-hint">' + emptyHint + '</div>';
       return;
     }
@@ -1147,68 +1147,205 @@
   }
 
   /* =====================================================================
+     地點別名正規化、反轉紀錄自動修復與導航入口防呆
+     ===================================================================== */
+  function looksLikeAddress(str) {
+    var s = String(str || '').trim();
+    if (!s) return false;
+    if (/\d+\s*(?:號|樓|巷|弄|段)/.test(s)) return true;
+    if (/(?:路|街|大道).{0,6}\d/.test(s)) return true;
+    if (/(?:市|縣).{1,5}(?:區|鄉|鎮)/.test(s)) return true;
+    return false;
+  }
+
+  function normalizeAliasName(raw) {
+    var s = String(raw || '').trim();
+    if (/^(?:家|家裡|家裏|我家|住家|我住家)$/.test(s)) return '住家';
+    if (/^(?:公司|辦公室|上班地方)$/.test(s)) return '公司';
+    return s;
+  }
+
+  function isProtectedAlias(name) {
+    return /^(?:住家|家|家裡|家裏|我家|公司|辦公室|學校|宿舍|老家)$/.test(String(name || '').trim());
+  }
+
+  function repairSwappedSavedPlaces(skipPush) {
+    if (!Array.isArray(state.savedPlaces) || state.savedPlaces.length === 0) return false;
+    var changed = false;
+    var seen = {};
+    var fixed = [];
+    for (var i = 0; i < state.savedPlaces.length; i++) {
+      var p = state.savedPlaces[i];
+      if (!p) continue;
+      var nm = String(p.name || '').trim();
+      var ad = String(p.address || '').trim();
+      if (!nm && !ad) {
+        changed = true;
+        continue;
+      }
+      if (looksLikeAddress(nm) && !looksLikeAddress(ad) && ad.length <= 16) {
+        var tmp = nm;
+        nm = normalizeAliasName(ad);
+        ad = tmp;
+        changed = true;
+      }
+      if (isProtectedAlias(nm) && (!ad || isProtectedAlias(ad)) && !(p.lat != null && p.lng != null)) {
+        changed = true;
+        continue;
+      }
+      var dedupKey = nm + '|' + ad;
+      if (seen[dedupKey]) {
+        changed = true;
+        continue;
+      }
+      seen[dedupKey] = true;
+      fixed.push(Object.assign({}, p, { name: nm, address: ad }));
+    }
+    if (changed) {
+      state.savedPlaces = fixed;
+      persistStateToLocalVault();
+      if (!skipPush && typeof window.pushCloudVault === 'function') {
+        window.pushCloudVault(false);
+      }
+    }
+    return changed;
+  }
+
+  var origFindSavedPlaceByName = app.findSavedPlaceByName;
+  if (typeof origFindSavedPlaceByName === 'function' && !origFindSavedPlaceByName.__kashinAliasPatched) {
+    app.findSavedPlaceByName = function (name) {
+      repairSwappedSavedPlaces(false);
+      var raw = String(name || '').trim();
+      var norm = normalizeAliasName(raw);
+      for (var i = state.savedPlaces.length - 1; i >= 0; i--) {
+        var p = state.savedPlaces[i];
+        if (!p) continue;
+        var pn = String(p.name || '').trim();
+        var pa = String(p.address || '').trim();
+        if (pn === raw || pn === norm || normalizeAliasName(pn) === norm) {
+          if ((pa && !isProtectedAlias(pa)) || (p.lat != null && p.lng != null)) {
+            return p;
+          }
+        }
+      }
+      return origFindSavedPlaceByName(norm) || origFindSavedPlaceByName(raw);
+    };
+    app.findSavedPlaceByName.__kashinAliasPatched = true;
+  }
+
+  function resolveSavedPlaceInput(rawTarget) {
+    var raw = String(rawTarget || '').trim();
+    if (!raw) return { resolved: '', label: '', missingAlias: '' };
+    repairSwappedSavedPlaces(false);
+
+    var norm = normalizeAliasName(raw);
+    for (var i = state.savedPlaces.length - 1; i >= 0; i--) {
+      var p = state.savedPlaces[i];
+      if (!p) continue;
+      var pn = String(p.name || '').trim();
+      var pa = String(p.address || '').trim();
+      if (pn === raw || pn === norm || normalizeAliasName(pn) === norm) {
+        if (pa && !isProtectedAlias(pa)) {
+          return { resolved: pa, label: pn, missingAlias: '' };
+        }
+        if (p.lat != null && p.lng != null) {
+          return { resolved: String(p.lat) + ',' + String(p.lng), label: pn, missingAlias: '' };
+        }
+      }
+    }
+    if (typeof origFindSavedPlaceByName === 'function') {
+      var found = origFindSavedPlaceByName(norm) || origFindSavedPlaceByName(raw);
+      if (found && found.address && !isProtectedAlias(found.address)) {
+        return { resolved: String(found.address).trim(), label: String(found.name || norm).trim(), missingAlias: '' };
+      }
+    }
+    if (isProtectedAlias(norm) && !looksLikeAddress(raw)) {
+      return { resolved: '', label: norm, missingAlias: norm };
+    }
+    return { resolved: raw, label: raw, missingAlias: '' };
+  }
+
+  var origExecuteRealRouteFlow = window.executeRealRouteFlow;
+  if (typeof origExecuteRealRouteFlow === 'function' && !origExecuteRealRouteFlow.__kashinAliasPatched) {
+    window.executeRealRouteFlow = function (origin, dest, mode, rawPrompt) {
+      var oRes = resolveSavedPlaceInput(origin);
+      var dRes = resolveSavedPlaceInput(dest);
+      if (dRes.missingAlias || oRes.missingAlias) {
+        var miss = dRes.missingAlias || oRes.missingAlias;
+        if (rawPrompt) state.messages.push({ role: 'user', content: rawPrompt, timestamp: Date.now() });
+        state.messages.push({
+          role: 'assistant',
+          content: '尚未設定「' + miss + '」的有效地址，已避免誤導航到其他縣市。\n請先輸入：把「' + miss + '」設為 你的完整縣市區路名門牌',
+          timestamp: Date.now()
+        });
+        window.renderChatMessages();
+        window.pushCloudVault(false);
+        return;
+      }
+      state.lastRouteContext = {
+        originText: oRes.resolved || origin || '',
+        destText: dRes.resolved || dest || '',
+        mode: mode || 'driving'
+      };
+      return origExecuteRealRouteFlow(oRes.resolved, dRes.resolved, mode, rawPrompt);
+    };
+    window.executeRealRouteFlow.__kashinAliasPatched = true;
+  }
+
+  /* =====================================================================
      自然語言意圖分流（點歌 / 讀取地圖 / 路線導航 / 上下文延續 / 對話）
      ===================================================================== */
   function parseNaturalRouteIntent(rawText) {
     var clean = String(rawText || '').trim();
+    var detectMode = function (s) {
+      if (/火車|高鐵|捷運|公車|大眾運輸|客運/.test(s)) return 'transit';
+      if (/步行|走路/.test(s)) return 'walking';
+      return 'driving';
+    };
 
-    var fromToMatch = clean.match(/^(?:請規劃|幫我查|查詢)?\s*(?:從|由)\s*[「「]?([^」」，,。？?]+?)[」」]?\s*(?:到|往|去)\s*[「「]?([^」」，,。？?]+?)[」」]?(?:的.*)?$/);
+    var fromToMatch = clean.match(/^(?:請規劃|幫我查|查詢)?\s*(?:從|由)\s*[「『]?([^」』，,。？?]+?)[」』]?\s*(?:到|往|去|回)\s*[「『]?([^」』，,。？?]+?)[」』]?(?:的.*)?$/);
     if (fromToMatch && fromToMatch[1] && fromToMatch[2]) {
-      var mode1 = /火車|高鐵|捷運|公車|大眾運輸|客運/.test(clean) ? 'transit' : (/步行|走路/.test(clean) ? 'walking' : 'driving');
       return {
-        origin: fromToMatch[1].trim(),
-        dest: fromToMatch[2].trim(),
-        mode: mode1
+        origin: normalizeAliasName(fromToMatch[1].trim()),
+        dest: normalizeAliasName(fromToMatch[2].trim()),
+        mode: detectMode(clean)
       };
     }
 
-    var goToMatch = clean.match(/^(?:我要去|帶我去|導航到|導航至|前往|往)\s*[「「]?([^」」，,。？?]+?)[」」]?(?:[，,。].*)?$/);
-    if (goToMatch && goToMatch[1]) {
-      var destCandidate = goToMatch[1].trim();
-      var mode2 = /火車|高鐵|捷運|公車|大眾運輸|客運/.test(clean) ? 'transit' : (/步行|走路/.test(clean) ? 'walking' : 'driving');
+    var goHomeMatch = clean.match(/^(?:搭火車|坐火車|開車|騎車|走路|步行)?\s*(?:我要|我想|幫我|帶我|請帶我)?\s*(?:導航)?\s*(?:回|去)\s*[「『]?((?:住家|家裡|家裏|我家|家|公司|辦公室|學校|宿舍|老家))[」』]?(?:[，,。？?].*)?$/);
+    if (goHomeMatch && goHomeMatch[1]) {
       return {
         origin: '',
-        dest: destCandidate,
-        mode: mode2
+        dest: normalizeAliasName(goHomeMatch[1]),
+        mode: detectMode(clean)
+      };
+    }
+
+    var goToMatch = clean.match(/^(?:我要去|帶我去|導航到|導航至|前往|往)\s*[「『]?([^」』，,。？?]+?)[」』]?(?:[，,。].*)?$/);
+    if (goToMatch && goToMatch[1]) {
+      return {
+        origin: '',
+        dest: normalizeAliasName(goToMatch[1].trim()),
+        mode: detectMode(clean)
       };
     }
 
     if (state.lastRouteContext && state.lastRouteContext.destText) {
       if (/^(?:搭火車|坐火車|火車|高鐵|大眾運輸|公車|捷運)呢?[？?]?$/.test(clean)) {
-        return {
-          origin: state.lastRouteContext.originText || '',
-          dest: state.lastRouteContext.destText,
-          mode: 'transit'
-        };
+        return { origin: state.lastRouteContext.originText || '', dest: state.lastRouteContext.destText, mode: 'transit' };
       }
       if (/^(?:步行|走路)呢?[？?]?$/.test(clean)) {
-        return {
-          origin: state.lastRouteContext.originText || '',
-          dest: state.lastRouteContext.destText,
-          mode: 'walking'
-        };
+        return { origin: state.lastRouteContext.originText || '', dest: state.lastRouteContext.destText, mode: 'walking' };
       }
       if (/^(?:開車|騎車)呢?[？?]?$/.test(clean)) {
-        return {
-          origin: state.lastRouteContext.originText || '',
-          dest: state.lastRouteContext.destText,
-          mode: 'driving'
-        };
+        return { origin: state.lastRouteContext.originText || '', dest: state.lastRouteContext.destText, mode: 'driving' };
       }
       if (/^(?:定位已開|已開定位|定位好了|重新定位)$/.test(clean)) {
-        return {
-          origin: '',
-          dest: state.lastRouteContext.destText,
-          mode: state.lastRouteContext.mode || 'driving'
-        };
+        return { origin: '', dest: state.lastRouteContext.destText, mode: state.lastRouteContext.mode || 'driving' };
       }
       var savedDestMatch = app.findSavedPlaceByName(clean);
       if (savedDestMatch || /(?:車站|機場|大學|醫院|百貨|公園|市場|夜市|老街|交流道|路|街|號)$/.test(clean)) {
-        return {
-          origin: state.lastRouteContext.originText || '',
-          dest: clean,
-          mode: state.lastRouteContext.mode || 'driving'
-        };
+        return { origin: state.lastRouteContext.originText || '', dest: clean, mode: state.lastRouteContext.mode || 'driving' };
       }
     }
 
@@ -1267,31 +1404,47 @@
         return;
       }
 
-      // 3. 讀取地圖資料／儲存地點
+      // 3. 讀取地圖資料／儲存地點（支援雙向辨識名稱與地址）
       if (/^(?:讀取地圖資料|地圖資料|讀取地圖|我的地圖|收藏地點|地圖收藏|查看地圖資料)$/.test(rawText)) {
         if (inputEl) {
           inputEl.value = '';
           window.autoResizeComposerInput();
         }
+        repairSwappedSavedPlaces(false);
         window.executeQuickCommand('places');
         return;
       }
 
-      var savePlaceMatch = rawText.match(/^(?:幫我)?(?:把|將)\s*[「「]?([^」」\s]+)[」」]?\s*(?:設為|設定為|儲存為|存為)\s*(.+)$/);
+      var savePlaceMatch = rawText.match(/^(?:幫我)?(?:把|將)\s*[「『"“]?([^」』"”]+?)[」』"”]?\s*(?:設為|設定為|儲存為|存為)\s*[「『"“]?([^」』"”]+?)[」』"”]?[。！!]?$/);
       if (savePlaceMatch && savePlaceMatch[1] && savePlaceMatch[2]) {
         if (inputEl) {
           inputEl.value = '';
           window.autoResizeComposerInput();
         }
-        var pName = savePlaceMatch[1].trim();
-        var pAddr = savePlaceMatch[2].trim();
-        state.savedPlaces = state.savedPlaces.filter(function (p) { return String(p.name || '').trim() !== pName; });
+        var sideA = savePlaceMatch[1].trim();
+        var sideB = savePlaceMatch[2].trim();
+        var pName, pAddr;
+        if (looksLikeAddress(sideA) && !looksLikeAddress(sideB) && sideB.length <= 16) {
+          pName = normalizeAliasName(sideB);
+          pAddr = sideA;
+        } else {
+          pName = normalizeAliasName(sideA);
+          pAddr = sideB;
+        }
+        state.savedPlaces = state.savedPlaces.filter(function (p) {
+          var pn = String(p.name || '').trim();
+          var pa = String(p.address || '').trim();
+          if (pn === pName) return false;
+          if (pn === pAddr && pa === pName) return false;
+          if ((pName === '住家' || pName === '公司') && normalizeAliasName(pn) === pName) return false;
+          return true;
+        });
         state.savedPlaces.push({ name: pName, address: pAddr, category: '常用地點' });
         persistStateToLocalVault();
         state.messages.push({ role: 'user', content: rawText, timestamp: Date.now() });
         state.messages.push({
           role: 'assistant',
-          content: '已儲存地點「' + pName + '」：' + pAddr + '（已同步至雲端，之後可直接說「我要去' + pName + '」或「從' + pName + '到...」）。',
+          content: '已儲存地點「' + pName + '」：' + pAddr + '（已同步至雲端，之後可直接說「我要回家」、「我要去' + pName + '」或「從' + pName + '到...」）。',
           timestamp: Date.now()
         });
         window.renderChatMessages();
@@ -1366,7 +1519,8 @@
   };
   window.sendMessage = window.handleUnifiedSendMessage;
 
-  /* 掛載給其他模組呼叫的 AI 介面 */
+  /* 掛載給其他模組呼叫的 AI 與地點修復介面 */
   app.probeSingleKey = probeSingleKey;
   app.callAiModel = callAiModel;
+  app.repairSwappedSavedPlaces = repairSwappedSavedPlaces;
 })();
