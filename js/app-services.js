@@ -1,4 +1,4 @@
-/* Kashin Assistant - Spotify 點歌、音訊試聽、GPS 路網導航與快捷指令（v1263） */
+/* Kashin Assistant - Spotify 點歌、音訊試聽、GPS 路網導航與快捷指令（v1264） */
 (function () {
   'use strict';
 
@@ -9,9 +9,32 @@
   var resolveActiveEmail = app.resolveActiveEmail;
   var SPOTIFY_PLAY_STORE_URL = app.SPOTIFY_PLAY_STORE_URL;
 
+  var ODESLI_COOLDOWN_MS = 60 * 1000;
+  var SPOTIFY_CACHE_LIMIT = 200;
+  var HOME_ALIASES = ['住家', '家', '我家', '回家', '家裡', '家里', 'home'];
+
+  var odesliCooldownUntil = 0;
+  var lastVaultCheckedEmail = '';
+
   function isHttpUrl(rawUrl) {
     var clean = String(rawUrl || '').trim();
     return /^https?:\/\//i.test(clean);
+  }
+
+  function makeMsgId() {
+    return 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  }
+
+  function replacePlaceholder(placeholderObj, nextMsgObj) {
+    if (!placeholderObj || !Array.isArray(state.messages)) return false;
+    var idx = state.messages.indexOf(placeholderObj);
+    if (idx === -1) return false;
+    var merged = Object.assign({}, nextMsgObj, {
+      id: placeholderObj.id || nextMsgObj.id || makeMsgId(),
+      timestamp: nextMsgObj.timestamp || Date.now()
+    });
+    state.messages[idx] = merged;
+    return true;
   }
 
   function safePushCloudVault(showFeedback) {
@@ -25,9 +48,33 @@
     if (typeof window.closeToolsDrawer === 'function') window.closeToolsDrawer();
   }
 
+  async function ensureVaultLoadedOnce(isEmpty) {
+    if (!isEmpty) return;
+    var email = String(resolveActiveEmail() || '').trim().toLowerCase();
+    if (!email || lastVaultCheckedEmail === email) return;
+    lastVaultCheckedEmail = email;
+    if (typeof window.pullCloudVaultAndRender === 'function') {
+      try { await window.pullCloudVaultAndRender(false); } catch (e) {}
+    }
+  }
+
   /* =====================================================================
-     Spotify 22 碼曲目 ID 平行反查與直接播放引擎
+     Spotify 22 碼曲目 ID 限流反查與同步直接播放引擎
      ===================================================================== */
+  function rememberSpotifyId(cacheKey, trackId) {
+    if (!cacheKey || !trackId) return;
+    if (!state.spotifyIdCache || typeof state.spotifyIdCache !== 'object') {
+      state.spotifyIdCache = {};
+    }
+    state.spotifyIdCache[cacheKey] = trackId;
+    var keys = Object.keys(state.spotifyIdCache);
+    if (keys.length > SPOTIFY_CACHE_LIMIT) {
+      for (var i = 0; i < keys.length - SPOTIFY_CACHE_LIMIT; i++) {
+        delete state.spotifyIdCache[keys[i]];
+      }
+    }
+  }
+
   function extractSpotifyEntity(rawUrl) {
     var clean = String(rawUrl || '').trim();
     var webMatch = clean.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|artist|show|episode)\/([a-zA-Z0-9]{10,})/i);
@@ -70,20 +117,6 @@
     return null;
   }
 
-  async function resolveSpotifyShortLink(rawUrl) {
-    var clean = String(rawUrl || '').trim();
-    if (!/spotify\.link\//i.test(clean)) return extractSpotifyEntity(clean);
-    try {
-      var api = 'https://api.song.link/v1-alpha.1/links?url=' + encodeURIComponent(clean);
-      var resp = await fetchWithTimeout(api, {}, 3000);
-      if (resp && resp.ok) {
-        var data = await resp.json();
-        return extractSpotifyIdFromOdesli(data);
-      }
-    } catch (e) {}
-    return null;
-  }
-
   async function resolveSpotifyTrackId(trackObj, timeoutMs) {
     if (!trackObj) return '';
     if (trackObj.spotifyTrackId) return trackObj.spotifyTrackId;
@@ -104,23 +137,35 @@
       return trackObj.spotifyTrackId;
     }
 
-    var waitMs = timeoutMs || 2800;
+    if (Date.now() < odesliCooldownUntil) {
+      return '';
+    }
+
+    var waitMs = timeoutMs || 2500;
 
     if (trackObj.itunesTrackId) {
       try {
         var idApiUrl = 'https://api.song.link/v1-alpha.1/links?platform=itunes&type=song&id=' + encodeURIComponent(String(trackObj.itunesTrackId));
         var resp1 = await fetchWithTimeout(idApiUrl, {}, waitMs);
+        if (resp1 && resp1.status === 429) {
+          odesliCooldownUntil = Date.now() + ODESLI_COOLDOWN_MS;
+          return '';
+        }
         if (resp1 && resp1.ok) {
           var data1 = await resp1.json();
           var ent1 = extractSpotifyIdFromOdesli(data1);
           if (ent1 && ent1.type === 'track') {
             trackObj.spotifyTrackId = ent1.id;
             trackObj.spotifyUrl = 'https://open.spotify.com/track/' + ent1.id;
-            state.spotifyIdCache[cacheKey] = ent1.id;
+            rememberSpotifyId(cacheKey, ent1.id);
             return ent1.id;
           }
         }
       } catch (e) {}
+    }
+
+    if (Date.now() < odesliCooldownUntil) {
+      return '';
     }
 
     if (trackObj.appleTrackUrl) {
@@ -128,13 +173,17 @@
         var cleanAppleUrl = String(trackObj.appleTrackUrl).split('&')[0];
         var urlApi = 'https://api.song.link/v1-alpha.1/links?url=' + encodeURIComponent(cleanAppleUrl);
         var resp2 = await fetchWithTimeout(urlApi, {}, waitMs);
+        if (resp2 && resp2.status === 429) {
+          odesliCooldownUntil = Date.now() + ODESLI_COOLDOWN_MS;
+          return '';
+        }
         if (resp2 && resp2.ok) {
           var data2 = await resp2.json();
           var ent2 = extractSpotifyIdFromOdesli(data2);
           if (ent2 && ent2.type === 'track') {
             trackObj.spotifyTrackId = ent2.id;
             trackObj.spotifyUrl = 'https://open.spotify.com/track/' + ent2.id;
-            state.spotifyIdCache[cacheKey] = ent2.id;
+            rememberSpotifyId(cacheKey, ent2.id);
             return ent2.id;
           }
         }
@@ -145,54 +194,85 @@
   }
 
   function buildSpotifyDirectPlayPayloads(rawUrl, fallbackQuery, resolvedEntity) {
-    var entity = resolvedEntity || extractSpotifyEntity(rawUrl);
-
-    var primaryUri = '';
-    var androidIntentUri = '';
-    var webFallbackUrl = '';
+    var cleanRawUrl = String(rawUrl || '').trim();
+    var entity = resolvedEntity || extractSpotifyEntity(cleanRawUrl);
 
     if (entity && (entity.type === 'track' || entity.type === 'playlist' || entity.type === 'album' || entity.type === 'episode')) {
-      primaryUri = 'spotify:' + entity.type + ':' + entity.id + ':play';
-      androidIntentUri = 'intent://' + entity.type + '/' + entity.id
-        + '#Intent;scheme=spotify;package=com.spotify.music;'
-        + 'S.browser_fallback_url=' + encodeURIComponent(SPOTIFY_PLAY_STORE_URL) + ';end';
-      webFallbackUrl = 'https://open.spotify.com/' + entity.type + '/' + entity.id;
-    } else if (entity) {
-      primaryUri = 'spotify:' + entity.type + ':' + entity.id;
-      androidIntentUri = 'intent://' + entity.type + '/' + entity.id
-        + '#Intent;scheme=spotify;package=com.spotify.music;'
-        + 'S.browser_fallback_url=' + encodeURIComponent(SPOTIFY_PLAY_STORE_URL) + ';end';
-      webFallbackUrl = 'https://open.spotify.com/' + entity.type + '/' + entity.id;
-    } else {
-      var qText = String(fallbackQuery || '').trim();
+      return {
+        entity: entity,
+        isDirectWebLink: false,
+        primaryUri: 'spotify:' + entity.type + ':' + entity.id + ':play',
+        androidIntentUri: 'intent://' + entity.type + '/' + entity.id
+          + '#Intent;scheme=spotify;package=com.spotify.music;'
+          + 'S.browser_fallback_url=' + encodeURIComponent(SPOTIFY_PLAY_STORE_URL) + ';end',
+        webFallbackUrl: 'https://open.spotify.com/' + entity.type + '/' + entity.id
+      };
+    }
+
+    if (entity) {
+      return {
+        entity: entity,
+        isDirectWebLink: false,
+        primaryUri: 'spotify:' + entity.type + ':' + entity.id,
+        androidIntentUri: 'intent://' + entity.type + '/' + entity.id
+          + '#Intent;scheme=spotify;package=com.spotify.music;'
+          + 'S.browser_fallback_url=' + encodeURIComponent(SPOTIFY_PLAY_STORE_URL) + ';end',
+        webFallbackUrl: 'https://open.spotify.com/' + entity.type + '/' + entity.id
+      };
+    }
+
+    var qText = String(fallbackQuery || '').trim();
+    if (qText) {
       var encodedQ = encodeURIComponent(qText);
-      primaryUri = 'spotify:search:' + encodedQ;
-      androidIntentUri = 'intent://search/' + encodedQ
-        + '#Intent;scheme=spotify;package=com.spotify.music;'
-        + 'S.browser_fallback_url=' + encodeURIComponent(SPOTIFY_PLAY_STORE_URL) + ';end';
-      webFallbackUrl = 'https://open.spotify.com/search/' + encodedQ;
+      return {
+        entity: null,
+        isDirectWebLink: false,
+        primaryUri: 'spotify:search:' + encodedQ,
+        androidIntentUri: 'intent://search/' + encodedQ
+          + '#Intent;scheme=spotify;package=com.spotify.music;'
+          + 'S.browser_fallback_url=' + encodeURIComponent(SPOTIFY_PLAY_STORE_URL) + ';end',
+        webFallbackUrl: 'https://open.spotify.com/search/' + encodedQ
+      };
+    }
+
+    if (isHttpUrl(cleanRawUrl)) {
+      return {
+        entity: null,
+        isDirectWebLink: true,
+        primaryUri: cleanRawUrl,
+        androidIntentUri: '',
+        webFallbackUrl: cleanRawUrl
+      };
     }
 
     return {
-      entity: entity,
-      primaryUri: primaryUri,
-      androidIntentUri: androidIntentUri,
-      webFallbackUrl: webFallbackUrl
+      entity: null,
+      isDirectWebLink: true,
+      primaryUri: SPOTIFY_PLAY_STORE_URL,
+      androidIntentUri: '',
+      webFallbackUrl: SPOTIFY_PLAY_STORE_URL
     };
   }
 
-  window.launchSpotifyAppOrPlayStore = async function (rawUrl, fallbackQuery, resolvedTrackId) {
+  /* 保持同步函式，確保不中斷瀏覽器使用者手勢（User Activation） */
+  window.launchSpotifyAppOrPlayStore = function (rawUrl, fallbackQuery, resolvedTrackId) {
     var resolvedEntity = resolvedTrackId
       ? { type: 'track', id: resolvedTrackId }
       : extractSpotifyEntity(rawUrl);
 
-    if (!resolvedEntity && /spotify\.link\//i.test(String(rawUrl || ''))) {
-      resolvedEntity = await resolveSpotifyShortLink(rawUrl);
-    }
-
     var payloads = buildSpotifyDirectPlayPayloads(rawUrl, fallbackQuery, resolvedEntity);
     var ua = navigator.userAgent || '';
     var isAndroid = /Android/i.test(ua);
+
+    if (payloads.isDirectWebLink) {
+      if (isAndroid) {
+        window.location.href = payloads.webFallbackUrl;
+      } else {
+        window.open(payloads.webFallbackUrl, '_blank', 'noopener');
+      }
+      return;
+    }
+
     var appOpened = false;
     var backupTimer = null;
     var storeTimer = null;
@@ -254,6 +334,8 @@
   function stopActivePreview(shouldRender) {
     if (previewAudio) {
       try {
+        previewAudio.onended = null;
+        previewAudio.onerror = null;
         previewAudio.pause();
         previewAudio.src = '';
       } catch (e) {}
@@ -274,7 +356,7 @@
     }
     var msg = state.messages[msgIdx];
     var track = msg && Array.isArray(msg.tracks) ? msg.tracks[trackIdx] : null;
-    if (!track || !track.previewUrl) {
+    if (!track || !isHttpUrl(track.previewUrl)) {
       window.showToast('此首歌曲暫無試聽音檔，請直接點擊「播放」');
       return;
     }
@@ -321,7 +403,7 @@
     }
   };
 
-  window.playSpotifyTrackDirect = async function (msgIdx, trackIdx, e) {
+  window.playSpotifyTrackDirect = function (msgIdx, trackIdx, e) {
     if (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -332,24 +414,21 @@
     if (!track) return;
 
     if (track.isPlaylist) {
-      window.showToast('正在開啟 Spotify App 並直接播放歌單：' + track.trackName);
+      window.showToast('正在開啟 Spotify 播放歌單：' + track.trackName);
       window.launchSpotifyAppOrPlayStore(track.spotifyUrl, '', '');
       return;
     }
 
-    var trackId = track.spotifyTrackId || '';
-    if (!trackId) {
-      window.showToast('正在取得 Spotify 曲目直撥連結...');
-      trackId = await resolveSpotifyTrackId(track, 2800);
-      if (trackId) window.renderChatMessages();
-    }
-
     window.showToast('正在啟動 Spotify 直接播放：' + track.trackName + ' — ' + track.artistName);
-    window.launchSpotifyAppOrPlayStore(track.spotifyUrl, track.trackName + ' ' + track.artistName, trackId);
+    window.launchSpotifyAppOrPlayStore(
+      track.spotifyUrl,
+      track.trackName + ' ' + track.artistName,
+      track.spotifyTrackId || ''
+    );
   };
 
   /* =====================================================================
-     真實 GPS 定位、收藏地點（「住家」）解析與防繞路真實路網演算引擎
+     真實 GPS 定位、收藏地點精準解析與真實路網演算引擎
      ===================================================================== */
   function haversineDistanceKm(lat1, lon1, lat2, lon2) {
     var toRad = function (d) { return (d * Math.PI) / 180; };
@@ -363,16 +442,51 @@
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
+  function stripLeadingNavPrefix(text) {
+    return String(text || '').trim().toLowerCase().replace(/^(?:我的|回|去|到)/, '').trim();
+  }
+
   function findSavedPlaceByName(queryName) {
     var clean = String(queryName || '').trim().toLowerCase();
     if (!clean || !Array.isArray(state.savedPlaces) || state.savedPlaces.length === 0) return null;
+    var strippedQuery = stripLeadingNavPrefix(clean);
+
+    // 1. 精準名稱（含去除常見前置詞）與別名比對
     for (var i = 0; i < state.savedPlaces.length; i++) {
       var p = state.savedPlaces[i];
+      if (!p) continue;
       var pName = String(p.name || '').trim().toLowerCase();
-      if (pName && (pName === clean || clean.indexOf(pName) !== -1 || pName.indexOf(clean) !== -1)) {
-        return p;
+      if (!pName) continue;
+      if (pName === clean || (strippedQuery && pName === strippedQuery)) return p;
+      if (Array.isArray(p.aliases)) {
+        for (var a = 0; a < p.aliases.length; a++) {
+          var al = String(p.aliases[a] || '').trim().toLowerCase();
+          if (al && (al === clean || (strippedQuery && al === strippedQuery))) return p;
+        }
       }
     }
+
+    // 2. 「家／住家／回家／home」同義詞精準匹配（避免誤劫持「全家」「宜家」）
+    if (HOME_ALIASES.indexOf(clean) !== -1 || (strippedQuery && HOME_ALIASES.indexOf(strippedQuery) !== -1)) {
+      for (var h = 0; h < state.savedPlaces.length; h++) {
+        var hp = state.savedPlaces[h];
+        if (!hp) continue;
+        var hName = String(hp.name || '').trim().toLowerCase();
+        if (HOME_ALIASES.indexOf(hName) !== -1) return hp;
+      }
+    }
+
+    // 3. 安全長詞子字串比對（需 >= 3 字元，避免短詞劫持無關地點）
+    var qForSub = strippedQuery || clean;
+    for (var j = 0; j < state.savedPlaces.length; j++) {
+      var sp = state.savedPlaces[j];
+      if (!sp) continue;
+      var sName = String(sp.name || '').trim().toLowerCase();
+      if (!sName) continue;
+      if (sName.length >= 3 && qForSub.indexOf(sName) !== -1) return sp;
+      if (qForSub.length >= 3 && sName.indexOf(qForSub) !== -1) return sp;
+    }
+
     return null;
   }
 
@@ -541,17 +655,19 @@
     };
 
     state.messages.push({
+      id: makeMsgId(),
       role: 'user',
       content: userPromptLabel || ('我要去「' + cleanDest + '」'),
       timestamp: Date.now()
     });
 
-    var replyIdx = state.messages.length;
-    state.messages.push({
+    var placeholderMsg = {
+      id: makeMsgId(),
       role: 'assistant',
       content: '正在取得 GPS 定位與真實路網資料（目的地：' + cleanDest + '）...',
       timestamp: Date.now()
-    });
+    };
+    state.messages.push(placeholderMsg);
     window.renderChatMessages();
 
     try {
@@ -571,20 +687,14 @@
           originSourceType = 'gps';
           originSourceNote = '（已即時取得手機 GPS 座標）';
         } else {
-          var homePlace = findSavedPlaceByName('住家') || (Array.isArray(state.savedPlaces) && state.savedPlaces.length > 0 ? state.savedPlaces[0] : null);
+          var homePlace = findSavedPlaceByName('住家');
           if (homePlace) {
             originPoint = await geocodePlaceSmart(homePlace.name);
             originSourceType = 'saved_home_fallback';
             originSourceNote = '（尚未取得即時 GPS 定位，暫以已儲存「' + homePlace.name + '」估算）';
           } else {
-            originPoint = {
-              lat: 23.0206,
-              lon: 120.2575,
-              displayName: '臺南市永康區（預設基準點）',
-              query: '臺南市永康區'
-            };
-            originSourceType = 'default_fallback';
-            originSourceNote = '（尚未取得 GPS 定位且未設定「住家」，暫以臺南市永康區基準點估算）';
+            originSourceType = 'missing';
+            originSourceNote = '（尚未取得即時 GPS 定位，且未設定「住家」地點）';
           }
         }
       } else {
@@ -594,34 +704,57 @@
 
       var destPoint = await geocodePlaceSmart(cleanDest);
       var gmapsMode = travelMode === 'walking' ? 'walking' : (travelMode === 'transit' ? 'transit' : 'driving');
+
+      if (!originPoint) {
+        var noOriginUrl = buildGoogleMapsDirectionUrl('', destPoint.query, gmapsMode, '');
+        var noOriginMsg = '【尚未取得出發地定位】\n'
+          + '• 目的地：' + destPoint.displayName + '\n'
+          + '• 狀態：' + originSourceNote + '\n'
+          + '• 建議：請開啟裝置定位權限、說出「從 ○○ 出發去 ' + cleanDest + '」，或輸入「把 住家 設為 ○○」作為備援起點。\n'
+          + '• 下方按鈕未鎖定起點，點擊後將交由 Google Maps 使用裝置原生 GPS 規劃路線。';
+
+        if (replacePlaceholder(placeholderMsg, {
+          role: 'assistant',
+          content: noOriginMsg,
+          routeActions: [
+            { label: '🧭 開啟 Google Maps（手機 GPS 導航）', url: noOriginUrl, isPrimary: true },
+            { label: '🚆 大眾運輸／火車路線', url: buildGoogleMapsDirectionUrl('', destPoint.query, 'transit', ''), isPrimary: false }
+          ]
+        })) {
+          window.renderChatMessages();
+          safePushCloudVault(false);
+        }
+        return;
+      }
+
       var useOriginInPrimaryUrl = (originSourceType === 'explicit' || originSourceType === 'gps');
 
       var straightKm = null;
-      if (originPoint && destPoint && originPoint.lat !== null && originPoint.lon !== null && destPoint.lat !== null && destPoint.lon !== null) {
+      if (originPoint.lat !== null && originPoint.lon !== null && destPoint && destPoint.lat !== null && destPoint.lon !== null) {
         straightKm = Number(haversineDistanceKm(originPoint.lat, originPoint.lon, destPoint.lat, destPoint.lon).toFixed(2));
       }
 
       var isSamePlace = (straightKm !== null && straightKm < 0.05) ||
-        Boolean(originPoint && destPoint && originPoint.query && originPoint.query === destPoint.query);
+        Boolean(destPoint && originPoint.query && originPoint.query === destPoint.query);
 
       if (isSamePlace) {
         var gpsOnlyDirUrl = buildGoogleMapsDirectionUrl('', destPoint.query, gmapsMode, '');
         var sameMsg = '【尚未取得目前 GPS 定位（出發地與目的地相同）】\n'
           + '• 偵測狀況：目前出發地「' + originPoint.displayName + '」與目的地「' + destPoint.displayName + '」距離小於 50 公尺。\n'
-          + '• 處理建議：尚未取得目前 GPS 定位（或出發地與目的地同為住家），請開啟手機／瀏覽器定位權限，或明確說出「從 ○○ 出發去 ' + cleanDest + '」。\n'
+          + '• 處理建議：請開啟手機／瀏覽器定位權限，或明確說出「從 ○○ 出發去 ' + cleanDest + '」。\n'
           + '• 下方按鈕未鎖定起點，點擊後將交由 Google Maps 使用手機原生 GPS 直接導航。';
 
-        state.messages[replyIdx] = {
+        if (replacePlaceholder(placeholderMsg, {
           role: 'assistant',
           content: sameMsg,
           routeActions: [
             { label: '🧭 開啟 Google Maps（手機 GPS 導航）', url: gpsOnlyDirUrl, isPrimary: true },
             { label: '🚆 大眾運輸／火車路線', url: buildGoogleMapsDirectionUrl('', destPoint.query, 'transit', ''), isPrimary: false }
-          ],
-          timestamp: Date.now()
-        };
-        window.renderChatMessages();
-        safePushCloudVault(false);
+          ]
+        })) {
+          window.renderChatMessages();
+          safePushCloudVault(false);
+        }
         return;
       }
 
@@ -641,17 +774,17 @@
           + '• 目的地：' + destPoint.displayName + '\n'
           + '• 建議搭乘方式：請點擊下方按鈕開啟 Google Maps 即時大眾運輸／台鐵班次與轉乘月台資訊（支援最近車站步行接駁與即時時刻表）。';
 
-        state.messages[replyIdx] = {
+        if (replacePlaceholder(placeholderMsg, {
           role: 'assistant',
           content: transitMsg,
           routeActions: [
             { label: '🚆 開啟 Google Maps 查火車/大眾運輸', url: baseDirUrl, isPrimary: true },
             { label: '🚗 改看開車最短路線', url: buildGoogleMapsDirectionUrl(useOriginInPrimaryUrl ? originPoint.query : '', destPoint.query, 'driving', ''), isPrimary: false }
-          ],
-          timestamp: Date.now()
-        };
-        window.renderChatMessages();
-        safePushCloudVault(false);
+          ]
+        })) {
+          window.renderChatMessages();
+          safePushCloudVault(false);
+        }
         return;
       }
 
@@ -659,11 +792,15 @@
       var primaryNavUrl = baseDirUrl;
 
       if (originPoint.lat !== null && originPoint.lon !== null && destPoint.lat !== null && destPoint.lon !== null) {
-        var osrmProfile = travelMode === 'walking' ? 'foot' : 'driving';
-        var osrmUrl = 'https://router.project-osrm.org/route/v1/' + osrmProfile + '/'
-          + originPoint.lon + ',' + originPoint.lat + ';'
-          + destPoint.lon + ',' + destPoint.lat
-          + '?overview=false&steps=true&alternatives=true';
+        var osrmUrl = travelMode === 'walking'
+          ? ('https://routing.openstreetmap.de/routed-foot/route/v1/driving/'
+            + originPoint.lon + ',' + originPoint.lat + ';'
+            + destPoint.lon + ',' + destPoint.lat
+            + '?overview=false&steps=true&alternatives=true')
+          : ('https://router.project-osrm.org/route/v1/driving/'
+            + originPoint.lon + ',' + originPoint.lat + ';'
+            + destPoint.lon + ',' + destPoint.lat
+            + '?overview=false&steps=true&alternatives=true');
 
         var rResp = await fetchWithTimeout(osrmUrl, {}, 7500).catch(function () { return null; });
         if (rResp && rResp.ok) {
@@ -688,7 +825,8 @@
                 ? ('比最短路線多繞 ' + extraKm.toFixed(1) + ' 公里，約省 ' + savedMin + ' 分鐘')
                 : ('比最短路線多繞 ' + extraKm.toFixed(1) + ' 公里且並未更快，建議走最短路線');
               routeLines.push('• 最快時間備選：約 ' + fastestKm.toFixed(1) + ' 公里（預估約 ' + fastestMin + ' 分鐘，' + detourNote + '）');
-              if (useOriginInPrimaryUrl && travelMode !== 'fastest') {
+              // 僅在 10 公里內短程才注入中途座標，避免長途高速路段誤偏移至交流道側道
+              if (useOriginInPrimaryUrl && travelMode !== 'fastest' && shortestKm <= 10) {
                 var shortestWaypoints = extractWaypointsFromRoute(shortest);
                 if (shortestWaypoints) {
                   primaryNavUrl = buildGoogleMapsDirectionUrl(originPoint.query, destPoint.query, gmapsMode, shortestWaypoints);
@@ -721,7 +859,7 @@
       }
 
       if (routeLines.length === 0) {
-        routeLines.push('• 尚未取得即時路網距離與具體轉彎步驟（可能因座標未精準匹配或路網服務逾時），請點擊下方按鈕直接由 Google Maps 進行即時規劃。');
+        routeLines.push('• 尚未取得即時路網距離與具體轉彎步驟（可能因座標未精準匹配或公開路網伺服器逾時），請點擊下方按鈕直接由 Google Maps 進行即時規劃。');
       }
 
       var modeTitle = travelMode === 'walking'
@@ -732,25 +870,26 @@
         + '• 目的地：' + destPoint.displayName + '\n'
         + routeLines.join('\n');
 
-      state.messages[replyIdx] = {
+      if (replacePlaceholder(placeholderMsg, {
         role: 'assistant',
         content: finalRouteText,
         routeActions: [
           { label: navButtonLabel, url: primaryNavUrl, isPrimary: true },
           { label: '🚆 改看搭火車/大眾運輸', url: buildGoogleMapsDirectionUrl(useOriginInPrimaryUrl ? originPoint.query : '', destPoint.query, 'transit', ''), isPrimary: false }
-        ],
-        timestamp: Date.now()
-      };
+        ]
+      })) {
+        window.renderChatMessages();
+        safePushCloudVault(false);
+      }
     } catch (err) {
-      state.messages[replyIdx] = {
+      if (replacePlaceholder(placeholderMsg, {
         role: 'assistant',
-        content: '路線演算發生連線異常：' + String(err && err.message ? err.message : err),
-        timestamp: Date.now()
-      };
+        content: '路線演算發生連線異常：' + String(err && err.message ? err.message : err)
+      })) {
+        window.renderChatMessages();
+        safePushCloudVault(false);
+      }
     }
-
-    window.renderChatMessages();
-    safePushCloudVault(false);
   };
 
   /* =====================================================================
@@ -764,7 +903,9 @@
   function getSavedSpotifyPlaylists(keyword) {
     var allSpotifyApps = (Array.isArray(state.boundApps) ? state.boundApps : []).filter(function (appItem) {
       if (!appItem || !appItem.url) return false;
-      var combined = (String(appItem.name || '') + ' ' + String(appItem.label || '') + ' ' + String(appItem.url || '')).toLowerCase();
+      var safeUrl = normalizeUrl(appItem.url);
+      if (!isHttpUrl(safeUrl)) return false;
+      var combined = (String(appItem.name || '') + ' ' + String(appItem.label || '') + ' ' + safeUrl).toLowerCase();
       return combined.indexOf('spotify') !== -1 || combined.indexOf('open.spotify.com') !== -1 || combined.indexOf('spotify.link') !== -1;
     });
 
@@ -845,62 +986,62 @@
     }
 
     stopActivePreview(false);
-    state.isSending = false;
 
     var playlistOnly = isGenericPlaylistListQuery(cleanKw);
 
     state.messages.push({
+      id: makeMsgId(),
       role: 'user',
       content: playlistOnly ? '列出已儲存的 Spotify 歌單' : ('Spotify 點歌搜尋：' + cleanKw),
       timestamp: Date.now()
     });
 
-    var replyIdx = state.messages.length;
-    state.messages.push({
+    var placeholderMsg = {
+      id: makeMsgId(),
       role: 'assistant',
       content: playlistOnly
         ? '正在讀取「連結應用程式」儲存的 Spotify 歌單...'
-        : ('正在搜尋「' + cleanKw + '」並解析 Spotify 22 碼曲目直撥連結...'),
+        : ('正在搜尋「' + cleanKw + '」...'),
       timestamp: Date.now()
-    });
+    };
+    state.messages.push(placeholderMsg);
     window.renderChatMessages();
 
-    if ((!Array.isArray(state.boundApps) || state.boundApps.length === 0) && resolveActiveEmail() && typeof window.pullCloudVaultAndRender === 'function') {
-      try { await window.pullCloudVaultAndRender(false); } catch (e) {}
-    }
+    await ensureVaultLoadedOnce(!Array.isArray(state.boundApps) || state.boundApps.length === 0);
 
     var savedPlaylists = getSavedSpotifyPlaylists(cleanKw);
 
     if (playlistOnly) {
+      var replaced;
       if (savedPlaylists.length === 0) {
         state.pendingSpotifyResults = [];
-        state.messages[replyIdx] = {
+        replaced = replacePlaceholder(placeholderMsg, {
           role: 'assistant',
           content: '【已儲存 Spotify 歌單清單】\n'
             + '目前在「連結應用程式」中尚未儲存任何 Spotify 歌單連結。\n\n'
-            + '請點擊上方「連結應用程式」，輸入名稱「Spotify」、貼上歌單網址（https://open.spotify.com/playlist/...）並填寫備註標籤（例如：跑步歌單），儲存後即可在此直接搜尋並一鍵播放！',
-          timestamp: Date.now()
-        };
+            + '請點擊上方「連結應用程式」，輸入名稱「Spotify」、貼上歌單網址（https://open.spotify.com/playlist/...）並填寫備註標籤（例如：跑步歌單），儲存後即可在此直接搜尋並一鍵播放！'
+        });
       } else {
         var indexedPlaylists = savedPlaylists.map(function (pl, idx) {
           pl.code = idx + 1;
           return pl;
         });
         state.pendingSpotifyResults = indexedPlaylists;
-        state.messages[replyIdx] = {
+        replaced = replacePlaceholder(placeholderMsg, {
           role: 'assistant',
           content: '【已儲存 Spotify 歌單（共 ' + indexedPlaylists.length + ' 組）】\n'
-            + '點擊「▶ 播放歌單」或輸入項目代號（1 ~ ' + indexedPlaylists.length + '）開啟 Spotify App 並直接播放：',
-          tracks: indexedPlaylists,
-          timestamp: Date.now()
-        };
+            + '點擊「▶ 播放歌單」或輸入項目代號（1 ~ ' + indexedPlaylists.length + '）開啟 Spotify 播放：',
+          tracks: indexedPlaylists
+        });
         var inputEl = document.getElementById('input');
         if (inputEl) {
           inputEl.placeholder = '請輸入項目代號（1 ~ ' + indexedPlaylists.length + '）直接播放歌單...';
         }
       }
-      window.renderChatMessages();
-      safePushCloudVault(false);
+      if (replaced) {
+        window.renderChatMessages();
+        safePushCloudVault(false);
+      }
       return;
     }
 
@@ -949,9 +1090,9 @@
           trackName: tName,
           artistName: aName,
           albumName: cName,
-          previewUrl: String(item.previewUrl || '').trim(),
+          previewUrl: isHttpUrl(item.previewUrl) ? String(item.previewUrl).trim() : '',
           itunesTrackId: item.trackId ? String(item.trackId) : '',
-          appleTrackUrl: String(item.trackViewUrl || '').trim(),
+          appleTrackUrl: isHttpUrl(item.trackViewUrl) ? String(item.trackViewUrl).trim() : '',
           spotifyTrackId: '',
           score: score,
           spotifyUrl: 'https://open.spotify.com/search/' + encodeURIComponent(tName + ' ' + aName)
@@ -968,40 +1109,45 @@
 
       if (topResults.length === 0) {
         state.pendingSpotifyResults = [];
-        state.messages[replyIdx] = {
+        if (replacePlaceholder(placeholderMsg, {
           role: 'assistant',
           content: '【Spotify 搜尋結果：「' + cleanKw + '」】\n'
-            + '未找到完全相符的歌單或曲目，已嘗試直接啟動 Spotify。',
-          timestamp: Date.now()
-        };
+            + '未找到完全相符的歌單或曲目，已嘗試直接啟動 Spotify 搜尋。'
+        })) {
+          window.renderChatMessages();
+          safePushCloudVault(false);
+        }
         window.launchSpotifyAppOrPlayStore('', cleanKw, '');
-      } else {
-        var resolveTasks = topResults.map(function (trItem) {
-          if (trItem.isPlaylist) return Promise.resolve('');
-          return resolveSpotifyTrackId(trItem, 3000);
-        });
-        await Promise.race([
-          Promise.allSettled(resolveTasks),
-          new Promise(function (resolve) { setTimeout(resolve, 3200); })
-        ]);
+        return;
+      }
 
-        state.pendingSpotifyResults = topResults;
-        var headerNote = savedPlaylists.length > 0
-          ? '【Spotify 搜尋結果：「' + cleanKw + '」（含 ' + savedPlaylists.length + ' 組已儲存歌單）】\n'
-          : '【Spotify 搜尋結果：「' + cleanKw + '」】\n';
+      // 依序僅預解前 3 首曲目 ID，避免對 Odesli 並行狂打觸發 429 限流
+      var deadline = Date.now() + 3200;
+      var resolvedCount = 0;
+      for (var t = 0; t < topResults.length && resolvedCount < 3; t++) {
+        if (topResults[t].isPlaylist) continue;
+        if (Date.now() < odesliCooldownUntil || Date.now() >= deadline) break;
+        await resolveSpotifyTrackId(topResults[t], Math.min(2000, Math.max(600, deadline - Date.now())));
+        resolvedCount++;
+      }
 
-        state.messages[replyIdx] = {
-          role: 'assistant',
-          content: headerNote
-            + '點擊「播放」或輸入項目代號（1 ~ ' + topResults.length + '）即開啟 Spotify App 並直接開始播放：',
-          tracks: topResults,
-          timestamp: Date.now()
-        };
+      state.pendingSpotifyResults = topResults;
+      var headerNote = savedPlaylists.length > 0
+        ? '【Spotify 搜尋結果：「' + cleanKw + '」（含 ' + savedPlaylists.length + ' 組已儲存歌單）】\n'
+        : '【Spotify 搜尋結果：「' + cleanKw + '」】\n';
 
+      if (replacePlaceholder(placeholderMsg, {
+        role: 'assistant',
+        content: headerNote
+          + '點擊「播放」或輸入項目代號（1 ~ ' + topResults.length + '）即開啟 Spotify 播放或搜尋：',
+        tracks: topResults
+      })) {
         var mainInput = document.getElementById('input');
         if (mainInput) {
           mainInput.placeholder = '請輸入項目代號（1 ~ ' + topResults.length + '）直接播放...';
         }
+        window.renderChatMessages();
+        safePushCloudVault(false);
       }
     } catch (err) {
       if (savedPlaylists.length > 0) {
@@ -1010,33 +1156,35 @@
           return pl;
         });
         state.pendingSpotifyResults = fallbackPlaylists;
-        state.messages[replyIdx] = {
+        if (replacePlaceholder(placeholderMsg, {
           role: 'assistant',
           content: '【已為您找到符合「' + cleanKw + '」的已儲存歌單】\n'
-            + '點擊「▶ 播放歌單」或輸入項目代號（1 ~ ' + fallbackPlaylists.length + '）開啟 Spotify App 並直接播放：',
-          tracks: fallbackPlaylists,
-          timestamp: Date.now()
-        };
+            + '點擊「▶ 播放歌單」或輸入項目代號（1 ~ ' + fallbackPlaylists.length + '）開啟 Spotify 播放：',
+          tracks: fallbackPlaylists
+        })) {
+          window.renderChatMessages();
+          safePushCloudVault(false);
+        }
       } else {
         state.pendingSpotifyResults = [];
-        state.messages[replyIdx] = {
+        if (replacePlaceholder(placeholderMsg, {
           role: 'assistant',
           content: '搜尋歌曲時發生連線異常：' + String(err && err.message ? err.message : err)
-            + '\n已為您直接啟動 Spotify。',
-          timestamp: Date.now()
-        };
+            + '\n已為您直接啟動 Spotify。'
+        })) {
+          window.renderChatMessages();
+          safePushCloudVault(false);
+        }
         window.launchSpotifyAppOrPlayStore('', cleanKw, '');
       }
     }
-
-    window.renderChatMessages();
-    safePushCloudVault(false);
   };
 
-  async function handleSpotifyCodeSelection(chosenNum, rawText) {
+  function handleSpotifyCodeSelection(chosenNum, rawText) {
     stopActivePreview(false);
     var list = state.pendingSpotifyResults || [];
     state.messages.push({
+      id: makeMsgId(),
       role: 'user',
       content: rawText,
       timestamp: Date.now()
@@ -1052,6 +1200,7 @@
 
     if (!selected) {
       state.messages.push({
+        id: makeMsgId(),
         role: 'assistant',
         content: '找不到項目代號「' + chosenNum + '」，請輸入 1 到 ' + list.length + ' 之間的代號。',
         timestamp: Date.now()
@@ -1067,8 +1216,9 @@
 
     if (selected.isPlaylist) {
       state.messages.push({
+        id: makeMsgId(),
         role: 'assistant',
-        content: '【已選擇項目代號 ' + selected.code + '，正在開啟 Spotify App 並直接播放歌單】\n'
+        content: '【已選擇項目代號 ' + selected.code + '，正在開啟 Spotify 播放歌單】\n'
           + '• 歌單名稱：' + selected.trackName + '\n'
           + '• 來源分類：' + selected.artistName + '\n'
           + '• 若為 Android 且未安裝 Spotify App，將自動前往 Google Play 下載頁面。',
@@ -1078,14 +1228,11 @@
       safePushCloudVault(false);
       window.launchSpotifyAppOrPlayStore(selected.spotifyUrl, '', '');
     } else {
-      var trackId = selected.spotifyTrackId || '';
-      if (!trackId) {
-        trackId = await resolveSpotifyTrackId(selected, 2800);
-      }
       var albumLine = selected.albumName ? '\n• 收錄專輯：' + selected.albumName : '';
       state.messages.push({
+        id: makeMsgId(),
         role: 'assistant',
-        content: '【已選擇項目代號 ' + selected.code + '，正在啟動 Spotify App 直接播放】\n'
+        content: '【已選擇項目代號 ' + selected.code + '，正在啟動 Spotify 播放】\n'
           + '• 歌曲名稱：' + selected.trackName + '\n'
           + '• 演唱藝人：' + selected.artistName
           + albumLine + '\n'
@@ -1094,7 +1241,11 @@
       });
       window.renderChatMessages();
       safePushCloudVault(false);
-      window.launchSpotifyAppOrPlayStore(selected.spotifyUrl, selected.trackName + ' ' + selected.artistName, trackId);
+      window.launchSpotifyAppOrPlayStore(
+        selected.spotifyUrl,
+        selected.trackName + ' ' + selected.artistName,
+        selected.spotifyTrackId || ''
+      );
     }
   }
 
@@ -1104,18 +1255,45 @@
   function weatherCodeToText(code) {
     var map = {
       0: '晴朗無雲', 1: '大致晴朗', 2: '局部多雲', 3: '陰天',
-      45: '有霧', 48: '濃霧', 51: '毛毛雨', 53: '中度毛毛雨', 55: '密集毛毛雨',
-      61: '小雨', 63: '中雨', 65: '大雨', 80: '短暫陣雨', 81: '陣雨', 82: '強陣雨',
-      95: '雷陣雨', 96: '雷陣雨伴隨冰雹'
+      45: '有霧', 48: '濃霧',
+      51: '毛毛雨', 53: '中度毛毛雨', 55: '密集毛毛雨',
+      56: '輕微凍毛毛雨', 57: '密集凍毛毛雨',
+      61: '小雨', 63: '中雨', 65: '大雨',
+      66: '輕微凍雨', 67: '強凍雨',
+      71: '小雪', 73: '中雪', 75: '大雪', 77: '雪粒',
+      80: '短暫陣雨', 81: '陣雨', 82: '強陣雨',
+      85: '短暫小雪陣', 86: '短暫大雪陣',
+      95: '雷陣雨', 96: '雷陣雨伴隨冰雹', 99: '雷陣雨伴隨強冰雹'
     };
-    return map[code] || '多雲時晴';
+    return map[code] || ('未知天氣（代碼 ' + code + '）');
   }
 
   async function runWeatherQuickCmd() {
+    var coords = null;
     var gps = await getAccurateCurrentCoords();
-    var coords = gps
-      ? { lat: gps.lat, lon: gps.lon, label: gps.label }
-      : { lat: 23.0206, lon: 120.2575, label: '臺南市永康區（預設座標）' };
+    if (gps) {
+      coords = { lat: gps.lat, lon: gps.lon, label: gps.label };
+    } else {
+      await ensureVaultLoadedOnce(!Array.isArray(state.savedPlaces) || state.savedPlaces.length === 0);
+      var homePlace = findSavedPlaceByName('住家');
+      if (homePlace) {
+        var homeGeo = await geocodePlaceSmart(homePlace.name);
+        if (homeGeo && homeGeo.lat !== null && homeGeo.lon !== null) {
+          coords = {
+            lat: homeGeo.lat,
+            lon: homeGeo.lon,
+            label: homeGeo.displayName + '（未取得 GPS，暫用「住家」座標）'
+          };
+        }
+      }
+    }
+
+    if (!coords) {
+      return '【無法查詢即時天氣】\n'
+        + '目前尚未取得裝置 GPS 定位，且帳號中也未設定「住家」地點。\n\n'
+        + '請開啟瀏覽器／手機定位權限，或直接輸入「把 住家 設為 ○○」後再試一次。';
+    }
+
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + coords.lat
       + '&longitude=' + coords.lon
       + '&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m'
@@ -1144,13 +1322,13 @@
   }
 
   async function runCalendarQuickCmd() {
-    if ((!Array.isArray(state.boundApps) || state.boundApps.length === 0) && resolveActiveEmail() && typeof window.pullCloudVaultAndRender === 'function') {
-      try { await window.pullCloudVaultAndRender(false); } catch (e) {}
-    }
+    await ensureVaultLoadedOnce(!Array.isArray(state.boundApps) || state.boundApps.length === 0);
 
     var calendars = (Array.isArray(state.boundApps) ? state.boundApps : []).filter(function (a) {
       if (!a) return false;
-      var str = (String(a.name || '') + ' ' + String(a.label || '') + ' ' + String(a.url || '')).toLowerCase();
+      var safeUrl = normalizeUrl(a.url);
+      if (!isHttpUrl(safeUrl)) return false;
+      var str = (String(a.name || '') + ' ' + String(a.label || '') + ' ' + safeUrl).toLowerCase();
       return str.indexOf('calendar') !== -1 || str.indexOf('日曆') !== -1 || str.indexOf('行事曆') !== -1 || str.indexOf('.ics') !== -1;
     });
 
@@ -1189,9 +1367,7 @@
   }
 
   async function runPlacesQuickCmd() {
-    if ((!Array.isArray(state.savedPlaces) || state.savedPlaces.length === 0) && resolveActiveEmail() && typeof window.pullCloudVaultAndRender === 'function') {
-      try { await window.pullCloudVaultAndRender(false); } catch (e) {}
-    }
+    await ensureVaultLoadedOnce(!Array.isArray(state.savedPlaces) || state.savedPlaces.length === 0);
 
     if (!Array.isArray(state.savedPlaces) || state.savedPlaces.length === 0) {
       return {
@@ -1242,7 +1418,6 @@
     lastQuickCmdStamp = now;
 
     safeCloseOverlays();
-    state.isSending = false;
 
     if (cmdType === 'spotify') {
       window.openSpotifySearchModal();
@@ -1257,56 +1432,61 @@
     var userLabel = labelMap[cmdType] || String(cmdType || '');
 
     state.messages.push({
+      id: makeMsgId(),
       role: 'user',
       content: userLabel,
       timestamp: Date.now()
     });
 
-    var replyIdx = state.messages.length;
-    state.messages.push({
+    var placeholderMsg = {
+      id: makeMsgId(),
       role: 'assistant',
       content: '正在讀取與執行中...',
       timestamp: Date.now()
-    });
+    };
+    state.messages.push(placeholderMsg);
     window.renderChatMessages();
 
     try {
+      var replaced = false;
       if (cmdType === 'weather') {
         var wText = await runWeatherQuickCmd();
-        state.messages[replyIdx] = { role: 'assistant', content: wText, timestamp: Date.now() };
+        replaced = replacePlaceholder(placeholderMsg, { role: 'assistant', content: wText });
       } else if (cmdType === 'calendar') {
         var cRes = await runCalendarQuickCmd();
-        state.messages[replyIdx] = {
+        replaced = replacePlaceholder(placeholderMsg, {
           role: 'assistant',
           content: cRes.text,
-          routeActions: cRes.actions,
-          timestamp: Date.now()
-        };
+          routeActions: cRes.actions
+        });
       } else if (cmdType === 'places') {
         var pRes = await runPlacesQuickCmd();
-        state.messages[replyIdx] = {
+        replaced = replacePlaceholder(placeholderMsg, {
           role: 'assistant',
           content: pRes.text,
-          routeActions: pRes.actions,
-          timestamp: Date.now()
-        };
+          routeActions: pRes.actions
+        });
       } else {
         var aiText = await app.callAiModel(userLabel, []);
-        state.messages[replyIdx] = { role: 'assistant', content: aiText, timestamp: Date.now() };
+        replaced = replacePlaceholder(placeholderMsg, { role: 'assistant', content: aiText });
+      }
+      if (replaced) {
+        window.renderChatMessages();
+        safePushCloudVault(false);
       }
     } catch (err) {
-      state.messages[replyIdx] = {
+      if (replacePlaceholder(placeholderMsg, {
         role: 'assistant',
-        content: '快捷指令執行失敗：' + String(err && err.message ? err.message : err),
-        timestamp: Date.now()
-      };
+        content: '快捷指令執行失敗：' + String(err && err.message ? err.message : err)
+      })) {
+        window.renderChatMessages();
+        safePushCloudVault(false);
+      }
     }
-
-    window.renderChatMessages();
-    safePushCloudVault(false);
   };
 
   /* 掛載給其他模組呼叫的服務介面 */
+  app.makeMsgId = makeMsgId;
   app.getActivePreviewKey = function () { return activePreviewKey; };
   app.stopActivePreview = stopActivePreview;
   app.findSavedPlaceByName = findSavedPlaceByName;
