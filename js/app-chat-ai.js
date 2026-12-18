@@ -2430,3 +2430,91 @@
   app.repairSwappedSavedPlaces = repairSwappedSavedPlaces;
   app.buildMessageKey = buildMessageKey;
 })();
+/* v1267 第 3 部分：解除「排定於第 3 部分實作」舊訊息並直接接通對話指令 */
+(function () {
+  'use strict';
+  var app = window.KashinApp = window.KashinApp || {};
+  var state = app.state = app.state || {};
+  var origSend = window.handleUnifiedSendMessage;
+  if (typeof origSend !== 'function' || origSend.__kashinP3ChatWrapped) return;
+
+  function makeId() {
+    return (typeof app.makeMsgId === 'function')
+      ? app.makeMsgId()
+      : ('m_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8));
+  }
+
+  function clearInput(el) {
+    if (!el) return;
+    el.value = '';
+    el.style.height = 'auto';
+  }
+
+  function pushReply(userText, replyText) {
+    if (!Array.isArray(state.messages)) state.messages = [];
+    state.messages.push({ id: makeId(), role: 'user', content: userText, timestamp: Date.now() });
+    state.messages.push({ id: makeId(), role: 'assistant', content: replyText, timestamp: Date.now() });
+    if (typeof app.persistStateToLocalVault === 'function') app.persistStateToLocalVault();
+    if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
+    if (typeof window.pushCloudVault === 'function') window.pushCloudVault(false);
+  }
+
+  var wrappedSend = async function () {
+    var inputEl = document.getElementById('input');
+    var rawText = inputEl ? String(inputEl.value || '').trim() : '';
+    var hasAtts = Array.isArray(state.pendingAttachments) && state.pendingAttachments.length > 0;
+
+    if (!hasAtts && rawText) {
+      if (typeof window.hideComposerSuggestions === 'function') window.hideComposerSuggestions();
+
+      /* 1. 設定鬧鐘 [HH:MM] [標籤] */
+      var alarmMatch = rawText.match(/^設定鬧鐘(?:\s+(\d{1,2}:\d{1,2})(?:\s+(.+))?)?$/);
+      if (alarmMatch) {
+        clearInput(inputEl);
+        if (alarmMatch[1] && typeof app.quickAddAlarmFromChat === 'function') {
+          var saved = app.quickAddAlarmFromChat(alarmMatch[1], alarmMatch[2] || '鬧鐘提醒', 'daily');
+          if (saved) {
+            pushReply(rawText, '已新增鬧鐘：' + saved.time + '（' + saved.repeatLabel + '）— ' + saved.label + '\n可在「全功能中心 → 設定鬧鐘」喚起手機時鐘或匯出 .ics。');
+            return;
+          }
+        }
+        if (typeof window.openAlarmModal === 'function') window.openAlarmModal();
+        return;
+      }
+
+      /* 2. 設定天氣通知 [HH:MM] [城市] */
+      var waMatch = rawText.match(/^設定天氣通知(?:\s+(\d{1,2}:\d{1,2})(?:\s+(.+))?)?$/);
+      if (waMatch) {
+        clearInput(inputEl);
+        if (waMatch[1] && typeof app.quickAddWeatherAlertFromChat === 'function') {
+          var wa = app.quickAddWeatherAlertFromChat(waMatch[1], waMatch[2] || '', 0);
+          if (wa) {
+            pushReply(rawText, '已新增每日天氣通知：' + wa.time + '（地點：' + wa.city + '）。\n網頁開啟期間會定時檢查並提醒；關閉分頁建議於「天氣通知排程」下載 .ics。');
+            return;
+          }
+        }
+        if (typeof window.openWeatherAlertModal === 'function') window.openWeatherAlertModal();
+        return;
+      }
+
+      /* 3. 新增日曆行程 */
+      if (/^(?:新增日曆行程|新增日曆|建立日曆行程)$/.test(rawText)) {
+        clearInput(inputEl);
+        if (typeof window.openCalendarAddModal === 'function') window.openCalendarAddModal();
+        return;
+      }
+
+      /* 4. 地圖依洲國家分類 */
+      if (/^(?:地圖依洲國家分類|地圖分類|地點分類)$/.test(rawText)) {
+        clearInput(inputEl);
+        if (typeof window.openPlacesTreeModal === 'function') window.openPlacesTreeModal();
+        return;
+      }
+    }
+
+    return origSend.apply(this, arguments);
+  };
+  wrappedSend.__kashinP3ChatWrapped = true;
+  window.handleUnifiedSendMessage = wrappedSend;
+  window.sendMessage = wrappedSend;
+})();
