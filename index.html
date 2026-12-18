@@ -685,6 +685,14 @@
       flex-wrap: wrap;
       margin-top: 2px;
     }
+    #voice-btn.wake-ready {
+      animation: kashinWakePulse 1.15s ease-in-out infinite;
+    }
+
+    @keyframes kashinWakePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.65); }
+      50% { box-shadow: 0 0 0 9px rgba(59, 130, 246, 0); }
+    }
   </style>
 
   <script src="https://accounts.google.com/gsi/client" async defer></script>
