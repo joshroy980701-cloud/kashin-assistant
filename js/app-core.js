@@ -1,4 +1,4 @@
-/* Kashin Assistant - 核心狀態、權限閘道與審核流程、雲端全資料同步、多供應商金鑰池 CRUD（v1263） */
+/* Kashin Assistant - 核心狀態、權限閘道與審核流程、雲端全資料同步、多供應商金鑰池 CRUD（v1264） */
 (function () {
   'use strict';
 
@@ -12,12 +12,14 @@
 
   var SPOTIFY_PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.spotify.music';
   var LATEST_GAS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyCQLDBwKijl_E_fvIVwjLZLWcSKQGjxX0NtsyhXgOgOsGwi2wmyBrgeZSxm5suEqmO/exec';
+  /* 保留原檔已知的 2 組停用 deployment token；若 config.js / auth-sync.js 有第 3 組舊 token 請補入此陣列 */
   var RETIRED_GAS_TOKENS = [
     'AKfycbxvcoBGIL4-qsd4VlHWg6ocMCoNH-fcpGCGaS_ChaEO1bn6M2NmpFcIQ8cch3Ynj-r1',
     'AKfycbzNUS4eN_wNzolnBvu8trlbANKxuwdyRfbXS94Rdp1E4FGp4F9yjzupxQ7fepUVCjtT'
   ];
 
   var MAX_SYNC_MESSAGES = 500;
+  var MAX_DELETED_MSG_KEYS = 500;
   var lastVisibilityCheckTs = 0;
   var armedRevokeEmail = '';
   var armedRevokeTimer = null;
@@ -53,8 +55,39 @@
     return '';
   }
 
+  function makeMsgId() {
+    return 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  }
+
+  function toEpochMs(val) {
+    if (typeof val === 'number' && isFinite(val) && val > 0) return Math.floor(val);
+    if (typeof val === 'string' && val.trim()) {
+      var trimmed = val.trim();
+      if (/^\d+$/.test(trimmed)) {
+        var n = parseInt(trimmed, 10);
+        return isFinite(n) && n > 0 ? n : 0;
+      }
+      var parsed = Date.parse(trimmed);
+      return isFinite(parsed) && parsed > 0 ? parsed : 0;
+    }
+    return 0;
+  }
+
+  function getLegacyMessageKey(m) {
+    if (!m) return '';
+    return String(m.role || '') + '|' + String(m.timestamp || '') + '|' + String(m.content || '').slice(0, 80);
+  }
+
+  function getMessageSyncKey(m) {
+    if (!m) return '';
+    if (m.id) return 'id:' + String(m.id);
+    return getLegacyMessageKey(m);
+  }
+
   var state = {
     messages: [],
+    messagesClearedAt: 0,
+    deletedMessageKeys: [],
     geminiKeys: [],
     groqKeys: [],
     openrouterKeys: [],
@@ -100,6 +133,8 @@
 
   function clearInMemoryPersonalState() {
     state.messages = [];
+    state.messagesClearedAt = 0;
+    state.deletedMessageKeys = [];
     state.boundApps = [];
     state.savedPlaces = [];
     state.alarms = [];
@@ -109,8 +144,47 @@
     state.extraVaultFields = {};
     state.pendingAttachments = [];
     state.pendingSpotifyResults = [];
+    state.spotifyIdCache = {};
     state.lastRouteContext = null;
+    state.keyStatuses = {};
+    state.discoveredGeminiModels = null;
+    state.discoveredGroqModels = null;
+    state.discoveredOpenRouterModels = null;
+    state.discoveredHfModels = null;
+    state.discoveredMistralModels = null;
+    PROVIDERS.forEach(function (p) {
+      state[p.stateKey] = [];
+      window[p.windowKey] = state[p.stateKey];
+    });
     window.messagesState = state.messages;
+  }
+
+  /* 安全 URL 與 HTML 跳脫工具 */
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function isHttpUrl(rawUrl) {
+    var clean = String(rawUrl || '').trim();
+    return /^https?:\/\/[^\s"'<>]+$/i.test(clean);
+  }
+
+  function sanitizeHttpUrl(rawUrl) {
+    var clean = String(rawUrl || '').trim().replace(/[\u0000-\u001F\u007F]/g, '');
+    if (!/^https?:\/\//i.test(clean)) return '';
+    return clean;
+  }
+
+  function isSafeImgSrc(rawSrc) {
+    var clean = String(rawSrc || '').trim();
+    if (!clean) return false;
+    if (sanitizeHttpUrl(clean)) return true;
+    return /^[a-zA-Z0-9._\-\/]+\.(?:png|jpe?g|webp|gif|svg)$/i.test(clean);
   }
 
   /* 基礎工具函式 */
@@ -150,6 +224,108 @@
     }
   }
 
+  function decodeJwtPayload(token) {
+    try {
+      var parts = String(token || '').split('.');
+      if (parts.length < 2) return null;
+      var base64Url = parts[1];
+      var base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      var jsonPayload = decodeURIComponent(atob(base64).split('').map(function (c) {
+        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+      }).join(''));
+      return JSON.parse(jsonPayload);
+    } catch (e) { return null; }
+  }
+
+  function isJwtExpired(token) {
+    if (!token || typeof token !== 'string') return true;
+    var payload = decodeJwtPayload(token);
+    if (!payload || typeof payload.exp !== 'number') return true;
+    return Date.now() >= (payload.exp * 1000 - 30000);
+  }
+
+  function getSavedSession() {
+    try {
+      var saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
+      if (saved && saved.email) {
+        return {
+          email: String(saved.email).trim().toLowerCase(),
+          name: saved.name || String(saved.email).split('@')[0],
+          picture: isSafeImgSrc(saved.picture) ? saved.picture : '4893.png',
+          idToken: typeof saved.idToken === 'string' ? saved.idToken : ''
+        };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function saveMinimalSession(profile, explicitIdToken) {
+    if (!profile || !profile.email) return;
+    var cleanEmail = String(profile.email).trim().toLowerCase();
+    var prev = getSavedSession();
+    var tokenToSave = '';
+    if (typeof explicitIdToken === 'string') {
+      tokenToSave = explicitIdToken;
+    } else if (profile.idToken && typeof profile.idToken === 'string') {
+      tokenToSave = profile.idToken;
+    } else if (prev && prev.email === cleanEmail && prev.idToken && !isJwtExpired(prev.idToken)) {
+      tokenToSave = prev.idToken;
+    }
+
+    var clean = {
+      email: cleanEmail,
+      name: profile.name || cleanEmail.split('@')[0],
+      picture: isSafeImgSrc(profile.picture) ? profile.picture : '4893.png',
+      idToken: tokenToSave
+    };
+    try { localStorage.setItem('kashin_google_session', JSON.stringify(clean)); } catch (e) {}
+  }
+
+  function getValidIdToken(overrideToken) {
+    if (overrideToken && !isJwtExpired(overrideToken)) return overrideToken;
+    if (window.currentUser && window.currentUser.idToken && !isJwtExpired(window.currentUser.idToken)) {
+      return window.currentUser.idToken;
+    }
+    var saved = getSavedSession();
+    if (saved && saved.idToken && !isJwtExpired(saved.idToken)) {
+      return saved.idToken;
+    }
+    if (Auth && typeof Auth.getIdToken === 'function') {
+      var authToken = Auth.getIdToken();
+      if (authToken && !isJwtExpired(authToken)) return authToken;
+    }
+    return '';
+  }
+
+  function clearStoredIdTokenOnly() {
+    var saved = getSavedSession();
+    if (saved && saved.email) {
+      saveMinimalSession(saved, '');
+    }
+    if (window.currentUser) {
+      window.currentUser.idToken = '';
+    }
+  }
+
+  function handleReauthRequired(reason) {
+    if (window.KashinApp && window.KashinApp.stopActivePreview) {
+      window.KashinApp.stopActivePreview(false);
+    }
+    clearStoredIdTokenOnly();
+    clearInMemoryPersonalState();
+    window.currentUser = null;
+    if (typeof window.closeAdminUsersModal === 'function') window.closeAdminUsersModal();
+    if (typeof window.closeAppsModal === 'function') window.closeAppsModal();
+    if (typeof window.closeFeaturesModal === 'function') window.closeFeaturesModal();
+    if (typeof window.closeToolsDrawer === 'function') window.closeToolsDrawer();
+    if (typeof window.closeAvatarMenu === 'function') window.closeAvatarMenu();
+    showAuthScreen();
+    var msg = reason || '登入憑證已過期或需要重新驗證，請重新點擊 Google 登入';
+    var authMsg = document.getElementById('auth-status-msg');
+    if (authMsg) authMsg.textContent = msg;
+    window.showToast(msg);
+  }
+
   function loadRemovedKeys() {
     try {
       var raw = JSON.parse(localStorage.getItem('kashin_removed_keys') || '[]');
@@ -186,7 +362,11 @@
   }
 
   function normalizeUrl(raw) {
-    return String(raw || '').trim().replace(/^http:\/\//i, 'https://').replace(/^Https:\/\//, 'https://');
+    var trimmed = String(raw || '').trim();
+    if (/^http:\/\//i.test(trimmed)) {
+      return trimmed.replace(/^http:\/\//i, 'https://');
+    }
+    return trimmed.replace(/^Https:\/\//, 'https://');
   }
 
   function isRetiredGasUrl(url) {
@@ -200,7 +380,7 @@
     var fromStorageA = normalizeUrl(localStorage.getItem('kashin_cloud_sync_url') || '');
     var fromStorageB = normalizeUrl(localStorage.getItem('kashin_global_cloud_url') || '');
     var fromStorage = fromStorageA || fromStorageB;
-    if (fromStorage && isRetiredGasUrl(fromStorage)) {
+    if (fromStorage && (!/^https:\/\//i.test(fromStorage) || isRetiredGasUrl(fromStorage))) {
       try {
         localStorage.setItem('kashin_cloud_sync_url', LATEST_GAS_ENDPOINT);
         localStorage.removeItem('kashin_global_cloud_url');
@@ -212,7 +392,7 @@
       : ((typeof SHARED_CLOUD_SYNC_URL !== 'undefined' && SHARED_CLOUD_SYNC_URL)
         ? normalizeUrl(SHARED_CLOUD_SYNC_URL)
         : '');
-    if (fromCfg && isRetiredGasUrl(fromCfg)) {
+    if (fromCfg && (!/^https:\/\//i.test(fromCfg) || isRetiredGasUrl(fromCfg))) {
       fromCfg = LATEST_GAS_ENDPOINT;
     }
     var resolved = fromStorage || fromCfg || LATEST_GAS_ENDPOINT;
@@ -226,35 +406,56 @@
     if (window.currentUser && window.currentUser.email) {
       return String(window.currentUser.email).trim().toLowerCase();
     }
-    try {
-      var saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
-      if (saved && saved.email) return String(saved.email).trim().toLowerCase();
-    } catch (e) {}
+    var saved = getSavedSession();
+    if (saved && saved.email) return saved.email;
     return '';
   }
 
-  function getSavedSession() {
+  async function postGasJson(bodyObj, timeoutMs, opts) {
+    var options = opts || {};
+    var gasUrl = getGasUrl();
+    if (!gasUrl) return { ok: false, error: '未設定 GAS 網址' };
+
+    var idToken = getValidIdToken(options.idToken);
+    if (!idToken) {
+      if (!options.silentReauth) {
+        handleReauthRequired('登入憑證已過期，請重新點擊 Google 登入');
+      }
+      return { ok: false, reauthRequired: true, error: '缺少有效的 Google 登入憑證' };
+    }
+
+    var payload = Object.assign({}, bodyObj, { idToken: idToken });
     try {
-      var saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
-      if (saved && saved.email) {
+      var res = await fetchWithTimeout(gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      }, timeoutMs || 12000);
+
+      var data = await res.json().catch(function () { return null; });
+      if (res.status === 401 || (data && data.reauthRequired)) {
+        if (!options.silentReauth) {
+          handleReauthRequired((data && data.error) || '雲端要求重新驗證 Google 登入');
+        }
         return {
-          email: String(saved.email).trim().toLowerCase(),
-          name: saved.name || String(saved.email).split('@')[0],
-          picture: saved.picture || '4893.png'
+          ok: false,
+          reauthRequired: true,
+          status: res.status,
+          error: (data && data.error) ? data.error : '需要重新驗證登入'
         };
       }
-    } catch (e) {}
-    return null;
-  }
-
-  function saveMinimalSession(profile) {
-    if (!profile || !profile.email) return;
-    var clean = {
-      email: String(profile.email).trim().toLowerCase(),
-      name: profile.name || String(profile.email).split('@')[0],
-      picture: profile.picture || '4893.png'
-    };
-    try { localStorage.setItem('kashin_google_session', JSON.stringify(clean)); } catch (e) {}
+      if (data && data.ok) {
+        return { ok: true, data: data, status: res.status };
+      }
+      return {
+        ok: false,
+        data: data,
+        status: res.status,
+        error: (data && data.error) ? String(data.error) : ('雲端回應異常（HTTP ' + res.status + '）')
+      };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message ? err.message : err) };
+    }
   }
 
   function extractKeyEntry(entry, forcedProvider) {
@@ -333,6 +534,9 @@
 
   function harvestAllAvailableKeys() {
     loadRemovedKeys();
+    var activeEmail = resolveActiveEmail();
+    var activeVaultKey = activeEmail ? ('kashin_vault_' + activeEmail) : '';
+
     var prevSnapshot = {};
     PROVIDERS.forEach(function (p) {
       prevSnapshot[p.stateKey] = (state[p.stateKey] || []).slice();
@@ -393,21 +597,22 @@
       registerSharedKeysObject(Auth.getLocalGlobalKeys());
     }
 
-    try {
-      for (var idx = 0; idx < localStorage.length; idx++) {
-        var storageKey = localStorage.key(idx);
-        if (!storageKey || storageKey === 'kashin_removed_keys' || storageKey === 'kashin_user_registry_db') continue;
-        var rawVal = localStorage.getItem(storageKey) || '';
-        var geminiMatches = rawVal.match(/AIza[0-9A-Za-z\-_]{25,}/g);
-        if (geminiMatches) geminiMatches.forEach(function (m) { registerRawKey(m, 'Gemini'); });
-        var groqMatches = rawVal.match(/gsk_[0-9A-Za-z\-_]{25,}/g);
-        if (groqMatches) groqMatches.forEach(function (m) { registerRawKey(m, 'Groq'); });
-        var orMatches = rawVal.match(/sk-or-(?:v1-)?[0-9A-Za-z\-_]{20,}/g);
-        if (orMatches) orMatches.forEach(function (m) { registerRawKey(m, 'OpenRouter'); });
-        var hfMatches = rawVal.match(/hf_[0-9A-Za-z]{20,}/g);
-        if (hfMatches) hfMatches.forEach(function (m) { registerRawKey(m, 'HuggingFace'); });
-      }
-    } catch (e) {}
+    /* 僅從目前登入帳號自身的 Vault 擷取金鑰，防止跨帳號偷取或重複掃描黑名單/憑證 */
+    if (activeVaultKey) {
+      try {
+        var activeVaultRaw = localStorage.getItem(activeVaultKey) || '';
+        if (activeVaultRaw) {
+          var geminiMatches = activeVaultRaw.match(/AIza[0-9A-Za-z\-_]{25,}/g);
+          if (geminiMatches) geminiMatches.forEach(function (m) { registerRawKey(m, 'Gemini'); });
+          var groqMatches = activeVaultRaw.match(/gsk_[0-9A-Za-z\-_]{25,}/g);
+          if (groqMatches) groqMatches.forEach(function (m) { registerRawKey(m, 'Groq'); });
+          var orMatches = activeVaultRaw.match(/sk-or-(?:v1-)?[0-9A-Za-z\-_]{20,}/g);
+          if (orMatches) orMatches.forEach(function (m) { registerRawKey(m, 'OpenRouter'); });
+          var hfMatches = activeVaultRaw.match(/hf_[0-9A-Za-z]{20,}/g);
+          if (hfMatches) hfMatches.forEach(function (m) { registerRawKey(m, 'HuggingFace'); });
+        }
+      } catch (e) {}
+    }
 
     pruneRemovedKeysFromState();
 
@@ -427,14 +632,6 @@
     }, 3200);
   };
 
-  function escapeHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
   function mergeUniqueItems(baseArr, addArr, keyFn) {
     var map = {};
     var out = [];
@@ -453,6 +650,7 @@
       if (map[k] !== undefined) {
         var existing = out[map[k]];
         if (item.starred) existing.starred = true;
+        if (!existing.id && item.id) existing.id = item.id;
         if ((!existing.images || existing.images.length === 0) && Array.isArray(item.images)) {
           existing.images = item.images;
         }
@@ -462,6 +660,46 @@
       }
     }
     return out;
+  }
+
+  function recordDeletedMessageKey(msg) {
+    if (!msg) return;
+    var key = getMessageSyncKey(msg);
+    var legacy = getLegacyMessageKey(msg);
+    if (key && state.deletedMessageKeys.indexOf(key) === -1) {
+      state.deletedMessageKeys.push(key);
+    }
+    if (legacy && legacy !== key && state.deletedMessageKeys.indexOf(legacy) === -1) {
+      state.deletedMessageKeys.push(legacy);
+    }
+    if (state.deletedMessageKeys.length > MAX_DELETED_MSG_KEYS) {
+      state.deletedMessageKeys = state.deletedMessageKeys.slice(-MAX_DELETED_MSG_KEYS);
+    }
+  }
+
+  function isMessageTombstoned(msg) {
+    if (!msg) return true;
+    var ts = toEpochMs(msg.timestamp);
+    if (state.messagesClearedAt > 0 && ts > 0 && ts <= state.messagesClearedAt) {
+      return true;
+    }
+    var syncKey = getMessageSyncKey(msg);
+    var legacyKey = getLegacyMessageKey(msg);
+    if (syncKey && state.deletedMessageKeys.indexOf(syncKey) !== -1) return true;
+    if (legacyKey && state.deletedMessageKeys.indexOf(legacyKey) !== -1) return true;
+    return false;
+  }
+
+  function applyLowPowerModeUI() {
+    var enabled = state.uiPrefs.lowPowerMode !== false;
+    if (document.body) {
+      document.body.classList.toggle('low-power-static', enabled);
+    }
+    var btn = document.getElementById('toggle-low-power-btn');
+    if (btn) {
+      btn.textContent = enabled ? '已開啟' : '已關閉';
+      btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
   }
 
   /* 雲端全資料同步與本機 Vault */
@@ -492,18 +730,39 @@
 
     if (v.uiPrefs && typeof v.uiPrefs === 'object') {
       state.uiPrefs = Object.assign({}, state.uiPrefs, v.uiPrefs);
-      if (state.uiPrefs.lowPowerMode !== false) {
-        try { localStorage.setItem('kashin_low_power_mode', '1'); } catch (e) {}
-        if (document.body) document.body.classList.add('low-power-static');
+      if (typeof v.uiPrefs.lowPowerMode === 'boolean') {
+        try { localStorage.setItem('kashin_low_power_mode', v.uiPrefs.lowPowerMode ? '1' : '0'); } catch (e) {}
+        applyLowPowerModeUI();
+      }
+    }
+
+    var incomingClearedAt = toEpochMs(v.messagesClearedAt);
+    if (incomingClearedAt > state.messagesClearedAt) {
+      state.messagesClearedAt = incomingClearedAt;
+    }
+
+    if (Array.isArray(v.deletedMessageKeys) && v.deletedMessageKeys.length > 0) {
+      for (var dm = 0; dm < v.deletedMessageKeys.length; dm++) {
+        var dKey = String(v.deletedMessageKeys[dm] || '').trim();
+        if (dKey && state.deletedMessageKeys.indexOf(dKey) === -1) {
+          state.deletedMessageKeys.push(dKey);
+        }
+      }
+      if (state.deletedMessageKeys.length > MAX_DELETED_MSG_KEYS) {
+        state.deletedMessageKeys = state.deletedMessageKeys.slice(-MAX_DELETED_MSG_KEYS);
       }
     }
 
     var incomingMsgs = v.messages || v.chatHistory || v.chats || v.history;
     if (Array.isArray(incomingMsgs) && incomingMsgs.length > 0) {
-      state.messages = mergeUniqueItems(state.messages, incomingMsgs, function (m) {
-        return String(m.role || '') + '|' + String(m.timestamp || '') + '|' + String(m.content || '').slice(0, 80);
-      });
+      state.messages = mergeUniqueItems(state.messages, incomingMsgs, getMessageSyncKey);
     }
+    state.messages = state.messages.filter(function (m) {
+      return !isMessageTombstoned(m);
+    });
+    state.messages.sort(function (a, b) {
+      return toEpochMs(a.timestamp) - toEpochMs(b.timestamp);
+    });
 
     registerKeyPool(v.geminiKeys || v.gemini_keys || v.geminiApiKeys, 'Gemini');
     registerRawKey(v.geminiKey, 'Gemini');
@@ -560,6 +819,7 @@
 
     var reserved = {
       messages: 1, chatHistory: 1, chats: 1, history: 1,
+      messagesClearedAt: 1, deletedMessageKeys: 1, updatedAt: 1,
       geminiKeys: 1, gemini_keys: 1, geminiApiKeys: 1, geminiKey: 1,
       groqKeys: 1, groq_keys: 1, groqApiKeys: 1, groqKey: 1,
       openrouterKeys: 1, openrouter_keys: 1, openRouterKeys: 1, openrouterApiKeys: 1, openrouterKey: 1, openRouterKey: 1,
@@ -617,24 +877,34 @@
     renderAllListsAndChat();
   }
 
-  function persistStateToLocalVault() {
-    var email = resolveActiveEmail();
-    if (!email) return;
-    harvestAllAvailableKeys();
+  function isQuotaExceededError(err) {
+    if (!err) return false;
+    return err.name === 'QuotaExceededError'
+      || err.name === 'NS_ERROR_DOM_QUOTA_REACHED'
+      || err.code === 22
+      || err.code === 1014;
+  }
+
+  function buildLocalMessagesSnapshot(maxCount, maxImages) {
     var imgCount = 0;
-    var localMsgs = state.messages.slice(-MAX_SYNC_MESSAGES).reverse().map(function (m) {
+    return state.messages.slice(-maxCount).reverse().map(function (m) {
       var copy = Object.assign({}, m);
       if (Array.isArray(copy.images) && copy.images.length > 0) {
         imgCount++;
-        if (imgCount > 15) {
-          copy.images = [];
+        if (imgCount > maxImages) {
+          copy.imageCount = copy.imageCount || copy.images.length;
+          delete copy.images;
         }
       }
       return copy;
     }).reverse();
+  }
 
-    var payload = Object.assign({}, state.extraVaultFields, {
-      messages: localMsgs,
+  function buildVaultPayload(messagesArr, nowTs) {
+    return Object.assign({}, state.extraVaultFields, {
+      messages: messagesArr,
+      messagesClearedAt: state.messagesClearedAt,
+      deletedMessageKeys: state.deletedMessageKeys,
       geminiKeys: state.geminiKeys,
       groqKeys: state.groqKeys,
       openrouterKeys: state.openrouterKeys,
@@ -649,10 +919,37 @@
       weatherSchedule: state.weatherSchedule,
       mailAccounts: state.mailAccounts,
       localCalendarEvents: state.localCalendarEvents,
-      updatedAt: new Date().toISOString()
+      updatedAt: nowTs
     });
+  }
+
+  function persistStateToLocalVault() {
+    var email = resolveActiveEmail();
+    if (!email) return;
+    harvestAllAvailableKeys();
+    var nowTs = Date.now();
+    var vaultKey = 'kashin_vault_' + email;
+
     try {
-      localStorage.setItem('kashin_vault_' + email, JSON.stringify(payload));
+      localStorage.setItem(vaultKey, JSON.stringify(buildVaultPayload(buildLocalMessagesSnapshot(MAX_SYNC_MESSAGES, 15), nowTs)));
+    } catch (err) {
+      if (isQuotaExceededError(err)) {
+        var savedFallback = false;
+        var caps = [200, 80];
+        for (var i = 0; i < caps.length; i++) {
+          try {
+            localStorage.setItem(vaultKey, JSON.stringify(buildVaultPayload(buildLocalMessagesSnapshot(caps[i], 0), nowTs)));
+            savedFallback = true;
+            break;
+          } catch (innerErr) {}
+        }
+        window.showToast(savedFallback
+          ? '本機空間已滿，已改用純文字模式備份最近對話'
+          : '本機儲存空間已滿，請先清空部分舊對話');
+      }
+    }
+
+    try {
       localStorage.setItem('kashin_saved_places', JSON.stringify(state.savedPlaces));
     } catch (e) {}
   }
@@ -667,27 +964,28 @@
     return true;
   }
 
-  async function pullRemoteRegistryAndKeys(targetEmail) {
-    var gasUrl = getGasUrl();
-    if (!gasUrl) return { ok: false, error: '未設定 GAS 網址' };
-    try {
-      var res = await fetchWithTimeout(gasUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'pull', email: targetEmail || '' })
-      }, 12000);
-      var raw = await res.json();
-      if (raw && raw.ok) {
-        var payload = (raw.data && typeof raw.data === 'object') ? raw.data : raw;
-        applyRemoteRegistryPayload(payload);
-        if (payload.sharedKeys) registerSharedKeysObject(payload.sharedKeys);
-        if (raw.sharedKeys) registerSharedKeysObject(raw.sharedKeys);
-        return { ok: true, raw: raw, payload: payload };
-      }
-      return { ok: false, error: (raw && raw.error) ? raw.error : '雲端回傳空資料' };
-    } catch (err) {
-      return { ok: false, error: String(err && err.message ? err.message : err) };
+  async function pullRemoteRegistryAndKeys(targetEmail, idTokenOverride) {
+    var res = await postGasJson({
+      action: 'pull',
+      email: targetEmail || ''
+    }, 12000, { idToken: idTokenOverride });
+    if (!res.ok) {
+      return { ok: false, reauthRequired: Boolean(res.reauthRequired), error: res.error || '雲端回傳空資料' };
     }
+    var raw = res.data;
+    var payload = (raw.data && typeof raw.data === 'object') ? raw.data : raw;
+    applyRemoteRegistryPayload(payload);
+    if (payload.sharedKeys) registerSharedKeysObject(payload.sharedKeys);
+    if (raw.sharedKeys) registerSharedKeysObject(raw.sharedKeys);
+    return { ok: true, raw: raw, payload: payload };
+  }
+
+  function acknowledgeAdminAutoOpen(email) {
+    if (!email) return;
+    postGasJson({
+      action: 'ack_admin_open',
+      email: email
+    }, 8000, { silentReauth: true }).catch(function () {});
   }
 
   /* 依目前身分更新畫面所有管理員／一般使用者控制項 */
@@ -752,6 +1050,7 @@
       applyRoleUI();
 
       if (!prevAdmin && access.isAdmin && Auth.consumeAdminAutoOpenFlag(email, access.record)) {
+        acknowledgeAdminAutoOpen(email);
         setTimeout(function () { window.openAdminUsersModal(); }, 120);
         window.showToast('已獲授予管理員權限，為您開啟使用者管理介面');
       } else if (prevAdmin && !access.isAdmin) {
@@ -771,8 +1070,8 @@
 
     var pullRes = await pullRemoteRegistryAndKeys(email);
     if (!pullRes.ok) {
-      if (!opts.registryOnly && badge) badge.textContent = '狀態：雲端連線逾時或異常';
-      if (notifyUser) window.showToast('雲端拉取失敗：' + pullRes.error);
+      if (!opts.registryOnly && badge) badge.textContent = pullRes.reauthRequired ? '狀態：需重新登入 Google 帳號' : '狀態：雲端連線逾時或異常';
+      if (notifyUser && !pullRes.reauthRequired) window.showToast('雲端拉取失敗：' + pullRes.error);
       return;
     }
 
@@ -799,7 +1098,7 @@
     renderAllListsAndChat();
 
     if (repairedPlaces) {
-      window.pushCloudVault(false);
+      window.pushCloudVault(false, { replaceCollections: true });
     }
 
     var totalKeys = getTotalKeyCount();
@@ -823,60 +1122,35 @@
       return cleanMsg;
     });
 
-    var vaultToUpload = Object.assign({}, state.extraVaultFields, {
-      messages: cloudSafeMessages,
-      geminiKeys: state.geminiKeys,
-      groqKeys: state.groqKeys,
-      openrouterKeys: state.openrouterKeys,
-      hfKeys: state.hfKeys,
-      mistralKeys: state.mistralKeys,
-      removedKeys: state.removedKeys,
-      cloudSyncUrl: gasUrl,
-      uiPrefs: state.uiPrefs,
-      boundApps: state.boundApps,
-      savedPlaces: state.savedPlaces,
-      alarms: state.alarms,
-      weatherSchedule: state.weatherSchedule,
-      mailAccounts: state.mailAccounts,
-      localCalendarEvents: state.localCalendarEvents
-    });
-
+    var vaultToUpload = buildVaultPayload(cloudSafeMessages, Date.now());
     var badge = document.getElementById('sync-status-badge');
     if (badge) badge.textContent = '狀態：正在上傳備份至最新雲端...';
-    try {
-      var bodyObj = Object.assign({
-        action: 'push',
-        email: email,
-        vault: vaultToUpload
-      }, extraFlags || {});
 
-      /* 僅管理員可同步共享金鑰與權限註冊表 */
-      if (isCurrentUserAdmin()) {
-        var db = Auth.getUserRegistryDB();
-        bodyObj.sharedKeys = getSharedKeysSnapshot();
-        bodyObj.approvedUsers = db.approved;
-        bodyObj.pendingUsers = db.pending;
-        bodyObj.rejectedUsers = db.rejected;
-        bodyObj.revokedUsers = db.revoked;
-        bodyObj.registryUpdatedAt = db.updatedAt;
-      }
+    var bodyObj = Object.assign({
+      action: 'push',
+      email: email,
+      vault: vaultToUpload
+    }, extraFlags || {});
 
-      var res = await fetchWithTimeout(gasUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(bodyObj)
-      }, 12000);
-      var data = await res.json();
-      if (data && data.ok) {
-        if (badge) badge.textContent = '狀態：已完整上傳備份（' + new Date().toLocaleTimeString('zh-TW', { hour12: false }) + '）';
-        if (notifyUser) window.showToast('所有資料已完整備份至最新雲端');
-        return true;
-      }
-      return false;
-    } catch (err) {
-      if (badge) badge.textContent = '狀態：上傳失敗';
-      return false;
+    /* 僅管理員可同步共享金鑰與權限註冊表 */
+    if (isCurrentUserAdmin()) {
+      var db = Auth.getUserRegistryDB();
+      bodyObj.sharedKeys = getSharedKeysSnapshot();
+      bodyObj.approvedUsers = db.approved;
+      bodyObj.pendingUsers = db.pending;
+      bodyObj.rejectedUsers = db.rejected;
+      bodyObj.revokedUsers = db.revoked;
+      bodyObj.registryUpdatedAt = toEpochMs(db.updatedAt) || Date.now();
     }
+
+    var res = await postGasJson(bodyObj, 12000);
+    if (res.ok) {
+      if (badge) badge.textContent = '狀態：已完整上傳備份（' + new Date().toLocaleTimeString('zh-TW', { hour12: false }) + '）';
+      if (notifyUser) window.showToast('所有資料已完整備份至最新雲端');
+      return true;
+    }
+    if (badge) badge.textContent = res.reauthRequired ? '狀態：需重新驗證登入' : '狀態：上傳失敗';
+    return false;
   };
   window.syncAccountWithCloud = window.pullCloudVaultAndRender;
   window.saveAccountVault = function (email, patch) {
@@ -891,8 +1165,6 @@
   };
 
   async function pushRegistryOnlyToCloud(extraActionPayload) {
-    var gasUrl = getGasUrl();
-    if (!gasUrl) return false;
     var db = Auth.getUserRegistryDB();
     var payload = Object.assign({
       action: 'push',
@@ -902,24 +1174,15 @@
       pendingUsers: db.pending,
       rejectedUsers: db.rejected,
       revokedUsers: db.revoked,
-      registryUpdatedAt: db.updatedAt
+      registryUpdatedAt: toEpochMs(db.updatedAt) || Date.now()
     }, extraActionPayload || {});
 
-    try {
-      var res = await fetchWithTimeout(gasUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      }, 12000);
-      var data = await res.json();
-      return Boolean(data && data.ok);
-    } catch (e) {
-      return false;
-    }
+    var res = await postGasJson(payload, 12000);
+    return Boolean(res.ok);
   }
 
   /* =====================================================================
-     第 6～9 點：註冊頁、管理員收發使用權與使用者管理清單
+     註冊頁、管理員收發使用權與使用者管理清單
      ===================================================================== */
   function showAuthScreen() {
     var authEl = document.getElementById('auth-screen');
@@ -987,8 +1250,9 @@
 
   window.submitAccessRequest = async function () {
     var saved = getSavedSession();
-    if (!saved || !saved.email) {
-      window.showToast('請先登入 Google 帳號或輸入信箱');
+    var validToken = getValidIdToken();
+    if (!saved || !saved.email || !validToken) {
+      handleReauthRequired('請先使用 Google 帳號登入後再送出註冊申請');
       return;
     }
 
@@ -1001,12 +1265,12 @@
     var note = reasonEl ? reasonEl.value.trim() : '';
     var now = Date.now();
 
-    /* 先拉取最新雲端名單以免覆蓋其他管理員的設定 */
-    await pullRemoteRegistryAndKeys(saved.email);
+    var pullRes = await pullRemoteRegistryAndKeys(saved.email, validToken);
+    if (pullRes.reauthRequired) return;
 
     var accessCheck = Auth.evaluateUserAccess(saved.email);
     if (accessCheck.allowed) {
-      await completeSignInWithGate(saved, { skipPull: true });
+      await completeSignInWithGate(saved, { skipPull: true, idToken: validToken });
       return;
     }
 
@@ -1025,51 +1289,37 @@
     db.updatedAt = now;
     db = Auth.saveUserRegistryDB(db);
 
-    var gasUrl = getGasUrl();
-    var synced = false;
-    if (gasUrl) {
-      /* 優先送專用 action: request_access；若舊版 Code.gs 不認得則自動回退 action: push */
-      try {
-        var r1 = await fetchWithTimeout(gasUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'request_access',
-            email: saved.email,
-            request: reqRecord,
-            pendingUsers: db.pending,
-            approvedUsers: db.approved,
-            rejectedUsers: db.rejected,
-            revokedUsers: db.revoked,
-            registryUpdatedAt: db.updatedAt
-          })
-        }, 12000);
-        var j1 = await r1.json().catch(function () { return null; });
-        if (j1 && j1.ok) synced = true;
-      } catch (e) {}
+    var reqRes = await postGasJson({
+      action: 'request_access',
+      registryAction: 'request',
+      email: saved.email,
+      request: reqRecord,
+      registryUpdatedAt: db.updatedAt
+    }, 12000, { idToken: validToken });
 
-      if (!synced) {
-        synced = await pushRegistryOnlyToCloud({ action: 'push', email: saved.email });
-      }
-    }
+    if (reqRes.reauthRequired) return;
 
     showRegistrationScreen(saved);
-    window.showToast(synced ? '已傳送註冊請求給管理員！' : '已於本機建立申請（雲端同步失敗，請稍後重試）');
+    window.showToast(reqRes.ok
+      ? '已傳送註冊請求給管理員！'
+      : ('雲端註冊請求送出失敗：' + reqRes.error));
   };
   window.submitRegistrationRequest = window.submitAccessRequest;
 
   window.recheckAccessRequestStatus = async function () {
     var saved = getSavedSession();
-    if (!saved || !saved.email) {
-      window.showToast('請先登入帳號');
-      showAuthScreen();
+    var validToken = getValidIdToken();
+    if (!saved || !saved.email || !validToken) {
+      handleReauthRequired('登入憑證已過期，請重新登入 Google 帳號');
       return;
     }
     window.showToast('正在向雲端確認審核狀態...');
-    var res = await pullRemoteRegistryAndKeys(saved.email);
+    var res = await pullRemoteRegistryAndKeys(saved.email, validToken);
+    if (res.reauthRequired) return;
+
     var access = Auth.evaluateUserAccess(saved.email);
     if (access.allowed) {
-      await completeSignInWithGate(saved, { skipPull: true });
+      await completeSignInWithGate(saved, { skipPull: true, idToken: validToken });
       return;
     }
     showRegistrationScreen(saved);
@@ -1204,8 +1454,14 @@
     db.updatedAt = now;
     Auth.saveUserRegistryDB(db);
     renderUserAdminLists();
-    await pushRegistryOnlyToCloud();
-    window.showToast('已同意 ' + (req.name || target) + ' 並授予' + (role === 'admin' ? '管理員' : '一般使用者') + '權限');
+    var ok = await pushRegistryOnlyToCloud({
+      registryAction: 'approve',
+      targetEmail: target,
+      grantedRole: role
+    });
+    window.showToast(ok
+      ? ('已同意 ' + (req.name || target) + ' 並授予' + (role === 'admin' ? '管理員' : '一般使用者') + '權限')
+      : '本機已更新，但雲端同步未完成，請稍後重試');
   };
 
   window.rejectUserRequest = async function (email) {
@@ -1229,8 +1485,11 @@
     db.updatedAt = now;
     Auth.saveUserRegistryDB(db);
     renderUserAdminLists();
-    await pushRegistryOnlyToCloud();
-    window.showToast('已不同意該註冊請求（無法註冊）');
+    var ok = await pushRegistryOnlyToCloud({
+      registryAction: 'reject',
+      targetEmail: target
+    });
+    window.showToast(ok ? '已不同意該註冊請求（無法註冊）' : '本機已標記不同意，但雲端同步未完成');
   };
 
   window.toggleApprovedUserRole = async function (email) {
@@ -1251,8 +1510,14 @@
     db.updatedAt = now;
     Auth.saveUserRegistryDB(db);
     renderUserAdminLists();
-    await pushRegistryOnlyToCloud();
-    window.showToast('已將 ' + (found.name || target) + ' 調整為' + (found.role === 'admin' ? '管理員' : '一般使用者'));
+    var ok = await pushRegistryOnlyToCloud({
+      registryAction: 'toggle_role',
+      targetEmail: target,
+      nextRole: found.role
+    });
+    window.showToast(ok
+      ? ('已將 ' + (found.name || target) + ' 調整為' + (found.role === 'admin' ? '管理員' : '一般使用者'))
+      : '本機已切換身分，但雲端同步未完成');
   };
 
   window.revokeApprovedUser = async function (email) {
@@ -1288,45 +1553,34 @@
     db.updatedAt = now;
     Auth.saveUserRegistryDB(db);
 
-    /* 同步自本機與雲端內部資料庫刪除該帳號資料 */
     Auth.deleteUserLocalVault(target);
-    var gasUrl = getGasUrl();
-    if (gasUrl) {
-      try {
-        await fetchWithTimeout(gasUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'revoke_user',
-            email: resolveActiveEmail(),
-            targetEmail: target,
-            approvedUsers: db.approved,
-            pendingUsers: db.pending,
-            rejectedUsers: db.rejected,
-            revokedUsers: db.revoked,
-            registryUpdatedAt: db.updatedAt
-          })
-        }, 10000);
-      } catch (e) {}
-      try {
-        await fetchWithTimeout(gasUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'delete_account', email: target })
-        }, 8000);
-      } catch (e) {}
-      await pushRegistryOnlyToCloud();
-    }
+
+    /* 單次 revoke_user 呼叫：由後端原子性完成撤權、移除該帳號雲端 Vault 與寫入註冊表 */
+    var revokeRes = await postGasJson({
+      action: 'revoke_user',
+      registryAction: 'revoke',
+      email: resolveActiveEmail(),
+      targetEmail: target,
+      approvedUsers: db.approved,
+      pendingUsers: db.pending,
+      rejectedUsers: db.rejected,
+      revokedUsers: db.revoked,
+      registryUpdatedAt: db.updatedAt
+    }, 12000);
+
+    if (revokeRes.reauthRequired) return;
 
     renderUserAdminLists();
     if (target === resolveActiveEmail()) {
       enforceCurrentAccessAfterSync();
       return;
     }
-    window.showToast('已關閉 ' + target + ' 的權限並從資料庫移除，對方須重新註冊申請');
+    window.showToast(revokeRes.ok
+      ? ('已關閉 ' + target + ' 的權限並從資料庫移除，對方須重新註冊申請')
+      : ('本機已撤權，但雲端撤權未完成：' + revokeRes.error));
   };
 
-  /* 清單渲染與連結／多供應商金鑰 CRUD */
+  /* 清單渲染與連結／多供應商金鑰 CRUD（全面改用 data-* 事件委派） */
   function renderAllListsAndChat() {
     harvestAllAvailableKeys();
     if (typeof window.renderChatMessages === 'function') {
@@ -1338,20 +1592,26 @@
       if (state.boundApps.length === 0) {
         appsListEl.innerHTML = '<div class="section-desc">目前尚未新增任何連結，可於上方新增或點「立即從雲端拉取」。</div>';
       } else {
-        appsListEl.innerHTML = state.boundApps.map(function (app, idx) {
-          var safeName = escapeHtml(app.name || '未命名連結');
-          var safeLabel = escapeHtml(app.label || '');
-          var safeUrl = escapeHtml(app.url || '');
-          var isSpotifyApp = /spotify/i.test((app.name || '') + ' ' + (app.url || ''));
-          var openBtnHtml = isSpotifyApp
-            ? '<button type="button" class="pill-btn compact-pill primary-btn" onclick="launchSpotifyAppOrPlayStore(\'' + safeUrl.replace(/'/g, '') + '\',\'\',\'\')">直接播放</button>'
-            : '<a href="' + safeUrl + '" target="_blank" rel="noopener noreferrer" class="pill-btn compact-pill primary-btn" style="text-decoration:none;">開啟</a>';
+        appsListEl.innerHTML = state.boundApps.map(function (appItem, idx) {
+          var safeName = escapeHtml((appItem && appItem.name) || '未命名連結');
+          var safeLabel = escapeHtml((appItem && appItem.label) || '');
+          var cleanUrl = sanitizeHttpUrl(appItem && appItem.url);
+          var safeUrlText = escapeHtml(cleanUrl || (appItem && appItem.url) || '');
+          var isSpotifyApp = /spotify/i.test(((appItem && appItem.name) || '') + ' ' + cleanUrl);
+          var openBtnHtml = '';
+          if (cleanUrl) {
+            openBtnHtml = isSpotifyApp
+              ? '<button type="button" class="pill-btn compact-pill primary-btn" data-app-action="spotify" data-app-idx="' + idx + '">直接播放</button>'
+              : '<a href="' + escapeHtml(cleanUrl) + '" target="_blank" rel="noopener noreferrer" class="pill-btn compact-pill primary-btn" style="text-decoration:none;">開啟</a>';
+          } else {
+            openBtnHtml = '<span class="count-chip">無效網址</span>';
+          }
           return '<div class="list-item-row">'
             + '<div class="list-item-info"><div class="list-item-title">' + safeName + (safeLabel ? '（' + safeLabel + '）' : '') + '</div>'
-            + '<div class="list-item-sub">' + safeUrl + '</div></div>'
+            + '<div class="list-item-sub">' + safeUrlText + '</div></div>'
             + '<div class="inline-btn-group">'
             + openBtnHtml
-            + '<button type="button" class="pill-btn compact-pill danger-btn" onclick="removeBoundApp(' + idx + ')">刪除</button>'
+            + '<button type="button" class="pill-btn compact-pill danger-btn" data-app-action="remove" data-app-idx="' + idx + '">刪除</button>'
             + '</div></div>';
         }).join('');
       }
@@ -1382,8 +1642,8 @@
             + '<div class="list-item-info"><div class="list-item-title">' + escapeHtml(item.label) + ' API 金鑰</div>'
             + '<div class="list-item-sub">' + escapeHtml(masked) + '</div>' + statusHtml + '</div>'
             + '<div class="inline-btn-group">'
-            + '<button type="button" class="pill-btn compact-pill" onclick="testSingleApiKey(\'' + item.type + '\',' + item.idx + ')">測試</button>'
-            + '<button type="button" class="pill-btn compact-pill danger-btn" onclick="removeAdminApiKey(\'' + item.type + '\',' + item.idx + ')">移除</button>'
+            + '<button type="button" class="pill-btn compact-pill" data-key-action="test" data-provider="' + escapeHtml(item.type) + '" data-key-idx="' + item.idx + '">測試</button>'
+            + '<button type="button" class="pill-btn compact-pill danger-btn" data-key-action="remove" data-provider="' + escapeHtml(item.type) + '" data-key-idx="' + item.idx + '">移除</button>'
             + '</div></div>';
         }).join('');
       }
@@ -1395,8 +1655,12 @@
   window.saveCloudSyncUrl = function () {
     var input = document.getElementById('cloud-sync-url-input');
     var val = input ? normalizeUrl(input.value) : '';
-    if (!val) {
-      window.showToast('請輸入有效的 /exec 網址');
+    if (!val || !/^https:\/\/.+/i.test(val)) {
+      window.showToast('請輸入有效的 https:// /exec 網址');
+      return;
+    }
+    if (isRetiredGasUrl(val)) {
+      window.showToast('此為已停用的舊版部署網址，請改用最新版本');
       return;
     }
     input.value = val;
@@ -1407,30 +1671,35 @@
   };
 
   window.addCustomBoundApp = function () {
-    var name = (document.getElementById('custom-app-name') || {}).value || '';
-    var url = (document.getElementById('custom-app-url') || {}).value || '';
-    var label = (document.getElementById('custom-app-label') || {}).value || '';
-    if (!name.trim() || !url.trim()) {
+    var nameEl = document.getElementById('custom-app-name');
+    var urlEl = document.getElementById('custom-app-url');
+    var labelEl = document.getElementById('custom-app-label');
+    var name = nameEl ? String(nameEl.value || '').trim() : '';
+    var rawUrl = urlEl ? String(urlEl.value || '').trim() : '';
+    var label = labelEl ? String(labelEl.value || '').trim() : '';
+    if (!name || !rawUrl) {
       window.showToast('請輸入應用程式名稱與網址');
       return;
     }
-    if (!/^https?:\/\//i.test(url.trim())) {
-      window.showToast('網址必須以 http:// 或 https:// 開頭');
+    var safeUrl = sanitizeHttpUrl(rawUrl);
+    if (!safeUrl || !isHttpUrl(safeUrl)) {
+      window.showToast('網址必須以 http:// 或 https:// 開頭，且不可包含空白或無效字元');
       return;
     }
-    state.boundApps.push({ name: name.trim(), url: url.trim(), label: label.trim() });
-    document.getElementById('custom-app-name').value = '';
-    document.getElementById('custom-app-url').value = '';
-    document.getElementById('custom-app-label').value = '';
+    state.boundApps.push({ name: name, url: safeUrl, label: label });
+    if (nameEl) nameEl.value = '';
+    if (urlEl) urlEl.value = '';
+    if (labelEl) labelEl.value = '';
     renderAllListsAndChat();
     window.pushCloudVault(false);
     window.showToast('已新增並同步連結');
   };
 
   window.removeBoundApp = function (idx) {
+    if (typeof idx !== 'number' || idx < 0 || idx >= state.boundApps.length) return;
     state.boundApps.splice(idx, 1);
     renderAllListsAndChat();
-    window.pushCloudVault(false);
+    window.pushCloudVault(false, { replaceCollections: true });
     window.showToast('已移除該筆連結');
   };
 
@@ -1450,6 +1719,7 @@
 
     var parts = rawVal.split(/[\s,;]+/);
     var addedList = [];
+    var addSharedKeys = {};
     var removedChanged = false;
 
     parts.forEach(function (entry) {
@@ -1471,6 +1741,8 @@
       if (list.indexOf(clean) === -1) {
         list.push(clean);
         addedList.push({ type: meta.type, label: meta.label, key: clean });
+        if (!Array.isArray(addSharedKeys[meta.sharedField])) addSharedKeys[meta.sharedField] = [];
+        addSharedKeys[meta.sharedField].push(clean);
       }
     });
 
@@ -1480,9 +1752,9 @@
       window.showToast('未識別到有效的新金鑰（請確認前綴或於下拉選單指定供應商）');
       return;
     }
-    input.value = '';
+    if (input) input.value = '';
     renderAllListsAndChat();
-    window.pushCloudVault(false);
+    window.pushCloudVault(false, { addSharedKeys: addSharedKeys });
     window.showToast('已新增 ' + addedList.length + ' 組金鑰，正在自動驗證...');
     for (var i = 0; i < addedList.length; i++) {
       var item = addedList[i];
@@ -1501,10 +1773,13 @@
     var meta = getProviderMeta(type);
     if (!meta) return;
     var list = state[meta.stateKey];
+    if (typeof idx !== 'number' || idx < 0 || idx >= list.length) return;
     var removedKey = list[idx] || '';
     list.splice(idx, 1);
 
+    var removeSharedKeys = {};
     if (removedKey) {
+      removeSharedKeys[meta.sharedField] = [removedKey];
       if (state.removedKeys.indexOf(removedKey) === -1) {
         state.removedKeys.push(removedKey);
         saveRemovedKeys();
@@ -1514,14 +1789,13 @@
       }
     }
     renderAllListsAndChat();
-    window.pushCloudVault(false);
+    window.pushCloudVault(false, { removeSharedKeys: removeSharedKeys });
     window.showToast('已永久移除該組 ' + meta.label + ' 金鑰（已同步至雲端）');
   };
 
   /* 話題切換、登入認證閘道與工作區切換 */
   window.startNewTopic = function () {
     if (window.KashinApp.stopActivePreview) window.KashinApp.stopActivePreview(true);
-    state.isSending = false;
     state.pendingSpotifyResults = [];
     state.lastRouteContext = null;
     if (typeof window.hideComposerSuggestions === 'function') window.hideComposerSuggestions();
@@ -1540,25 +1814,32 @@
       showAuthScreen();
       return;
     }
+    var validToken = getValidIdToken(userObj.idToken);
+    if (!validToken) {
+      handleReauthRequired('登入憑證已過期，請重新點擊 Google 登入');
+      return;
+    }
     var cleanEmail = String(userObj.email).trim().toLowerCase();
     var access = Auth.evaluateUserAccess(cleanEmail);
     if (!access.allowed) {
-      saveMinimalSession(userObj);
+      saveMinimalSession(userObj, validToken);
       showRegistrationScreen(userObj);
       return;
     }
 
+    var safePic = isSafeImgSrc(userObj.picture) ? userObj.picture : '4893.png';
     var sessionObj = {
       email: cleanEmail,
       name: userObj.name || (access.record && access.record.name) || cleanEmail.split('@')[0],
-      picture: userObj.picture || '4893.png',
+      picture: safePic,
+      idToken: validToken,
       role: access.isAdmin ? 'admin' : 'user',
       isAdmin: access.isAdmin,
       isPresetAdmin: access.isPresetAdmin,
       status: 'approved'
     };
     window.currentUser = sessionObj;
-    saveMinimalSession(sessionObj);
+    saveMinimalSession(sessionObj, validToken);
 
     var authEl = document.getElementById('auth-screen');
     var regEl = document.getElementById('register-screen');
@@ -1573,34 +1854,42 @@
     if (picEl) picEl.src = sessionObj.picture;
 
     applyRoleUI();
+    applyLowPowerModeUI();
     loadLocalVaultIntoState();
 
     if (Auth.consumeAdminAutoOpenFlag(cleanEmail, access.record)) {
+      acknowledgeAdminAutoOpen(cleanEmail);
       setTimeout(function () { window.openAdminUsersModal(); }, 180);
       window.showToast('歡迎管理員！已為您直接開啟使用者管理介面');
     }
 
     window.pullCloudVaultAndRender(false);
   };
-  window.enterApp = function (email, name, picture) {
-    window.enterMainWorkspace({ email: email, name: name, picture: picture });
+  window.enterApp = function (email, name, picture, idToken) {
+    window.enterMainWorkspace({ email: email, name: name, picture: picture, idToken: idToken });
   };
 
   async function completeSignInWithGate(profile, options) {
     var opts = options || {};
     var cleanEmail = String((profile && profile.email) || '').trim().toLowerCase();
-    if (!cleanEmail) return;
+    var idToken = getValidIdToken(opts.idToken || (profile && profile.idToken));
+    if (!cleanEmail || !idToken) {
+      window.showToast('Google 登入憑證無效，請重新登入');
+      return;
+    }
     var userObj = {
       email: cleanEmail,
       name: (profile && profile.name) || cleanEmail.split('@')[0],
-      picture: (profile && profile.picture) || '4893.png'
+      picture: (profile && isSafeImgSrc(profile.picture)) ? profile.picture : '4893.png',
+      idToken: idToken
     };
-    saveMinimalSession(userObj);
+    saveMinimalSession(userObj, idToken);
 
     if (!opts.skipPull) {
       var authMsg = document.getElementById('auth-status-msg');
       if (authMsg) authMsg.textContent = '正在驗證帳號使用權限...';
-      await pullRemoteRegistryAndKeys(cleanEmail);
+      var pullRes = await pullRemoteRegistryAndKeys(cleanEmail, idToken);
+      if (pullRes.reauthRequired) return;
     }
 
     var access = Auth.evaluateUserAccess(cleanEmail);
@@ -1612,17 +1901,6 @@
 
     window.enterMainWorkspace(userObj);
     window.showToast((access.isAdmin ? '管理員' : '已授權使用者') + '已登入：' + cleanEmail);
-  }
-
-  function decodeJwtPayload(token) {
-    try {
-      var base64Url = token.split('.')[1];
-      var base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-      var jsonPayload = decodeURIComponent(atob(base64).split('').map(function (c) {
-        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-      }).join(''));
-      return JSON.parse(jsonPayload);
-    } catch (e) { return null; }
   }
 
   function ensureGoogleSignInButtonRendered() {
@@ -1638,14 +1916,21 @@
         google.accounts.id.initialize({
           client_id: clientId,
           callback: function (resp) {
-            var profile = decodeJwtPayload(resp && resp.credential);
-            if (profile && profile.email) {
-              completeSignInWithGate({
-                email: String(profile.email).toLowerCase(),
-                name: profile.name || profile.email.split('@')[0],
-                picture: profile.picture || '4893.png'
-              });
+            var credential = resp && typeof resp.credential === 'string' ? resp.credential : '';
+            if (!credential || isJwtExpired(credential)) {
+              window.showToast('Google 登入憑證已過期或無效，請再試一次');
+              return;
             }
+            var profile = decodeJwtPayload(credential);
+            if (!profile || !profile.email || profile.email_verified === false) {
+              window.showToast('Google 帳號信箱尚未通過驗證');
+              return;
+            }
+            completeSignInWithGate({
+              email: String(profile.email).toLowerCase(),
+              name: profile.name || profile.email.split('@')[0],
+              picture: profile.picture || '4893.png'
+            }, { idToken: credential });
           }
         });
         google.accounts.id.renderButton(btnContainer, {
@@ -1658,18 +1943,12 @@
     }
   }
 
+  /* 已停用免驗簽信箱備援登入，防止冒用他人信箱 */
   window.handleFallbackEmailLogin = function () {
-    var input = document.getElementById('fallback-email-input');
-    var email = input ? String(input.value || '').trim().toLowerCase() : '';
-    if (!email || email.indexOf('@') === -1) {
-      window.showToast('請輸入有效的 Google 信箱');
-      return;
-    }
-    completeSignInWithGate({
-      email: email,
-      name: email.split('@')[0],
-      picture: '4893.png'
-    });
+    var msg = '已停用免驗證信箱登入，請使用 Google 登入按鈕完成安全驗證';
+    var authMsg = document.getElementById('auth-status-msg');
+    if (authMsg) authMsg.textContent = msg;
+    window.showToast(msg);
   };
 
   /* 彈窗、抽屜、頭像選單與帳號管理 */
@@ -1694,12 +1973,15 @@
     }
     resetClearChatBtn();
     if (window.KashinApp.stopActivePreview) window.KashinApp.stopActivePreview(false);
+    var clearedAt = Date.now();
+    state.messagesClearedAt = clearedAt;
+    state.deletedMessageKeys = [];
     state.messages = [];
     state.pendingSpotifyResults = [];
     state.lastRouteContext = null;
     window.messagesState = state.messages;
     if (typeof window.renderChatMessages === 'function') window.renderChatMessages();
-    window.pushCloudVault(false, { clearMessages: true });
+    window.pushCloudVault(false, { clearMessages: true, messagesClearedAt: clearedAt });
     window.showToast('已清空所有對話（帳號、金鑰、黑名單與連結設定已保留）');
   };
 
@@ -1768,7 +2050,10 @@
   };
 
   window.triggerPresetPrompt = function (promptText) {
-    state.isSending = false;
+    if (state.isSending) {
+      window.showToast('上一則訊息處理中，請稍候');
+      return;
+    }
     var inputEl = document.getElementById('input');
     if (!inputEl) return;
     inputEl.value = promptText;
@@ -1799,9 +2084,10 @@
     var hzEl = document.getElementById('menu-hz-hint');
     if (nameEl) nameEl.textContent = userObj.name || '使用者';
     if (emailEl) emailEl.textContent = userObj.email || '本地模式';
-    if (picEl && userObj.picture) picEl.src = userObj.picture;
+    if (picEl && isSafeImgSrc(userObj.picture)) picEl.src = userObj.picture;
     if (hzEl) hzEl.textContent = (window.__KASHIN_REFRESH_HZ__ || 120) + 'Hz';
     applyRoleUI();
+    applyLowPowerModeUI();
 
     backToAvatarMain();
     var overlay = document.getElementById('avatar-menu-overlay');
@@ -1827,13 +2113,14 @@
   };
 
   window.toggleLowPowerMode = function () {
-    state.uiPrefs.lowPowerMode = true;
-    localStorage.setItem('kashin_low_power_mode', '1');
-    document.body.classList.add('low-power-static');
-    var btn = document.getElementById('toggle-low-power-btn');
-    if (btn) btn.textContent = '已開啟';
+    var nextState = !(state.uiPrefs.lowPowerMode !== false);
+    state.uiPrefs.lowPowerMode = nextState;
+    try { localStorage.setItem('kashin_low_power_mode', nextState ? '1' : '0'); } catch (e) {}
+    applyLowPowerModeUI();
     window.pushCloudVault(false);
-    window.showToast('已全域封鎖重複瀑布動畫並同步偏好設定');
+    window.showToast(nextState
+      ? '已開啟靜態省電模式（停用重複動畫並同步設定）'
+      : '已關閉靜態省電模式（恢復動態效果並同步設定）');
   };
 
   window.menuActionApps = function () { window.closeAvatarMenu(); window.forceOpenAppsModal(); };
@@ -1851,14 +2138,16 @@
       return p.label + ':' + (state[p.stateKey] || []).length;
     }).join(', ');
     var roleTag = isCurrentUserAdmin() ? 'admin' : 'user';
-    var info = 'Kashin Assistant v1263 | 帳號: ' + (resolveActiveEmail() || 'guest')
+    var info = 'Kashin Assistant v1264 | 帳號: ' + (resolveActiveEmail() || 'guest')
       + ' | 身分: ' + roleTag
       + ' | 對話: ' + state.messages.length
       + ' | 金鑰: ' + totalKeys + ' (' + breakdown + ')'
       + ' | 已刪黑名單: ' + state.removedKeys.length
       + ' | 連結: ' + state.boundApps.length
       + ' | 地點: ' + state.savedPlaces.length;
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(info).catch(function () {});
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(info).catch(function () {});
+    }
     window.showToast('已複製完整同步統計與狀態資訊');
     window.closeAvatarMenu();
   };
@@ -1868,7 +2157,7 @@
     if (window.google && google.accounts && google.accounts.id) {
       try { google.accounts.id.disableAutoSelect(); } catch (e) {}
     }
-    localStorage.removeItem('kashin_google_session');
+    try { localStorage.removeItem('kashin_google_session'); } catch (e) {}
     window.currentUser = null;
     clearInMemoryPersonalState();
     location.reload();
@@ -1899,27 +2188,28 @@
       return;
     }
     var email = resolveActiveEmail();
-    var gasUrl = getGasUrl();
-    if (gasUrl && email) {
-      try {
-        await fetchWithTimeout(gasUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'delete_account', email: email })
-        }, 8000);
-      } catch (err) {}
+    if (!email) {
+      window.showToast('找不到目前登入帳號');
+      return;
     }
+    var delRes = await postGasJson({
+      action: 'delete_account',
+      email: email
+    }, 10000);
+    if (delRes.reauthRequired) return;
+    if (!delRes.ok) {
+      window.showToast('雲端帳號刪除失敗，請稍後再試：' + delRes.error);
+      return;
+    }
+
     try {
-      if (email) localStorage.removeItem('kashin_vault_' + email);
-      var allKeys = [];
-      for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (k && /kashin/i.test(k)) allKeys.push(k);
-      }
-      for (var j = 0; j < allKeys.length; j++) localStorage.removeItem(allKeys[j]);
+      localStorage.removeItem('kashin_vault_' + email);
+      localStorage.removeItem('kashin_google_session');
     } catch (err) {}
+    clearInMemoryPersonalState();
+    window.currentUser = null;
     window.closeAvatarMenu();
-    window.showToast('帳號與所有資料已永久刪除');
+    window.showToast('帳號與雲端個人資料已永久刪除');
     setTimeout(function () { location.reload(); }, 600);
   };
 
@@ -1934,9 +2224,19 @@
     getProviderMeta: getProviderMeta,
     getTotalKeyCount: getTotalKeyCount,
     state: state,
+    makeMsgId: makeMsgId,
+    toEpochMs: toEpochMs,
+    getMessageSyncKey: getMessageSyncKey,
+    recordDeletedMessageKey: recordDeletedMessageKey,
     fetchWithTimeout: fetchWithTimeout,
     normalizeUrl: normalizeUrl,
+    isHttpUrl: isHttpUrl,
+    sanitizeHttpUrl: sanitizeHttpUrl,
+    isSafeImgSrc: isSafeImgSrc,
     getGasUrl: getGasUrl,
+    getValidIdToken: getValidIdToken,
+    handleReauthRequired: handleReauthRequired,
+    postGasJson: postGasJson,
     resolveActiveEmail: resolveActiveEmail,
     saveRemovedKeys: saveRemovedKeys,
     pruneRemovedKeysFromState: pruneRemovedKeysFromState,
@@ -1944,17 +2244,73 @@
     escapeHtml: escapeHtml,
     persistStateToLocalVault: persistStateToLocalVault,
     renderAllListsAndChat: renderAllListsAndChat,
-    isCurrentUserAdmin: isCurrentUserAdmin
+    isCurrentUserAdmin: isCurrentUserAdmin,
+    applyLowPowerModeUI: applyLowPowerModeUI,
+    clearInMemoryPersonalState: clearInMemoryPersonalState
   };
 
   /* 啟動初始化 */
   document.addEventListener('DOMContentLoaded', function () {
-    document.body.classList.add('low-power-static');
+    try {
+      var savedLowPower = localStorage.getItem('kashin_low_power_mode');
+      state.uiPrefs.lowPowerMode = (savedLowPower !== '0');
+    } catch (e) {}
+    applyLowPowerModeUI();
+
     getGasUrl();
-    harvestAllAvailableKeys();
     window.autoResizeComposerInput();
 
-    /* 使用者管理清單按鈕事件委派（避免信箱內含引號問題） */
+    /* 停用免驗簽信箱登入輸入欄 */
+    var fallbackEmailInput = document.getElementById('fallback-email-input');
+    if (fallbackEmailInput) {
+      fallbackEmailInput.disabled = true;
+      fallbackEmailInput.placeholder = '已停用免驗證登入，請使用 Google 登入';
+    }
+
+    /* 綁定連結清單事件委派（零內嵌 onclick） */
+    var appsListEl = document.getElementById('bound-apps-list');
+    if (appsListEl) {
+      appsListEl.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-app-action]') : null;
+        if (!btn) return;
+        var action = btn.getAttribute('data-app-action');
+        var idx = parseInt(btn.getAttribute('data-app-idx'), 10);
+        if (isNaN(idx)) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (action === 'remove') {
+          window.removeBoundApp(idx);
+        } else if (action === 'spotify') {
+          var appItem = state.boundApps[idx];
+          var cleanUrl = sanitizeHttpUrl(appItem && appItem.url);
+          if (cleanUrl && typeof window.launchSpotifyAppOrPlayStore === 'function') {
+            window.launchSpotifyAppOrPlayStore(cleanUrl, '', '');
+          }
+        }
+      });
+    }
+
+    /* API 金鑰清單事件委派（零內嵌 onclick） */
+    var keysListEl = document.getElementById('admin-keys-list');
+    if (keysListEl) {
+      keysListEl.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-key-action]') : null;
+        if (!btn) return;
+        var action = btn.getAttribute('data-key-action');
+        var provider = btn.getAttribute('data-provider') || '';
+        var idx = parseInt(btn.getAttribute('data-key-idx'), 10);
+        if (!provider || isNaN(idx)) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (action === 'test' && typeof window.testSingleApiKey === 'function') {
+          window.testSingleApiKey(provider, idx);
+        } else if (action === 'remove') {
+          window.removeAdminApiKey(provider, idx);
+        }
+      });
+    }
+
+    /* 使用者管理清單按鈕事件委派 */
     var adminModal = document.getElementById('admin-users-modal');
     if (adminModal) {
       adminModal.addEventListener('click', function (ev) {
@@ -2037,23 +2393,30 @@
       }
     });
 
-    /* 啟動檢查登入與權限閘道 */
+    /* 啟動檢查登入與有效 idToken */
     var saved = getSavedSession();
     if (saved && saved.email) {
-      var localAccess = Auth.evaluateUserAccess(saved.email);
-      if (localAccess.allowed) {
-        window.enterMainWorkspace(saved);
+      var validToken = getValidIdToken(saved.idToken);
+      if (!validToken) {
+        showAuthScreen();
+        var expiredMsg = document.getElementById('auth-status-msg');
+        if (expiredMsg) expiredMsg.textContent = '登入憑證已過期，請重新點擊 Google 登入（本機資料已保留）';
       } else {
-        showRegistrationScreen(saved);
-        pullRemoteRegistryAndKeys(saved.email).then(function (res) {
-          if (!res.ok) return;
-          var remoteAccess = Auth.evaluateUserAccess(saved.email);
-          if (remoteAccess.allowed) {
-            window.enterMainWorkspace(saved);
-          } else {
-            showRegistrationScreen(saved);
-          }
-        });
+        var localAccess = Auth.evaluateUserAccess(saved.email);
+        if (localAccess.allowed) {
+          window.enterMainWorkspace(Object.assign({}, saved, { idToken: validToken }));
+        } else {
+          showRegistrationScreen(saved);
+          pullRemoteRegistryAndKeys(saved.email, validToken).then(function (res) {
+            if (!res.ok) return;
+            var remoteAccess = Auth.evaluateUserAccess(saved.email);
+            if (remoteAccess.allowed) {
+              window.enterMainWorkspace(Object.assign({}, saved, { idToken: validToken }));
+            } else {
+              showRegistrationScreen(saved);
+            }
+          });
+        }
       }
     } else {
       showAuthScreen();
