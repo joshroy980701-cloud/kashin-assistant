@@ -2494,3 +2494,322 @@
     setTimeout(ensureGoogleSignInButtonRendered, 1500);
   }, { once: true });
 })();
+/* Kashin Assistant - 免 API 帳號連結橋接模組（Spotify / 多郵箱 / 語音喚醒捷徑） */
+(function () {
+  'use strict';
+
+  var app = window.KashinApp;
+  if (!app || !app.state) return;
+
+  var state = app.state;
+  var PLAY_STORE_URL = app.SPOTIFY_PLAY_STORE_URL || 'https://play.google.com/store/apps/details?id=com.spotify.music';
+  var isAndroid = /Android/i.test(navigator.userAgent || '');
+
+  function isSafeHttp(rawUrl) {
+    if (typeof app.isSafeHttpUrl === 'function') return app.isSafeHttpUrl(rawUrl);
+    return /^https?:\/\//i.test(String(rawUrl || '').trim());
+  }
+
+  function toast(msg) {
+    if (typeof window.showToast === 'function') window.showToast(msg);
+  }
+
+  function pushCollections(cols) {
+    if (typeof window.pushCloudVault === 'function') {
+      window.pushCloudVault(false, { replaceCollections: cols });
+    } else if (typeof app.persistStateToLocalVault === 'function') {
+      app.persistStateToLocalVault();
+    }
+  }
+
+  /* =====================================================================
+     第 1 點：Spotify 背景跳轉播放（免 API，帳號／通用連結 + Android Intent）
+     ===================================================================== */
+  function normalizeSpotifyHttpsUrl(rawUrl, fallbackQuery) {
+    var s = String(rawUrl || '').trim();
+    if (s && /^spotify:/i.test(s)) {
+      var parts = s.replace(/^spotify:/i, '').split(':');
+      if (parts[0] === 'search' && parts[1]) {
+        return 'https://open.spotify.com/search/' + encodeURIComponent(parts.slice(1).join(' '));
+      }
+      if (parts.length >= 2 && /^(track|album|playlist|artist|show|episode|user)$/i.test(parts[0])) {
+        return 'https://open.spotify.com/' + parts[0].toLowerCase() + '/' + encodeURIComponent(parts[1]);
+      }
+    }
+    if (s && isSafeHttp(s) && /open\.spotify\.com/i.test(s)) {
+      return s;
+    }
+    var q = String(fallbackQuery || '').trim();
+    if (q) {
+      return 'https://open.spotify.com/search/' + encodeURIComponent(q);
+    }
+    return '';
+  }
+
+  function buildSpotifyAndroidIntent(httpsUrl, usePlayStoreFallback) {
+    var fallback = usePlayStoreFallback ? PLAY_STORE_URL : httpsUrl;
+    var encodedFallback = encodeURIComponent(fallback);
+
+    var searchMatch = httpsUrl.match(/^https?:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?search\/([^?#]+)/i);
+    if (searchMatch) {
+      return 'intent://search/' + searchMatch[1]
+        + '#Intent;scheme=spotify;package=com.spotify.music;S.browser_fallback_url='
+        + encodedFallback + ';end';
+    }
+
+    var entityMatch = httpsUrl.match(/^https?:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|playlist|artist|show|episode|user)\/([A-Za-z0-9._-]+)/i);
+    if (entityMatch) {
+      return 'intent://' + entityMatch[1].toLowerCase() + '/' + entityMatch[2]
+        + '#Intent;scheme=spotify;package=com.spotify.music;S.browser_fallback_url='
+        + encodedFallback + ';end';
+    }
+
+    return '';
+  }
+
+  window.launchSpotifyAppOrPlayStore = function (rawUrl, fallbackQuery, accountTag) {
+    var httpsUrl = normalizeSpotifyHttpsUrl(rawUrl, fallbackQuery);
+    if (!httpsUrl) {
+      window.open(PLAY_STORE_URL, '_blank', 'noopener,noreferrer');
+      toast('尚未綁定有效 Spotify 連結，已開啟下載／安裝頁面');
+      return false;
+    }
+
+    if (isAndroid) {
+      var intentUrl = buildSpotifyAndroidIntent(httpsUrl, false);
+      if (intentUrl) {
+        toast('正在跳轉 Spotify App' + (accountTag ? '（' + accountTag + '）' : '') + '，請於 App 內按下播放即可背景續播');
+        window.location.href = intentUrl;
+        return true;
+      }
+    }
+
+    window.open(httpsUrl, '_blank', 'noopener,noreferrer');
+    toast('已開啟 Spotify 帳號連結' + (accountTag ? '（' + accountTag + '）' : ''));
+    return true;
+  };
+
+  window.submitSpotifyModalSearch = function () {
+    var input = document.getElementById('spotify-query-input');
+    var q = input ? String(input.value || '').trim() : '';
+    if (!q) {
+      toast('請輸入歌名、歌手或貼上 Spotify 歌單連結');
+      return;
+    }
+    if (/^(https?:\/\/open\.spotify\.com\/|spotify:)/i.test(q)) {
+      window.launchSpotifyAppOrPlayStore(q, '', '');
+    } else {
+      window.launchSpotifyAppOrPlayStore('', q, '');
+    }
+  };
+
+  window.linkSpotifyPersonalUrl = function (label, spotifyUrl) {
+    var cleanUrl = normalizeSpotifyHttpsUrl(spotifyUrl, '');
+    if (!cleanUrl) {
+      toast('請貼上有效的 open.spotify.com 帳號、歌單或按讚歌曲連結');
+      return false;
+    }
+    state.boundApps.push({
+      name: String(label || 'Spotify 我的歌單').trim(),
+      url: cleanUrl,
+      label: 'Spotify 帳號連結'
+    });
+    if (typeof app.renderAllListsAndChat === 'function') app.renderAllListsAndChat();
+    pushCollections(['boundApps']);
+    toast('已綁定 Spotify 連結並同步');
+    return true;
+  };
+
+  /* =====================================================================
+     第 2 點：多郵箱帳號連結切換、跳轉發訊與巡信提醒（免 API）
+     ===================================================================== */
+  function detectMailProvider(email, explicitProvider) {
+    var p = String(explicitProvider || '').trim().toLowerCase();
+    if (p === 'gmail' || p === 'outlook' || p === 'yahoo' || p === 'custom') return p;
+    var domain = String(email || '').trim().toLowerCase().split('@')[1] || '';
+    if (domain === 'gmail.com' || domain === 'googlemail.com') return 'gmail';
+    if (/^(outlook|hotmail|live|msn)\./i.test(domain)) return 'outlook';
+    if (/^(yahoo|ymail)\./i.test(domain)) return 'yahoo';
+    return 'custom';
+  }
+
+  function buildMailInboxUrl(account) {
+    var acc = account || {};
+    var email = String(acc.email || '').trim().toLowerCase();
+    var provider = detectMailProvider(email, acc.provider);
+    if (provider === 'gmail') {
+      return email
+        ? 'https://accounts.google.com/AccountChooser?Email=' + encodeURIComponent(email) + '&continue=' + encodeURIComponent('https://mail.google.com/mail/')
+        : 'https://mail.google.com/mail/';
+    }
+    if (provider === 'outlook') {
+      return email
+        ? 'https://outlook.live.com/mail/?login_hint=' + encodeURIComponent(email)
+        : 'https://outlook.live.com/mail/0/';
+    }
+    if (provider === 'yahoo') return 'https://mail.yahoo.com/';
+    return isSafeHttp(acc.url) ? String(acc.url).trim() : '';
+  }
+
+  function buildMailComposeUrl(account, draft, forceMailto) {
+    var acc = account || {};
+    var d = draft || {};
+    var email = String(acc.email || '').trim().toLowerCase();
+    var provider = detectMailProvider(email, acc.provider);
+    var to = String(d.to || '').trim();
+    var subject = String(d.subject || '');
+    var body = String(d.body || '');
+
+    if (forceMailto || provider === 'yahoo' || provider === 'custom') {
+      var qs = [];
+      if (subject) qs.push('subject=' + encodeURIComponent(subject));
+      if (body) qs.push('body=' + encodeURIComponent(body));
+      return 'mailto:' + encodeURIComponent(to).replace(/%40/g, '@').replace(/%2C/gi, ',') + (qs.length ? '?' + qs.join('&') : '');
+    }
+    if (provider === 'gmail') {
+      var gParams = ['view=cm', 'fs=1'];
+      if (email) gParams.push('authuser=' + encodeURIComponent(email));
+      if (to) gParams.push('to=' + encodeURIComponent(to));
+      if (subject) gParams.push('su=' + encodeURIComponent(subject));
+      if (body) gParams.push('body=' + encodeURIComponent(body));
+      return 'https://mail.google.com/mail/?' + gParams.join('&');
+    }
+    var oParams = [];
+    if (to) oParams.push('to=' + encodeURIComponent(to));
+    if (subject) oParams.push('subject=' + encodeURIComponent(subject));
+    if (body) oParams.push('body=' + encodeURIComponent(body));
+    return 'https://outlook.live.com/mail/0/deeplink/compose' + (oParams.length ? '?' + oParams.join('&') : '');
+  }
+
+  window.addLinkedMailAccount = function (entry) {
+    var e = entry || {};
+    var email = String(e.email || '').trim().toLowerCase();
+    var provider = detectMailProvider(email, e.provider);
+    var customUrl = String(e.url || '').trim();
+    var label = String(e.label || '').trim();
+
+    if (!email && !isSafeHttp(customUrl)) {
+      toast('請輸入有效信箱或 http/https 網頁信箱網址');
+      return false;
+    }
+    if (provider === 'custom' && !isSafeHttp(customUrl)) {
+      toast('自訂郵箱請填寫完整的 https:// 網頁信箱登入網址');
+      return false;
+    }
+
+    var finalUrl = isSafeHttp(customUrl) ? customUrl : buildMailInboxUrl({ email: email, provider: provider });
+    var dupKey = (email || finalUrl.toLowerCase()) + '|' + provider;
+    var exists = state.mailAccounts.some(function (m) {
+      return (String(m.email || m.url || '').trim().toLowerCase() + '|' + String(m.provider || '').toLowerCase()) === dupKey;
+    });
+    if (exists) {
+      toast('此郵箱帳號連結已存在');
+      return false;
+    }
+
+    state.mailAccounts.push({
+      email: email,
+      provider: provider,
+      url: finalUrl,
+      label: label || (email || provider.toUpperCase())
+    });
+    pushCollections(['mailAccounts']);
+    toast('已加入郵箱帳號連結（免 API／無須授權信件讀取）');
+    return true;
+  };
+
+  window.removeLinkedMailAccount = function (idx) {
+    if (idx < 0 || idx >= state.mailAccounts.length) return;
+    state.mailAccounts.splice(idx, 1);
+    pushCollections(['mailAccounts']);
+    toast('已移除該郵箱帳號連結');
+  };
+
+  window.openLinkedMailInbox = function (idx) {
+    var acc = state.mailAccounts[idx];
+    if (!acc) return;
+    var url = buildMailInboxUrl(acc);
+    if (!isSafeHttp(url)) {
+      toast('該郵箱未設定有效連結');
+      return;
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+    toast('已切換開啟：' + (acc.label || acc.email || acc.provider));
+  };
+
+  window.openLinkedMailCompose = function (idx, draft, forceMailto) {
+    var acc = state.mailAccounts[idx] || {};
+    var url = buildMailComposeUrl(acc, draft, Boolean(forceMailto));
+    if (/^mailto:/i.test(url)) {
+      window.location.href = url;
+      toast('已交給裝置預設郵件 App 撰寫');
+      return;
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+    toast('已開啟寫信頁面：' + (acc.label || acc.email || acc.provider));
+  };
+
+  /* =====================================================================
+     第 5 點：「Hello KA」免 API 喚醒（OS 捷徑 / 助理帳號連結入口）
+     ===================================================================== */
+  window.getWakeShortcutUrls = function (sampleCmd) {
+    var base = window.location.origin + window.location.pathname;
+    var out = {
+      voiceEntry: base + '?wake=ka&voice=1',
+      mailShortcut: base + '?wake=ka&cmd=' + encodeURIComponent(sampleCmd || '查看我的信箱連結'),
+      spotifyShortcut: base + '?wake=ka&cmd=' + encodeURIComponent('打開我的 Spotify 歌單')
+    };
+    return out;
+  };
+
+  function consumeWakeUrlParams() {
+    var params;
+    try {
+      params = new URLSearchParams(window.location.search || '');
+    } catch (e) {
+      return;
+    }
+    var wake = String(params.get('wake') || '').toLowerCase();
+    var wantVoice = params.get('voice') === '1';
+    var cmd = String(params.get('cmd') || '').trim();
+    if (!wake && !wantVoice && !cmd) return;
+
+    // 讀取後立即移除網址參數，避免重新整理重複觸發
+    try {
+      window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+    } catch (e) {}
+
+    var waitTicks = 0;
+    var applyWhenReady = function () {
+      var appEl = document.getElementById('app-screen');
+      var isReady = appEl && !appEl.classList.contains('hidden') && appEl.style.display !== 'none';
+      if (!isReady) {
+        if (waitTicks++ < 20) setTimeout(applyWhenReady, 400);
+        return;
+      }
+
+      var inputEl = document.getElementById('input');
+      if (cmd && inputEl) {
+        inputEl.value = cmd.slice(0, 200);
+        if (typeof window.autoResizeComposerInput === 'function') window.autoResizeComposerInput();
+        inputEl.focus();
+        toast('已透過捷徑預填指令，確認後按下傳送即可');
+      } else if (wantVoice) {
+        if (inputEl) inputEl.focus();
+        toast('已從「Hello KA」捷徑開啟：瀏覽器安全限制需點一下麥克風開始收音');
+      }
+    };
+    setTimeout(applyWhenReady, 250);
+  }
+
+  document.addEventListener('DOMContentLoaded', consumeWakeUrlParams, { once: true });
+
+  window.KashinAccountLinks = {
+    normalizeSpotifyHttpsUrl: normalizeSpotifyHttpsUrl,
+    buildSpotifyAndroidIntent: buildSpotifyAndroidIntent,
+    detectMailProvider: detectMailProvider,
+    buildMailInboxUrl: buildMailInboxUrl,
+    buildMailComposeUrl: buildMailComposeUrl,
+    getWakeShortcutUrls: window.getWakeShortcutUrls
+  };
+})();
