@@ -13,120 +13,127 @@
   <link rel="apple-touch-icon" href="4893.png">
 
   <!-- 最優先執行：在任何外部 CSS / JS 載入前徹底封鎖所有重複瀑布流動畫引擎 -->
-  <script src="js/anti-waterfall.js?v=1266"></script>
+  <script src="js/anti-waterfall.js?v=1267"></script>
 
-  <link rel="stylesheet" href="css/style.css?v=1266">
-  <link rel="stylesheet" href="css/perf-boost.css?v=1266">
-  <link rel="stylesheet" href="css/inline-patch.css?v=1266">
+  <link rel="stylesheet" href="css/style.css?v=1267">
+  <link rel="stylesheet" href="css/perf-boost.css?v=1267">
+  <link rel="stylesheet" href="css/inline-patch.css?v=1267">
 
-  <style id="modal-layout-patch-v1266">
-    /* 管理彈窗手機版排版、圖示防裁切、限流提示與權限審核樣式 */
-/* v1266 補充：修正頂部第一列頭像被裁切/重疊與「確定刪對話」溢出 */
-#app-screen .top-bar {
-  box-sizing: border-box !important;
-  height: auto !important;
-  max-height: none !important;
-  max-width: 100% !important;
-  overflow: hidden !important;
-}
+  <style id="modal-layout-patch-v1267">
+    /* 頂部第一列頭像防裁切/重疊、「確定刪對話」防溢出與雙圓點修正 */
+    #app-screen .top-bar {
+      box-sizing: border-box !important;
+      height: auto !important;
+      max-height: none !important;
+      max-width: 100% !important;
+      overflow: hidden !important;
+    }
 
-#app-screen .top-bar-row.identity-row {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  align-items: center !important;
-  justify-content: flex-start !important;
-  gap: 6px 8px !important;
-  width: 100% !important;
-  min-width: 0 !important;
-  height: auto !important;
-  max-height: none !important;
-  min-height: 34px !important;
-  box-sizing: border-box !important;
-  overflow: visible !important;
-}
+    #app-screen .top-bar-row.identity-row {
+      display: flex !important;
+      flex-wrap: wrap !important;
+      align-items: center !important;
+      justify-content: flex-start !important;
+      gap: 6px 8px !important;
+      width: 100% !important;
+      min-width: 0 !important;
+      height: auto !important;
+      max-height: none !important;
+      min-height: 34px !important;
+      box-sizing: border-box !important;
+      overflow: visible !important;
+    }
 
-#app-screen #avatar-trigger-area.avatar-trigger-area {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  flex: 0 0 auto !important;
-  width: auto !important;
-  min-width: 32px !important;
-  max-width: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow: visible !important;
-  position: relative !important;
-  z-index: 2 !important;
-}
+    #app-screen #avatar-trigger-area.avatar-trigger-area {
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 6px !important;
+      flex: 0 0 auto !important;
+      width: auto !important;
+      min-width: 32px !important;
+      max-width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: visible !important;
+      position: relative !important;
+      z-index: 2 !important;
+    }
 
-#app-screen #user-avatar.user-avatar {
-  display: block !important;
-  width: 32px !important;
-  height: 32px !important;
-  min-width: 32px !important;
-  min-height: 32px !important;
-  max-width: 32px !important;
-  max-height: 32px !important;
-  flex: 0 0 32px !important;
-  aspect-ratio: 1 / 1 !important;
-  box-sizing: border-box !important;
-  border-radius: 50% !important;
-  object-fit: cover !important;
-  object-position: center !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  position: static !important;
-}
+    #app-screen #user-avatar.user-avatar {
+      display: block !important;
+      width: 32px !important;
+      height: 32px !important;
+      min-width: 32px !important;
+      min-height: 32px !important;
+      max-width: 32px !important;
+      max-height: 32px !important;
+      flex: 0 0 32px !important;
+      aspect-ratio: 1 / 1 !important;
+      box-sizing: border-box !important;
+      border-radius: 50% !important;
+      object-fit: cover !important;
+      object-position: center !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      position: static !important;
+    }
 
-#app-screen #user-name.user-name-text {
-  max-width: 84px !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
-}
+    #app-screen #user-name.user-name-text {
+      max-width: 84px !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      white-space: nowrap !important;
+    }
 
-#app-screen #hz-badge,
-#app-screen #ver-badge,
-#app-screen #role-badge {
-  flex: 0 0 auto !important;
-  white-space: nowrap !important;
-  position: static !important;
-  margin: 0 !important;
-}
+    #app-screen #hz-badge,
+    #app-screen #ver-badge,
+    #app-screen #role-badge {
+      flex: 0 0 auto !important;
+      white-space: nowrap !important;
+      position: static !important;
+      margin: 0 !important;
+    }
 
-#app-screen .top-right-actions {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: flex-end !important;
-  gap: 6px !important;
-  flex: 0 0 auto !important;
-  margin-left: auto !important;
-  max-width: 100% !important;
-  box-sizing: border-box !important;
-}
+    /* 移除 style.css ::before 重複圓點，統一保留文字狀態點 */
+    .role-pill.admin-badge::before,
+    #role-badge::before {
+      content: none !important;
+      display: none !important;
+    }
 
-#app-screen .top-right-actions .pill-btn {
-  flex: 0 1 auto !important;
-  white-space: nowrap !important;
-  max-width: 100% !important;
-}
+    #app-screen .top-right-actions {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: flex-end !important;
+      gap: 6px !important;
+      flex: 0 0 auto !important;
+      margin-left: auto !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+    }
 
-@media (max-width: 480px) {
-  #app-screen #user-name.user-name-text {
-    display: none !important;
-  }
+    #app-screen .top-right-actions .pill-btn {
+      flex: 0 1 auto !important;
+      white-space: nowrap !important;
+      max-width: 100% !important;
+    }
 
-  #app-screen .top-right-actions {
-    width: 100% !important;
-    justify-content: flex-end !important;
-  }
+    @media (max-width: 480px) {
+      #app-screen #user-name.user-name-text {
+        display: none !important;
+      }
 
-  #app-screen .top-right-actions .pill-btn {
-    padding-left: 11px !important;
-    padding-right: 11px !important;
-  }
-}
+      #app-screen .top-right-actions {
+        width: 100% !important;
+        justify-content: flex-end !important;
+      }
+
+      #app-screen .top-right-actions .pill-btn {
+        padding-left: 11px !important;
+        padding-right: 11px !important;
+      }
+    }
+
     #admin-users-modal .modal-header {
       gap: 10px;
       align-items: center;
@@ -204,7 +211,7 @@
       justify-content: flex-end;
     }
 
-    /* 第 6～9 點：權限待審徽章與註冊頁狀態橫幅 */
+    /* 權限待審徽章與註冊頁狀態橫幅 */
     .pending-count-badge {
       display: inline-flex;
       align-items: center;
@@ -323,7 +330,7 @@
       color: #fff !important;
     }
 
-    /* 第 13 點：輸入框上方即時提示詞浮動選單 */
+    /* 輸入框上方即時提示詞浮動選單 */
     .composer-suggestions {
       width: 100%;
       max-height: 210px;
@@ -354,7 +361,6 @@
       font-size: 14px;
       text-align: left;
       cursor: pointer;
-      transition: background 0.15s ease, border-color 0.15s ease;
     }
 
     .suggestion-item-btn:hover,
@@ -392,7 +398,7 @@
       color: #94a3b8;
     }
 
-    /* 第 13 點：全功能中心分類標籤排版（不含權限管理 6～9） */
+    /* 全功能中心分類標籤排版 */
     .feature-tag-grid {
       display: flex;
       flex-wrap: wrap;
@@ -415,45 +421,64 @@
       border-color: rgba(96, 165, 250, 0.6);
     }
 
-    .feature-tag-chip.is-planned {
-      border-style: dashed;
-      color: #cbd5e1;
-    }
-
-    /* v1265：免 API 帳號連結彈窗（Spotify / 多郵箱 / Hello KA 喚醒） */
+    /* 功能彈窗隱藏與排版（Spotify / 多郵箱 / Hello KA / 第 3 部分四項） */
     #spotify-search-modal.hidden,
     #mail-accounts-modal.hidden,
-    #wake-shortcut-modal.hidden {
+    #wake-shortcut-modal.hidden,
+    #alarm-modal.hidden,
+    #calendar-add-modal.hidden,
+    #weather-alert-modal.hidden,
+    #places-tree-modal.hidden {
       display: none !important;
     }
 
     #spotify-search-modal .modal-header,
     #mail-accounts-modal .modal-header,
-    #wake-shortcut-modal .modal-header {
+    #wake-shortcut-modal .modal-header,
+    #alarm-modal .modal-header,
+    #calendar-add-modal .modal-header,
+    #weather-alert-modal .modal-header,
+    #places-tree-modal .modal-header {
       gap: 10px;
       align-items: center;
     }
 
-    #mail-accounts-modal .list-item-row {
+    #mail-accounts-modal .list-item-row,
+    #alarm-modal .list-item-row,
+    #calendar-add-modal .list-item-row,
+    #weather-alert-modal .list-item-row {
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
     }
 
-    #mail-accounts-modal .list-item-info {
-      flex: 1 1 180px;
+    #mail-accounts-modal .list-item-info,
+    #alarm-modal .list-item-info,
+    #calendar-add-modal .list-item-info,
+    #weather-alert-modal .list-item-info {
+      flex: 1 1 170px;
       min-width: 0;
     }
 
     #mail-accounts-modal .list-item-title,
-    #mail-accounts-modal .list-item-sub {
+    #mail-accounts-modal .list-item-sub,
+    #alarm-modal .list-item-title,
+    #alarm-modal .list-item-sub,
+    #calendar-add-modal .list-item-title,
+    #calendar-add-modal .list-item-sub,
+    #weather-alert-modal .list-item-title,
+    #weather-alert-modal .list-item-sub {
       white-space: normal;
       word-break: break-word;
     }
 
     #mail-accounts-modal .inline-btn-group,
     #wake-shortcut-modal .inline-btn-group,
-    #spotify-search-modal .inline-btn-group {
+    #spotify-search-modal .inline-btn-group,
+    #alarm-modal .inline-btn-group,
+    #calendar-add-modal .inline-btn-group,
+    #weather-alert-modal .inline-btn-group,
+    #places-tree-modal .inline-btn-group {
       flex-wrap: wrap;
     }
 
@@ -480,23 +505,146 @@
       flex: 0 0 116px;
     }
 
-    #mail-compose-body {
+    #mail-compose-body,
+    #cal-desc-input {
       min-height: 76px;
       resize: vertical;
       font-family: inherit;
       line-height: 1.45;
     }
 
-    #voice-btn.wake-ready {
-      animation: kashinWakePulse 1.15s ease-in-out infinite;
+    /* v1267：鬧鐘 / 日曆 / 天氣通知 / 地圖分類樹狀樣式 */
+    .p3-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
     }
 
-    @keyframes kashinWakePulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.65); }
-      50% { box-shadow: 0 0 0 9px rgba(59, 130, 246, 0); }
+    @media (max-width: 420px) {
+      .p3-grid-2 {
+        grid-template-columns: 1fr;
+      }
     }
 
-    /* v1266：原工具匣項目合併至全功能中心 */
+    .p3-check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #e2e8f0;
+      padding: 4px 0;
+      cursor: pointer;
+    }
+
+    .p3-check-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: #3b82f6;
+      flex-shrink: 0;
+    }
+
+    .p3-status-chip {
+      display: inline-block;
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      margin-left: 6px;
+      vertical-align: middle;
+      background: rgba(148, 163, 184, 0.2);
+      color: #cbd5e1;
+    }
+
+    .p3-status-chip.is-on {
+      background: rgba(34, 197, 94, 0.2);
+      border: 1px solid rgba(74, 222, 128, 0.35);
+      color: #86efac;
+    }
+
+    .p3-status-chip.is-off {
+      background: rgba(100, 116, 139, 0.24);
+      color: #94a3b8;
+    }
+
+    .p3-tree-details {
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.45);
+      margin-top: 8px;
+      padding: 4px 8px;
+    }
+
+    .p3-tree-details .p3-tree-details {
+      background: rgba(30, 41, 59, 0.42);
+      margin-top: 6px;
+      margin-left: 4px;
+    }
+
+    .p3-tree-summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 4px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    .p3-tree-summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .p3-tree-summary::before {
+      content: "▸";
+      color: #93c5fd;
+      margin-right: 6px;
+      display: inline-block;
+    }
+
+    .p3-tree-details[open] > .p3-tree-summary::before {
+      content: "▾";
+    }
+
+    .p3-tree-title-wrap {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .p3-place-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 6px;
+      border-top: 1px solid rgba(148, 163, 184, 0.12);
+    }
+
+    .p3-place-info {
+      flex: 1 1 160px;
+      min-width: 0;
+    }
+
+    .p3-place-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #f8fafc;
+      word-break: break-word;
+    }
+
+    .p3-place-addr {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 2px;
+      word-break: break-word;
+    }
+
+    /* 原工具匣項目合併至全功能中心 */
     .merged-tool-list {
       display: flex;
       flex-direction: column;
@@ -548,7 +696,7 @@
     <div class="auth-card">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
       <h1 class="auth-title">Kashin Assistant</h1>
-      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1266）</p>
+      <p class="auth-subtitle">個人全能 AI 助理・跨裝置雲端雙向同步（v1267）</p>
 
       <div id="google-signin-btn" class="google-btn-wrap"></div>
 
@@ -561,7 +709,7 @@
     </div>
   </section>
 
-  <!-- 2. 註冊與權限申請／審核畫面（第 6～8 點） -->
+  <!-- 2. 註冊與權限申請／審核畫面 -->
   <section id="register-screen" class="screen-container hidden">
     <div class="auth-card">
       <img src="4893.png" alt="Kashin Assistant" class="auth-logo">
@@ -606,7 +754,7 @@
           <span id="user-name" class="user-name-text">使用者</span>
         </div>
         <span id="hz-badge" class="status-pill hz-pill">120Hz</span>
-        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1266</span>
+        <span id="ver-badge" class="status-pill" style="opacity:0.85;">v1267</span>
         <span id="role-badge" class="status-pill role-pill">● 驗證中</span>
         <div class="top-right-actions">
           <button type="button" class="pill-btn spring-btn" onclick="startNewTopic()">+ 新話題</button>
@@ -614,7 +762,7 @@
         </div>
       </div>
 
-      <!-- 第二列：主要功能快捷列（工具匣已合併至全功能中心；使用者管理僅管理員可見） -->
+      <!-- 第二列：主要功能快捷列（使用者管理僅管理員可見） -->
       <div class="top-bar-row feature-ribbon">
         <button type="button" class="pill-btn primary-btn spring-btn" onclick="openFeaturesModal(event)">全功能中心</button>
         <button id="ribbon-apps-btn" type="button" class="pill-btn spring-btn" onclick="forceOpenAppsModal(event)">連結應用程式</button>
@@ -661,7 +809,7 @@
             <path d="M12 17v4M8 21h8"></path>
           </svg>
         </button>
-        <textarea id="input" class="composer-input" rows="1" placeholder="輸入指令、歌名或「我的歌單」..." oninput="handleComposerInputChange()" onfocus="if(window.updateComposerSuggestions)window.updateComposerSuggestions()" onblur="if(window.hideComposerSuggestionsDelayed)window.hideComposerSuggestionsDelayed()"></textarea>
+        <textarea id="input" class="composer-input" rows="1" placeholder="輸入指令、歌名或歌單..." oninput="handleComposerInputChange()" onfocus="if(window.updateComposerSuggestions)window.updateComposerSuggestions()" onblur="if(window.hideComposerSuggestionsDelayed)window.hideComposerSuggestionsDelayed()"></textarea>
         <button id="send-btn" type="button" class="circle-icon-btn primary-btn spring-btn" onclick="handleUnifiedSendMessage()" title="送出" aria-label="送出">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 19V5"></path>
@@ -882,6 +1030,262 @@
     </div>
   </div>
 
+  <!-- v1267 新增 1：設定鬧鐘視窗（純前端＋Android intent:＋.ics） -->
+  <div id="alarm-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="alarm-modal-title" onclick="closeAlarmModal(event)">
+    <div class="apps-modal-card" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 id="alarm-modal-title">設定鬧鐘與提醒</h3>
+        <button type="button" class="pill-btn compact-pill" onclick="closeAlarmModal()">關閉</button>
+      </div>
+      <div class="apps-modal-body">
+        <div class="modal-section-card">
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="13" r="8"></circle>
+              <path d="M12 9v4l2.5 1.5"></path>
+              <path d="M5 3 2 6M22 6l-3-3"></path>
+            </svg>
+            <span>新增鬧鐘（免 API）</span>
+          </div>
+          <div class="section-desc">純網頁無法在關閉分頁後於背景響鈴：Android 可一鍵喚起系統時鐘預填時間；iOS／電腦建議同時下載 `.ics` 鬧鐘檔匯入系統行事曆，並在網頁開啟期間由通知與響鈴提醒。</div>
+          <div class="p3-grid-2">
+            <div>
+              <label class="field-label-v1265" for="alarm-time-input">時間</label>
+              <input id="alarm-time-input" type="time" class="flat-input" value="07:00" style="color-scheme:dark; width:100%;">
+            </div>
+            <div>
+              <label class="field-label-v1265" for="alarm-repeat-select">重複週期</label>
+              <select id="alarm-repeat-select" class="flat-input" style="color-scheme:dark; width:100%;">
+                <option value="daily">每天</option>
+                <option value="weekdays">平日（週一～五）</option>
+                <option value="weekends">週末（週六、日）</option>
+                <option value="once">單次提醒</option>
+              </select>
+            </div>
+          </div>
+          <label class="field-label-v1265" for="alarm-label-input">鬧鐘標籤</label>
+          <input id="alarm-label-input" type="text" class="flat-input" placeholder="例：起床、吃藥、出門上班" autocomplete="off">
+          <div class="inline-btn-group">
+            <button type="button" class="pill-btn compact-pill primary-btn" onclick="addAlarmFromModal()">儲存鬧鐘</button>
+            <button type="button" class="pill-btn compact-pill" onclick="launchAlarmIntentFromModal()">喚起手機時鐘</button>
+            <button type="button" class="pill-btn compact-pill" onclick="testAlarmChime()">測試響鈴</button>
+          </div>
+        </div>
+
+        <div class="modal-section-card">
+          <div class="section-title">通知狀態與已儲存鬧鐘</div>
+          <div id="alarm-notif-status" class="section-desc"></div>
+          <div class="inline-btn-group">
+            <button type="button" class="pill-btn compact-pill" onclick="requestInPageNotificationPermission()">開啟瀏覽器通知權限</button>
+          </div>
+          <div id="alarm-list" class="bound-apps-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- v1267 新增 2：新增日曆行程視窗（Google 日曆預填＋.ics 下載） -->
+  <div id="calendar-add-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="calendar-add-modal-title" onclick="closeCalendarAddModal(event)">
+    <div class="apps-modal-card" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 id="calendar-add-modal-title">新增日曆行程</h3>
+        <button type="button" class="pill-btn compact-pill" onclick="closeCalendarAddModal()">關閉</button>
+      </div>
+      <div class="apps-modal-body">
+        <div class="modal-section-card">
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+              <path d="M16 2v4M8 2v4M3 10h18M12 14v4M10 16h4"></path>
+            </svg>
+            <span>快速建立行程（免 API／無須 OAuth）</span>
+          </div>
+          <div class="section-desc">填寫後可一鍵開啟預填好的 Google 日曆新增頁面（確認後儲存即可），或下載 `.ics` 檔匯入 Apple／系統日曆。</div>
+          <label class="field-label-v1265" for="cal-title-input">行程標題（必填）</label>
+          <input id="cal-title-input" type="text" class="flat-input" placeholder="例：牙醫回診、專案會議、朋友聚餐" autocomplete="off">
+          <div class="p3-grid-2">
+            <div>
+              <label class="field-label-v1265" for="cal-date-input">日期</label>
+              <input id="cal-date-input" type="date" class="flat-input" style="color-scheme:dark; width:100%;">
+            </div>
+            <div>
+              <label class="field-label-v1265" for="cal-repeat-select">重複頻率</label>
+              <select id="cal-repeat-select" class="flat-input" style="color-scheme:dark; width:100%;">
+                <option value="none">不重複</option>
+                <option value="DAILY">每天</option>
+                <option value="WEEKLY">每週</option>
+                <option value="MONTHLY">每月</option>
+              </select>
+            </div>
+          </div>
+          <label class="p3-check-row">
+            <input id="cal-allday-check" type="checkbox" onchange="toggleCalendarAllDay()">
+            <span>全天行程</span>
+          </label>
+          <div id="cal-time-row" class="p3-grid-2">
+            <div>
+              <label class="field-label-v1265" for="cal-start-time">開始時間</label>
+              <input id="cal-start-time" type="time" class="flat-input" value="10:00" style="color-scheme:dark; width:100%;">
+            </div>
+            <div>
+              <label class="field-label-v1265" for="cal-end-time">結束時間</label>
+              <input id="cal-end-time" type="time" class="flat-input" value="11:00" style="color-scheme:dark; width:100%;">
+            </div>
+          </div>
+          <label class="field-label-v1265" for="cal-location-input">地點（選填）</label>
+          <input id="cal-location-input" type="text" class="flat-input" placeholder="例：臺南市永康區..." autocomplete="off">
+          <label class="field-label-v1265" for="cal-desc-input">備註說明（選填）</label>
+          <textarea id="cal-desc-input" class="flat-input" rows="2" placeholder="輸入要帶入行程的備註或連結..."></textarea>
+          <div class="inline-btn-group">
+            <button type="button" class="pill-btn compact-pill primary-btn" onclick="openGoogleCalendarFromModal()">開啟 Google 日曆新增</button>
+            <button type="button" class="pill-btn compact-pill" onclick="downloadCalendarIcsFromModal()">下載 .ics 檔</button>
+            <button type="button" class="pill-btn compact-pill" onclick="saveCalendarDraftAndLog()">存紀錄到對話</button>
+          </div>
+        </div>
+
+        <div class="modal-section-card">
+          <div class="section-title">最近建立的行程草稿（最多 15 筆）</div>
+          <div id="cal-drafts-list" class="bound-apps-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- v1267 新增 3：天氣通知排程視窗（Open-Meteo＋前景通知＋.ics） -->
+  <div id="weather-alert-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="weather-alert-modal-title" onclick="closeWeatherAlertModal(event)">
+    <div class="apps-modal-card" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 id="weather-alert-modal-title">每日天氣通知與降雨提醒</h3>
+        <button type="button" class="pill-btn compact-pill" onclick="closeWeatherAlertModal()">關閉</button>
+      </div>
+      <div class="apps-modal-body">
+        <div class="modal-section-card">
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+            </svg>
+            <span>新增天氣通知排程（免金鑰 Open-Meteo）</span>
+          </div>
+          <div class="section-desc">網頁開啟期間會定時檢查氣溫與降雨機率並通知；關閉瀏覽器時純前端無法背景推播，建議對常看時段匯出 `.ics` 每日提醒。</div>
+          <div class="p3-grid-2">
+            <div>
+              <label class="field-label-v1265" for="weather-alert-time">提醒時間</label>
+              <input id="weather-alert-time" type="time" class="flat-input" value="08:00" style="color-scheme:dark; width:100%;">
+            </div>
+            <div>
+              <label class="field-label-v1265" for="weather-alert-rain-select">通知門檻</label>
+              <select id="weather-alert-rain-select" class="flat-input" style="color-scheme:dark; width:100%;">
+                <option value="0">每次皆提醒（晴雨都報）</option>
+                <option value="30">僅降雨機率 ≥ 30%</option>
+                <option value="50">僅降雨機率 ≥ 50%</option>
+                <option value="70">僅降雨機率 ≥ 70%</option>
+              </select>
+            </div>
+          </div>
+          <label class="field-label-v1265" for="weather-alert-city">城市／地區（留空自動使用 GPS 或「住家」）</label>
+          <input id="weather-alert-city" type="text" class="flat-input" placeholder="例：臺南市永康區、台北市、東京" autocomplete="off">
+          <div class="inline-btn-group">
+            <button type="button" class="pill-btn compact-pill primary-btn" onclick="addWeatherAlertFromModal()">新增通知排程</button>
+            <button type="button" class="pill-btn compact-pill" onclick="testWeatherAlertNow()">立即查詢測試</button>
+          </div>
+        </div>
+
+        <div class="modal-section-card">
+          <div class="section-title">通知權限與已儲存排程</div>
+          <div id="weather-alert-notif-status" class="section-desc"></div>
+          <div class="inline-btn-group">
+            <button type="button" class="pill-btn compact-pill" onclick="requestInPageNotificationPermission()">開啟瀏覽器通知權限</button>
+          </div>
+          <div id="weather-alert-list" class="bound-apps-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- v1267 新增 4：地圖分類樹狀檢視視窗（洲 → 國家 → 縣市＋匯入 Takeout） -->
+  <div id="places-tree-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="places-tree-modal-title" onclick="closePlacesTreeModal(event)">
+    <div class="apps-modal-card" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 id="places-tree-modal-title">地圖分類（洲 → 國家 → 縣市）</h3>
+        <button type="button" class="pill-btn compact-pill" onclick="closePlacesTreeModal()">關閉</button>
+      </div>
+      <div class="apps-modal-body">
+        <div class="modal-section-card">
+          <div class="section-title icon-label-row">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z"></path>
+              <circle cx="12" cy="11" r="2.2"></circle>
+            </svg>
+            <span>整理工具與匯入收藏清單</span>
+          </div>
+          <div id="places-summary-text" class="section-desc">尚未讀取地點</div>
+          <input id="places-import-input" type="file" accept=".json,.geojson,.csv,.kml" style="display:none;" onchange="handlePlacesImportFile(event)">
+          <div class="inline-btn-group">
+            <button type="button" class="pill-btn compact-pill primary-btn" onclick="autoClassifySavedPlaces()">離線自動分類</button>
+            <button type="button" class="pill-btn compact-pill" onclick="onlineReverseGeocodeUnclassified()">座標線上補齊</button>
+            <button type="button" class="pill-btn compact-pill" onclick="triggerPlacesImport()">匯入 Takeout 檔</button>
+            <button type="button" class="pill-btn compact-pill" onclick="openNewPlaceEditForm()">新增地點</button>
+            <button type="button" class="pill-btn compact-pill" onclick="postPlacesTreeToChat()">輸出到對話</button>
+          </div>
+          <div class="registry-meta-note">匯入支援 Google Takeout `Saved Places.json`（GeoJSON）、收藏清單 `.csv` 及 `.kml`；自動依名稱/地址/座標去重，不需 Google API 金鑰。</div>
+        </div>
+
+        <div id="places-edit-box" class="modal-section-card hidden">
+          <div id="places-edit-title" class="section-title">新增／編輯地點分類</div>
+          <input id="place-edit-idx" type="hidden" value="-1">
+          <datalist id="continent-datalist">
+            <option value="亞洲"></option>
+            <option value="歐洲"></option>
+            <option value="北美洲"></option>
+            <option value="南美洲"></option>
+            <option value="大洋洲"></option>
+            <option value="非洲"></option>
+          </datalist>
+          <label class="field-label-v1265" for="place-edit-name">地點名稱（必填）</label>
+          <input id="place-edit-name" type="text" class="flat-input" placeholder="例：住家、公司、清水寺" autocomplete="off">
+          <label class="field-label-v1265" for="place-edit-address">地址</label>
+          <input id="place-edit-address" type="text" class="flat-input" placeholder="例：臺南市永康區..." autocomplete="off">
+          <div class="p3-grid-2">
+            <div>
+              <label class="field-label-v1265" for="place-edit-continent">洲</label>
+              <input id="place-edit-continent" type="text" list="continent-datalist" class="flat-input" placeholder="例：亞洲" style="width:100%;">
+            </div>
+            <div>
+              <label class="field-label-v1265" for="place-edit-country">國家</label>
+              <input id="place-edit-country" type="text" class="flat-input" placeholder="例：台灣" style="width:100%;">
+            </div>
+          </div>
+          <div class="p3-grid-2">
+            <div>
+              <label class="field-label-v1265" for="place-edit-city">縣市／地區</label>
+              <input id="place-edit-city" type="text" class="flat-input" placeholder="例：臺南市" style="width:100%;">
+            </div>
+            <div class="p3-grid-2">
+              <div>
+                <label class="field-label-v1265" for="place-edit-lat">緯度（選填）</label>
+                <input id="place-edit-lat" type="text" inputmode="decimal" class="flat-input" placeholder="23.02" style="width:100%;">
+              </div>
+              <div>
+                <label class="field-label-v1265" for="place-edit-lng">經度（選填）</label>
+                <input id="place-edit-lng" type="text" inputmode="decimal" class="flat-input" placeholder="120.25" style="width:100%;">
+              </div>
+            </div>
+          </div>
+          <div class="inline-btn-group">
+            <button type="button" class="pill-btn compact-pill primary-btn" onclick="savePlaceFromModal()">儲存地點與分類</button>
+            <button type="button" class="pill-btn compact-pill" onclick="cancelEditPlace()">取消</button>
+          </div>
+        </div>
+
+        <div class="modal-section-card">
+          <div class="section-title">分類瀏覽</div>
+          <input id="places-tree-search" type="search" class="flat-input" placeholder="搜尋地點名稱、地址、國家或縣市..." oninput="filterPlacesTree(this.value)">
+          <div id="places-tree-container"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 4. 連結應用程式彈窗 -->
   <div id="apps-modal" class="modal-overlay hidden" onclick="closeAppsModal(event)">
     <div class="apps-modal-card" onclick="event.stopPropagation()">
@@ -933,7 +1337,7 @@
     </div>
   </div>
 
-  <!-- 5. 全功能中心彈窗（已合併原工具匣全部工具；不含第 6～9 點管理員與權限設定） -->
+  <!-- 5. 全功能中心彈窗（已合併原工具匣與第 3 部分全部四項功能） -->
   <div id="features-modal" class="modal-overlay hidden" onclick="closeFeaturesModal(event)">
     <div class="apps-modal-card" onclick="event.stopPropagation()">
       <div class="modal-header">
@@ -1009,6 +1413,34 @@
               </svg>
               <span>Hello KA 捷徑</span>
             </button>
+            <button type="button" class="pill-btn icon-label-row" data-quick-cmd="alarm" onclick="executeQuickCommand('alarm')">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="13" r="8"></circle>
+                <path d="M12 9v4l2.5 1.5"></path>
+                <path d="M5 3 2 6M22 6l-3-3"></path>
+              </svg>
+              <span>設定鬧鐘</span>
+            </button>
+            <button type="button" class="pill-btn icon-label-row" data-quick-cmd="calendar_add" onclick="executeQuickCommand('calendar_add')">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                <path d="M16 2v4M8 2v4M3 10h18M12 14v4M10 16h4"></path>
+              </svg>
+              <span>新增日曆行程</span>
+            </button>
+            <button type="button" class="pill-btn icon-label-row" data-quick-cmd="weather_alert" onclick="executeQuickCommand('weather_alert')">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
+                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>
+              </svg>
+              <span>天氣通知排程</span>
+            </button>
+            <button type="button" class="pill-btn icon-label-row" data-quick-cmd="places_tree" onclick="executeQuickCommand('places_tree')">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path>
+              </svg>
+              <span>地圖洲國家分類</span>
+            </button>
           </div>
         </div>
 
@@ -1055,6 +1487,7 @@
               <div class="merged-tool-desc">列出「住家」與所有已儲存地點，支援一鍵開啟 Google 地圖導航</div>
               <div class="inline-btn-group">
                 <button type="button" class="pill-btn compact-pill" onclick="closeFeaturesModal(); executeQuickCommand('places')">立即讀取</button>
+                <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeFeaturesModal(); openPlacesTreeModal()">洲國家分類管理</button>
               </div>
             </div>
             <div class="merged-tool-item">
@@ -1065,18 +1498,19 @@
               </div>
             </div>
             <div class="merged-tool-item">
-              <div class="merged-tool-title">讀取已綁定 Google 日曆行程</div>
-              <div class="merged-tool-desc">自動解析所有綁定的 Google 日曆連結行程</div>
+              <div class="merged-tool-title">讀取與新增 Google 日曆行程</div>
+              <div class="merged-tool-desc">自動檢視所有綁定日曆，或透過表單快速預填 Google 日曆／匯出 `.ics`</div>
               <div class="inline-btn-group">
-                <button type="button" class="pill-btn compact-pill" onclick="closeFeaturesModal(); executeQuickCommand('calendar')">立即讀取</button>
+                <button type="button" class="pill-btn compact-pill" onclick="closeFeaturesModal(); executeQuickCommand('calendar')">讀取已綁定日曆</button>
+                <button type="button" class="pill-btn compact-pill primary-btn" onclick="closeFeaturesModal(); openCalendarAddModal()">快速新增行程</button>
               </div>
             </div>
           </div>
         </div>
 
         <div class="modal-section-card">
-          <div class="section-title">功能標籤（點擊直接送出・不含權限管理）</div>
-          <div class="section-desc">實線為現有可用指令；虛線為已規劃於第 3 部分擴充的功能標籤。輸入時也會於輸入框上方即時顯示提示詞。</div>
+          <div class="section-title">功能標籤</div>
+          <div class="section-desc">點擊直接開啟對應視窗或送出指令（不含權限管理）。輸入時也會於輸入框上方即時顯示提示詞。</div>
           <div class="feature-tag-grid">
             <button type="button" class="feature-tag-chip" onclick="runFeatureTagAction('我要回家')">我要回家</button>
             <button type="button" class="feature-tag-chip" onclick="runFeatureTagAction('我的歌單')">我的歌單</button>
@@ -1085,10 +1519,10 @@
             <button type="button" class="feature-tag-chip" onclick="runFeatureTagAction('把「住家」設為 ', true)">設定住家地址</button>
             <button type="button" class="feature-tag-chip" onclick="runFeatureTagAction('查看郵箱通知設定')">郵箱帳號與提醒</button>
             <button type="button" class="feature-tag-chip" onclick="closeFeaturesModal(); openWakeShortcutModal()">Hello KA 喚醒捷徑</button>
-            <button type="button" class="feature-tag-chip is-planned" onclick="runFeatureTagAction('設定鬧鐘 07:00')">設定鬧鐘（待第3部分）</button>
-            <button type="button" class="feature-tag-chip is-planned" onclick="runFeatureTagAction('新增日曆行程')">新增日曆（待第3部分）</button>
-            <button type="button" class="feature-tag-chip is-planned" onclick="runFeatureTagAction('設定天氣通知 08:00')">天氣通知（待第3部分）</button>
-            <button type="button" class="feature-tag-chip is-planned" onclick="runFeatureTagAction('地圖依洲國家分類')">地圖分類（待第3部分）</button>
+            <button type="button" class="feature-tag-chip" onclick="closeFeaturesModal(); openAlarmModal()">設定鬧鐘</button>
+            <button type="button" class="feature-tag-chip" onclick="closeFeaturesModal(); openCalendarAddModal()">新增日曆</button>
+            <button type="button" class="feature-tag-chip" onclick="closeFeaturesModal(); openWeatherAlertModal()">天氣通知</button>
+            <button type="button" class="feature-tag-chip" onclick="closeFeaturesModal(); openPlacesTreeModal()">地圖分類</button>
           </div>
         </div>
       </div>
@@ -1103,7 +1537,6 @@
         <button type="button" class="pill-btn compact-pill" onclick="closeAdminUsersModal()">關閉</button>
       </div>
       <div class="apps-modal-body">
-        <!-- 第 7～9 點：接收請求 -->
         <div class="modal-section-card">
           <div class="section-head-flex">
             <div class="section-title icon-label-row">
@@ -1124,7 +1557,6 @@
           <div id="admin-pending-list" class="bound-apps-list"></div>
         </div>
 
-        <!-- 第 6、8、9 點：授予／切換／關閉權限並刪除資料庫帳號 -->
         <div class="modal-section-card">
           <div class="section-head-flex">
             <div class="section-title icon-label-row">
@@ -1143,7 +1575,6 @@
           <div id="admin-registry-meta" class="registry-meta-note"></div>
         </div>
 
-        <!-- 多供應商 API 金鑰管理 -->
         <div class="modal-section-card">
           <div class="section-title icon-label-row">
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -1298,18 +1729,18 @@
   <div id="toast-banner" class="toast-banner"></div>
 
   <!-- 核心模組腳本 -->
-  <script src="js/config.js?v=1266"></script>
-  <script src="js/refresh-120hz.js?v=1266"></script>
-  <script src="js/auth-sync.js?v=1266"></script>
-  <script src="js/tools-services.js?v=1266"></script>
-  <script src="js/app-launcher.js?v=1266"></script>
-  <script src="js/ai-chat.js?v=1266"></script>
-  <script src="js/voice.js?v=1266"></script>
+  <script src="js/config.js?v=1267"></script>
+  <script src="js/refresh-120hz.js?v=1267"></script>
+  <script src="js/auth-sync.js?v=1267"></script>
+  <script src="js/tools-services.js?v=1267"></script>
+  <script src="js/app-launcher.js?v=1267"></script>
+  <script src="js/ai-chat.js?v=1267"></script>
+  <script src="js/voice.js?v=1267"></script>
 
-  <!-- 全功能統一整合引擎（分段模組，v1266） -->
-  <script src="js/app-core.js?v=1266"></script>
-  <script src="js/app-services.js?v=1266"></script>
-  <script src="js/app-chat-ai.js?v=1266"></script>
+  <!-- 全功能統一整合引擎（分段模組，v1267） -->
+  <script src="js/app-core.js?v=1267"></script>
+  <script src="js/app-services.js?v=1267"></script>
+  <script src="js/app-chat-ai.js?v=1267"></script>
 
   <!-- 相容轉導：若其他模組仍呼叫舊版工具匣函式，統一導向全功能中心 -->
   <script>
