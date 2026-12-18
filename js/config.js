@@ -1,23 +1,35 @@
 /* =========================================================================
-   Kashin Assistant - 核心組態與系統提示詞設定（含 GAS 網址自動遷移）
+   Kashin Assistant - 核心組態與系統提示詞設定（含 GAS 網址自動遷移 / v1263）
    ========================================================================= */
 
 // 1. Google OAuth 2.0 用戶端 ID
 const DEFAULT_GOOGLE_CLIENT_ID = '193754663600-o6t3t00fesfg440vkmv9676piququ0kr.apps.googleusercontent.com';
 const GOOGLE_CLIENT_ID = DEFAULT_GOOGLE_CLIENT_ID;
 
-// 2. 預設核心管理員信箱清單（全小寫，可依需要填入你的 Gmail）
+// 2. 預設核心管理員信箱清單（全小寫，與後端 Code.gs 一致）
 const PRESET_ADMIN_EMAILS = [
-  // 'your.admin@gmail.com'
+  'joshroy980701@gmail.com',
+  'jpandmine@gmail.com'
 ];
 
-// 預設 Google Apps Script 雲端同步網址
+// 3. 預設 Google Apps Script 雲端同步網址
 const DEFAULT_GAS_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbyCQLDBwKijl_E_fvIVwjLZLWcSKQGjxX0NtsyhXgOgOsGwi2wmyBrgeZSxm5suEqmO/exec';
 const GAS_CLOUD_URL = DEFAULT_GAS_CLOUD_URL;
 
 // 4. 預設共享 API 金鑰池（不在公開儲存庫放明文金鑰，請於 App「使用者管理」新增並雲端同步）
 const SHARED_GEMINI_KEYS = [];
 const SHARED_GROQ_KEYS = [];
+const SHARED_OPENROUTER_KEYS = [];
+const SHARED_HF_KEYS = [];
+const SHARED_MISTRAL_KEYS = [];
+
+// 供 app-core.js / auth-sync.js 透過 window.* 讀取
+window.PRESET_ADMIN_EMAILS = PRESET_ADMIN_EMAILS;
+window.SHARED_GEMINI_KEYS = SHARED_GEMINI_KEYS;
+window.SHARED_GROQ_KEYS = SHARED_GROQ_KEYS;
+window.SHARED_OPENROUTER_KEYS = SHARED_OPENROUTER_KEYS;
+window.SHARED_HF_KEYS = SHARED_HF_KEYS;
+window.SHARED_MISTRAL_KEYS = SHARED_MISTRAL_KEYS;
 
 // 5. 系統核心提示詞（強制先開 App 再執行動作、防繞路真實路名導航、無星號純淨排版）
 const SYSTEM_PROMPT = [
@@ -30,32 +42,56 @@ const SYSTEM_PROMPT = [
 
 // 6. 自動遷移本機快取中的舊版 GAS 網址至最新網址
 (function migrateLegacyGasUrl() {
-  const OLD_GAS_URL = 'https://script.google.com/macros/s/AKfycbygVseJgShErbe7BYcp6uTnhKMhBDP6T1oAVd0QwfSznJnnAHNU702E85rd-D3PxRxR/exec';
+  const OLD_GAS_URLS = [
+    'https://script.google.com/macros/s/AKfycbygVseJgShErbe7BYcp6uTnhKMhBDP6T1oAVd0QwfSznJnnAHNU702E85rd-D3PxRxR/exec',
+    'https://script.google.com/macros/s/AKfycbxvcoBGIL4-qsd4VlHWg6ocMCoNH-fcpGCGaS_ChaEO1bn6M2NmpFcIQ8cch3Ynj-r1/exec',
+    'https://script.google.com/macros/s/AKfycbzNUS4eN_wNzolnBvu8trlbANKxuwdyRfbXS94Rdp1E4FGp4F9yjzupxQ7fepUVCjtT/exec'
+  ];
+  const OLD_GAS_TOKENS = [
+    'AKfycbygVseJgShErbe7BYcp6uTnhKMhBDP6T1oAVd0QwfSznJnnAHNU702E85rd-D3PxRxR',
+    'AKfycbxvcoBGIL4-qsd4VlHWg6ocMCoNH-fcpGCGaS_ChaEO1bn6M2NmpFcIQ8cch3Ynj-r1',
+    'AKfycbzNUS4eN_wNzolnBvu8trlbANKxuwdyRfbXS94Rdp1E4FGp4F9yjzupxQ7fepUVCjtT'
+  ];
+
+  function isOldUrl(url) {
+    if (!url) return true;
+    for (let i = 0; i < OLD_GAS_TOKENS.length; i++) {
+      if (url.indexOf(OLD_GAS_TOKENS[i]) !== -1) return true;
+    }
+    return false;
+  }
 
   try {
     const savedUrl = (localStorage.getItem('kashin_cloud_sync_url') || '').trim();
-    if (!savedUrl || savedUrl === OLD_GAS_URL || savedUrl.indexOf('AKfycbygVseJgShErbe7BYcp6uTnhKMhBDP6T1oAVd0QwfSznJnnAHNU702E85rd-D3PxRxR') !== -1) {
+    if (isOldUrl(savedUrl)) {
       localStorage.setItem('kashin_cloud_sync_url', DEFAULT_GAS_CLOUD_URL);
+    }
+    const savedGlobalUrl = (localStorage.getItem('kashin_global_cloud_url') || '').trim();
+    if (savedGlobalUrl && isOldUrl(savedGlobalUrl)) {
+      localStorage.removeItem('kashin_global_cloud_url');
     }
 
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (key && key.indexOf('kashin_vault_') === 0) {
-        const raw = localStorage.getItem(key);
-        if (raw && raw.indexOf(OLD_GAS_URL) !== -1) {
-          localStorage.setItem(key, raw.split(OLD_GAS_URL).join(DEFAULT_GAS_CLOUD_URL));
+        let raw = localStorage.getItem(key);
+        if (!raw) continue;
+        let changed = false;
+        for (let j = 0; j < OLD_GAS_URLS.length; j++) {
+          if (raw.indexOf(OLD_GAS_URLS[j]) !== -1) {
+            raw = raw.split(OLD_GAS_URLS[j]).join(DEFAULT_GAS_CLOUD_URL);
+            changed = true;
+          }
         }
+        if (changed) localStorage.setItem(key, raw);
       }
     }
   } catch (e) {}
 
   document.addEventListener('DOMContentLoaded', function () {
     const urlInput = document.getElementById('cloud-sync-url-input');
-    if (urlInput) {
-      const currentVal = (urlInput.value || '').trim();
-      if (!currentVal || currentVal === OLD_GAS_URL) {
-        urlInput.value = DEFAULT_GAS_CLOUD_URL;
-      }
+    if (urlInput && isOldUrl((urlInput.value || '').trim())) {
+      urlInput.value = DEFAULT_GAS_CLOUD_URL;
     }
   }, { once: true });
 })();
