@@ -7,6 +7,16 @@
   var GLOBAL_KEYS_STORAGE_KEY = 'kashin_global_shared_keys';
   var ID_TOKEN_STORAGE_KEY = 'kashin_google_id_token';
 
+  var GOOGLE_ISSUERS = {
+    'accounts.google.com': true,
+    'https://accounts.google.com': true
+  };
+
+  /* 記憶體備援（防止無痕模式／WebView／localStorage 配額滿時遺失 ID Token） */
+  var memoryIdToken = '';
+  var idTokenStorageFailed = false;
+  var lastTokenInvalidReason = '';
+
   function getPresetAdminEmails() {
     var src = [];
     if (typeof PRESET_ADMIN_EMAILS !== 'undefined' && Array.isArray(PRESET_ADMIN_EMAILS)) {
@@ -51,53 +61,272 @@
   }
 
   /* =====================================================================
-     Google Identity Services ID Token 本機暫存與過期檢查
+     Google Identity Services ID Token 解析、驗證、暫存與過期檢查
      ===================================================================== */
+  function normalizeRawToken(raw) {
+    if (raw && typeof raw === 'object' && typeof raw.credential === 'string') {
+      raw = raw.credential;
+    }
+    if (typeof raw !== 'string') return '';
+    var s = raw.trim();
+    if (!s || s === 'null' || s === 'undefined') return '';
+    s = s.replace(/^Bearer\s+/i, '').trim();
+    return s;
+  }
+
   function decodeJwtPayload(token) {
     try {
-      var parts = String(token || '').split('.');
-      if (parts.length !== 3) return null;
+      var clean = normalizeRawToken(token);
+      if (!clean) return null;
+      var parts = clean.split('.');
+      if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return null;
       var base64Url = parts[1];
       var base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
       var pad = base64.length % 4;
+      if (pad === 1) return null;
       if (pad) base64 += new Array(5 - pad).join('=');
-      var jsonPayload = decodeURIComponent(atob(base64).split('').map(function (c) {
-        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-      }).join(''));
-      return JSON.parse(jsonPayload);
+
+      var binary = atob(base64);
+      var jsonPayload = '';
+      if (typeof TextDecoder === 'function') {
+        var bytes = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        jsonPayload = new TextDecoder('utf-8').decode(bytes);
+      } else {
+        jsonPayload = decodeURIComponent(binary.split('').map(function (c) {
+          return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+        }).join(''));
+      }
+
+      var parsed = JSON.parse(jsonPayload);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+      return parsed;
     } catch (e) {
       return null;
     }
   }
 
-  function isIdTokenExpired(token, skewSec) {
-    var payload = decodeJwtPayload(token);
-    if (!payload || !payload.exp) return true;
-    var nowSec = Math.floor(Date.now() / 1000);
-    return Number(payload.exp) <= (nowSec + (Number(skewSec) || 30));
+  function getExpSeconds(payload) {
+    if (!payload) return 0;
+    var exp = Number(payload.exp);
+    if (!isFinite(exp) || exp <= 0) return 0;
+    if (exp > 1e12) exp = Math.floor(exp / 1000);
+    return exp;
   }
 
-  function getIdToken() {
+  function resolveSkewSec(skewSec) {
+    if (skewSec === undefined || skewSec === null || skewSec === '') return 30;
+    var n = Number(skewSec);
+    if (!isFinite(n) || n < 0) return 30;
+    return n;
+  }
+
+  function isIdTokenExpired(token, skewSec) {
+    var payload = decodeJwtPayload(token);
+    var exp = getExpSeconds(payload);
+    if (!exp) return true;
+    var nowSec = Math.floor(Date.now() / 1000);
+    return exp <= (nowSec + resolveSkewSec(skewSec));
+  }
+
+  function inspectIdToken(token, opts) {
+    var options = (opts && typeof opts === 'object') ? opts : {};
+    var clean = normalizeRawToken(token);
+    if (!clean) {
+      return { valid: false, reason: 'missing', token: '', payload: null, email: '', exp: 0, remainingSec: 0 };
+    }
+
+    var payload = decodeJwtPayload(clean);
+    if (!payload) {
+      return { valid: false, reason: 'malformed', token: '', payload: null, email: '', exp: 0, remainingSec: 0 };
+    }
+
+    if (payload.iss && !GOOGLE_ISSUERS[String(payload.iss).trim()]) {
+      return { valid: false, reason: 'wrong_issuer', token: '', payload: payload, email: cleanEmail(payload.email), exp: 0, remainingSec: 0 };
+    }
+
+    if (payload.email_verified === false || String(payload.email_verified).toLowerCase() === 'false') {
+      return { valid: false, reason: 'unverified_email', token: '', payload: payload, email: cleanEmail(payload.email), exp: 0, remainingSec: 0 };
+    }
+
+    var expectedClientId = String(options.expectedClientId || '').trim();
+    if (expectedClientId && String(payload.aud || '').trim() !== expectedClientId) {
+      return { valid: false, reason: 'aud_mismatch', token: '', payload: payload, email: cleanEmail(payload.email), exp: 0, remainingSec: 0 };
+    }
+
+    var expectedEmail = cleanEmail(options.expectedEmail);
+    if (expectedEmail && cleanEmail(payload.email) !== expectedEmail) {
+      return { valid: false, reason: 'email_mismatch', token: '', payload: payload, email: cleanEmail(payload.email), exp: 0, remainingSec: 0 };
+    }
+
+    var exp = getExpSeconds(payload);
+    if (!exp) {
+      return { valid: false, reason: 'missing_exp', token: '', payload: payload, email: cleanEmail(payload.email), exp: 0, remainingSec: 0 };
+    }
+
+    var nowSec = Math.floor(Date.now() / 1000);
+    var remainingSec = Math.max(0, exp - nowSec);
+    var skew = resolveSkewSec(options.skewSec);
+
+    if (!options.allowExpired && exp <= (nowSec + skew)) {
+      return { valid: false, reason: 'expired', token: '', payload: payload, email: cleanEmail(payload.email), exp: exp, remainingSec: 0 };
+    }
+
+    return {
+      valid: true,
+      reason: 'ok',
+      token: clean,
+      payload: payload,
+      email: cleanEmail(payload.email),
+      exp: exp,
+      remainingSec: remainingSec
+    };
+  }
+
+  function isIdTokenValid(token, opts) {
+    return inspectIdToken(token, opts).valid;
+  }
+
+  function readStoredRawToken() {
+    if (idTokenStorageFailed) return memoryIdToken;
     try {
-      return String(localStorage.getItem(ID_TOKEN_STORAGE_KEY) || '').trim();
+      var val = localStorage.getItem(ID_TOKEN_STORAGE_KEY);
+      if (val === null || val === undefined) {
+        memoryIdToken = '';
+        return '';
+      }
+      var trimmed = normalizeRawToken(val);
+      memoryIdToken = trimmed;
+      return trimmed;
     } catch (e) {
-      return '';
+      idTokenStorageFailed = true;
+      return memoryIdToken;
     }
   }
 
-  function setIdToken(token) {
-    var clean = String(token || '').trim();
-    if (!clean) return clearIdToken();
-    try {
-      localStorage.setItem(ID_TOKEN_STORAGE_KEY, clean);
-    } catch (e) {}
+  function getRawIdToken() {
+    return readStoredRawToken();
   }
 
-  function clearIdToken() {
+  function getIdToken(opts) {
+    var options = (opts && typeof opts === 'object') ? opts : {};
+    var raw = readStoredRawToken();
+    if (!raw) return '';
+
+    var check = inspectIdToken(raw, {
+      skewSec: options.skewSec,
+      allowExpired: Boolean(options.allowExpired),
+      expectedEmail: options.expectedEmail,
+      expectedClientId: options.expectedClientId
+    });
+
+    if (!check.valid) {
+      if (
+        check.reason === 'malformed' ||
+        check.reason === 'wrong_issuer' ||
+        check.reason === 'unverified_email' ||
+        check.reason === 'missing_exp' ||
+        check.reason === 'expired'
+      ) {
+        clearIdToken(check.reason);
+      }
+      return '';
+    }
+
+    lastTokenInvalidReason = '';
+    return check.token;
+  }
+
+  function getIdTokenEmail() {
+    var raw = readStoredRawToken();
+    if (!raw) return '';
+    var payload = decodeJwtPayload(raw);
+    return payload ? cleanEmail(payload.email) : '';
+  }
+
+  function getIdTokenStatus(opts) {
+    var options = (opts && typeof opts === 'object') ? opts : {};
+    var raw = readStoredRawToken();
+    if (!raw) {
+      return {
+        valid: false,
+        reason: lastTokenInvalidReason || 'missing',
+        email: '',
+        exp: 0,
+        remainingSec: 0
+      };
+    }
+    var check = inspectIdToken(raw, options);
+    return {
+      valid: check.valid,
+      reason: check.reason,
+      email: check.email,
+      exp: check.exp,
+      remainingSec: check.remainingSec
+    };
+  }
+
+  function setIdToken(token, opts) {
+    var options = (opts && typeof opts === 'object') ? opts : {};
+    var clean = normalizeRawToken(token);
+    if (!clean) {
+      clearIdToken('missing');
+      return false;
+    }
+
+    var check = inspectIdToken(clean, {
+      skewSec: options.skewSec !== undefined ? options.skewSec : 0,
+      allowExpired: Boolean(options.allowExpired),
+      expectedEmail: options.expectedEmail,
+      expectedClientId: options.expectedClientId
+    });
+
+    if (!check.valid) {
+      if (check.reason === 'expired') {
+        console.warn('[KashinAuth] 拒絕寫入已過期的 Google ID Token（請檢查裝置系統時間是否正確）');
+      } else {
+        console.warn('[KashinAuth] 拒絕寫入無效的 Google ID Token，原因：' + check.reason);
+      }
+      clearIdToken(check.reason);
+      return false;
+    }
+
+    lastTokenInvalidReason = '';
+    memoryIdToken = check.token;
+    try {
+      localStorage.setItem(ID_TOKEN_STORAGE_KEY, check.token);
+      idTokenStorageFailed = false;
+    } catch (e) {
+      idTokenStorageFailed = true;
+      try { localStorage.removeItem(ID_TOKEN_STORAGE_KEY); } catch (e2) {}
+      console.warn('[KashinAuth] localStorage 無法寫入 ID Token，改用本次工作階段記憶體保存');
+    }
+    return true;
+  }
+
+  function clearIdToken(reason) {
+    memoryIdToken = '';
+    idTokenStorageFailed = false;
+    lastTokenInvalidReason = (typeof reason === 'string') ? reason : '';
     try {
       localStorage.removeItem(ID_TOKEN_STORAGE_KEY);
     } catch (e) {}
   }
+
+  /* 跨分頁同步 ID Token 異動（例如他頁登出或更新憑證） */
+  try {
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('storage', function (ev) {
+        if (!ev || ev.key !== ID_TOKEN_STORAGE_KEY) return;
+        var nextVal = normalizeRawToken(ev.newValue || '');
+        memoryIdToken = nextVal;
+        idTokenStorageFailed = false;
+        lastTokenInvalidReason = nextVal ? '' : 'cleared_other_tab';
+      });
+    }
+  } catch (e) {}
 
   /* =====================================================================
      權限註冊表正規化與事件時間墓碑合併
@@ -413,6 +642,11 @@
       localStorage.removeItem('kashin_vault_' + em);
       localStorage.removeItem('kashin_profiles_' + em);
     } catch (e) {}
+    var raw = readStoredRawToken();
+    var payload = raw ? decodeJwtPayload(raw) : null;
+    if (payload && cleanEmail(payload.email) === em) {
+      clearIdToken('vault_deleted');
+    }
   }
 
   /* 舊版模組相容層（供未更動之其他腳本呼叫） */
@@ -502,7 +736,12 @@
     cleanEmail: cleanEmail,
     decodeJwtPayload: decodeJwtPayload,
     isIdTokenExpired: isIdTokenExpired,
+    inspectIdToken: inspectIdToken,
+    isIdTokenValid: isIdTokenValid,
+    getRawIdToken: getRawIdToken,
     getIdToken: getIdToken,
+    getIdTokenEmail: getIdTokenEmail,
+    getIdTokenStatus: getIdTokenStatus,
     setIdToken: setIdToken,
     clearIdToken: clearIdToken,
     normalizeRegistry: normalizeRegistry,
