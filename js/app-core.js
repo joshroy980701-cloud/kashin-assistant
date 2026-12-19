@@ -1,4 +1,4 @@
-/* Kashin Assistant - 核心狀態、權限閘道與審核流程、雲端全資料同步、多供應商金鑰池 CRUD（v1264） */
+/* Kashin Assistant - 核心狀態、權限閘道與審核流程、雲端全資料同步、多供應商金鑰池 CRUD（v1267） */
 (function () {
   'use strict';
 
@@ -22,6 +22,12 @@
   var lastVisibilityCheckTs = 0;
   var armedRevokeEmail = '';
   var armedRevokeTimer = null;
+  var memorySession = null;
+  var gsiInitializedClientId = '';
+  var gsiPollTimer = null;
+  var gsiPollAttempts = 0;
+  var lastReauthPromptTs = 0;
+  var lastAuthToastTs = 0;
 
   var OUTLINE_MIC_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><path d="M12 17v4M8 21h8"></path></svg>';
   var OUTLINE_STOP_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>';
@@ -324,34 +330,156 @@
     return resolved;
   }
 
-  /* JWT 與工作階段管理（保留未過期 idToken 供後端驗證） */
-  function decodeJwtPayload(token) {
-    try {
-      if (!token || typeof token !== 'string') return null;
-      var parts = token.split('.');
-      if (parts.length !== 3) return null;
-      var base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-      while (base64.length % 4) { base64 += '='; }
-      var jsonPayload = decodeURIComponent(atob(base64).split('').map(function (c) {
-        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-      }).join(''));
-      return JSON.parse(jsonPayload);
-    } catch (e) { return null; }
+  /* JWT 與工作階段管理（嚴格校驗 idToken、保留記憶體備援與失效清除機制） */
+  function getGoogleClientId() {
+    var cid = '';
+    if (typeof DEFAULT_GOOGLE_CLIENT_ID !== 'undefined' && DEFAULT_GOOGLE_CLIENT_ID) {
+      cid = String(DEFAULT_GOOGLE_CLIENT_ID).trim();
+    } else if (typeof window.DEFAULT_GOOGLE_CLIENT_ID === 'string' && window.DEFAULT_GOOGLE_CLIENT_ID.trim()) {
+      cid = window.DEFAULT_GOOGLE_CLIENT_ID.trim();
+    } else if (typeof GOOGLE_CLIENT_ID !== 'undefined' && GOOGLE_CLIENT_ID) {
+      cid = String(GOOGLE_CLIENT_ID).trim();
+    } else if (typeof window.GOOGLE_CLIENT_ID === 'string' && window.GOOGLE_CLIENT_ID.trim()) {
+      cid = window.GOOGLE_CLIENT_ID.trim();
+    }
+    if (!cid || cid.indexOf('YOUR_GOOGLE_CLIENT_ID') !== -1) return '';
+    return cid;
   }
 
-  function isJwtUnexpired(token) {
-    if (!token || typeof token !== 'string' || token.split('.').length !== 3) return false;
-    var payload = decodeJwtPayload(token);
-    if (!payload) return false;
-    if (typeof payload.exp === 'number') {
-      return (payload.exp * 1000) > (Date.now() + 30000);
+  function normalizeRawToken(raw) {
+    if (!raw) return '';
+    if (typeof raw === 'object' && typeof raw.credential === 'string') {
+      raw = raw.credential;
     }
-    return true;
+    if (typeof raw !== 'string') return '';
+    var s = raw.trim().replace(/^Bearer\s+/i, '').trim();
+    if (!s || s === 'null' || s === 'undefined') return '';
+    return s;
+  }
+
+  function decodeJwtPayload(token) {
+    var clean = normalizeRawToken(token);
+    if (!clean) return null;
+    if (Auth && typeof Auth.decodeJwtPayload === 'function') {
+      var authDecoded = Auth.decodeJwtPayload(clean);
+      if (authDecoded && typeof authDecoded === 'object' && !Array.isArray(authDecoded)) {
+        return authDecoded;
+      }
+      return null;
+    }
+    try {
+      var parts = clean.split('.');
+      if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return null;
+      var base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      var pad = base64.length % 4;
+      if (pad === 1) return null;
+      if (pad > 0) base64 += new Array(5 - pad).join('=');
+      var bin = atob(base64);
+      var jsonPayload = '';
+      if (typeof TextDecoder !== 'undefined') {
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        jsonPayload = new TextDecoder('utf-8').decode(bytes);
+      } else {
+        jsonPayload = decodeURIComponent(bin.split('').map(function (c) {
+          return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+        }).join(''));
+      }
+      var obj = JSON.parse(jsonPayload);
+      return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function isJwtUnexpired(token, skewSec) {
+    var clean = normalizeRawToken(token);
+    if (!clean) return false;
+    var skew = (typeof skewSec === 'number' && isFinite(skewSec)) ? skewSec : 30;
+    var payload = decodeJwtPayload(clean);
+    if (!payload) return false;
+    if (payload.exp === undefined || payload.exp === null || payload.exp === '') return false;
+    var expNum = Number(payload.exp);
+    if (!isFinite(expNum) || expNum <= 0) return false;
+    var expMs = expNum > 1e12 ? expNum : (expNum * 1000);
+    return expMs > (Date.now() + skew * 1000);
+  }
+
+  function inspectTokenForEmail(token, expectedEmail) {
+    var clean = normalizeRawToken(token);
+    var targetEmail = String(expectedEmail || '').trim().toLowerCase();
+    var clientId = getGoogleClientId();
+    if (!clean) return { ok: false, reason: 'missing', payload: null };
+
+    if (Auth && typeof Auth.inspectIdToken === 'function') {
+      return Auth.inspectIdToken(clean, {
+        expectedEmail: targetEmail,
+        expectedClientId: clientId,
+        skewSec: 30
+      });
+    }
+
+    var payload = decodeJwtPayload(clean);
+    if (!payload) return { ok: false, reason: 'malformed', payload: null };
+    if (payload.iss && payload.iss !== 'accounts.google.com' && payload.iss !== 'https://accounts.google.com') {
+      return { ok: false, reason: 'invalid_issuer', payload: payload };
+    }
+    if (payload.email_verified === false || payload.email_verified === 'false') {
+      return { ok: false, reason: 'unverified_email', payload: payload };
+    }
+    if (clientId && payload.aud && String(payload.aud).trim() !== clientId) {
+      return { ok: false, reason: 'aud_mismatch', payload: payload };
+    }
+    if (!isJwtUnexpired(clean, 30)) {
+      return { ok: false, reason: 'expired', payload: payload };
+    }
+    if (targetEmail) {
+      if (!payload.email || String(payload.email).trim().toLowerCase() !== targetEmail) {
+        return { ok: false, reason: 'email_mismatch', payload: payload };
+      }
+    }
+    return { ok: true, reason: 'ok', payload: payload };
+  }
+
+  function isValidTokenForEmail(token, expectedEmail) {
+    return inspectTokenForEmail(token, expectedEmail).ok;
+  }
+
+  function formatAuthReasonZh(reason) {
+    if (reason === 'expired') return '憑證已過期（若剛登入即失效，請確認裝置日期與時間是否自動校時）';
+    if (reason === 'aud_mismatch') return 'Google Client ID 與憑證不符（aud mismatch）';
+    if (reason === 'unverified_email') return '此 Google 帳號信箱尚未驗證';
+    if (reason === 'invalid_issuer') return '憑證發行來源異常';
+    if (reason === 'email_mismatch') return '憑證帳號與目前登入信箱不一致';
+    if (reason === 'malformed') return '憑證格式損毀或無效';
+    return '尚未取得有效的 Google 登入憑證';
+  }
+
+  function isMissingAuthError(msg, rawResp) {
+    var code = rawResp && rawResp.code ? String(rawResp.code).toUpperCase() : '';
+    if (code === 'AUTH_REQUIRED' || code === 'INVALID_ID_TOKEN' || code === 'TOKEN_EXPIRED' || code === 'MISSING_TOKEN') {
+      return true;
+    }
+    return /Google\s*登入憑證|id[_\s]?Token|憑證已過期|憑證無效|尚未提供.*憑證|invalid\s*token|token\s*expired|missing.*token|aud\s*mismatch|tokeninfo|未登入|需重新登入/i.test(String(msg || ''));
+  }
+
+  function readRawStoredTokenForEmail(email) {
+    if (!Auth || typeof Auth.getIdToken !== 'function') return '';
+    var raw = normalizeRawToken(Auth.getIdToken({
+      expectedEmail: email || '',
+      expectedClientId: getGoogleClientId(),
+      skewSec: 30
+    }));
+    if (raw && isValidTokenForEmail(raw, email)) return raw;
+    return '';
   }
 
   function resolveActiveEmail() {
     if (window.currentUser && window.currentUser.email) {
       return String(window.currentUser.email).trim().toLowerCase();
+    }
+    if (memorySession && memorySession.email) {
+      return String(memorySession.email).trim().toLowerCase();
     }
     try {
       var saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
@@ -361,33 +489,28 @@
   }
 
   function getSavedSession() {
+    var saved = null;
     try {
-      var saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
-      if (saved && saved.email) {
-        var out = {
-          email: String(saved.email).trim().toLowerCase(),
-          name: saved.name || String(saved.email).split('@')[0],
-          picture: saved.picture || '4893.png'
-        };
-        if (saved.idToken && isJwtUnexpired(saved.idToken)) {
-          out.idToken = saved.idToken;
-        }
-        return out;
-      }
+      saved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
     } catch (e) {}
-    return null;
-  }
+    if ((!saved || !saved.email) && memorySession && memorySession.email) {
+      saved = memorySession;
+    }
+    if (!saved || !saved.email) return null;
 
-  function isValidTokenForEmail(token, expectedEmail) {
-    if (!token || !isJwtUnexpired(token)) return false;
-    if (!expectedEmail) return true;
-    var payload = decodeJwtPayload(token);
-    if (!payload || !payload.email) return false;
-    return String(payload.email).trim().toLowerCase() === String(expectedEmail).trim().toLowerCase();
-  }
-
-  function isMissingAuthError(msg) {
-    return /Google\s*登入憑證|idToken|憑證已過期|尚未提供.*憑證/i.test(String(msg || ''));
+    var cleanEmail = String(saved.email).trim().toLowerCase();
+    var out = {
+      email: cleanEmail,
+      name: saved.name || cleanEmail.split('@')[0],
+      picture: saved.picture || '4893.png'
+    };
+    if (saved.idToken && isValidTokenForEmail(saved.idToken, cleanEmail)) {
+      out.idToken = normalizeRawToken(saved.idToken);
+    } else if (!saved.clearToken) {
+      var authToken = readRawStoredTokenForEmail(cleanEmail);
+      if (authToken) out.idToken = authToken;
+    }
+    return out;
   }
 
   function getActiveIdToken(expectedEmail) {
@@ -396,17 +519,21 @@
       return '';
     }
     if (window.currentUser && window.currentUser.idToken && isValidTokenForEmail(window.currentUser.idToken, targetEmail)) {
-      return window.currentUser.idToken;
+      return normalizeRawToken(window.currentUser.idToken);
+    }
+    var authStored = readRawStoredTokenForEmail(targetEmail);
+    if (authStored) {
+      if (window.currentUser && String(window.currentUser.email || '').trim().toLowerCase() === targetEmail && !window.currentUser.clearToken) {
+        window.currentUser.idToken = authStored;
+      }
+      return authStored;
     }
     var saved = getSavedSession();
     if (saved && saved.idToken && isValidTokenForEmail(saved.idToken, targetEmail)) {
-      return saved.idToken;
-    }
-    if (Auth && typeof Auth.getIdToken === 'function') {
-      var stored = Auth.getIdToken();
-      if (stored && isValidTokenForEmail(stored, targetEmail)) {
-        return stored;
+      if (window.currentUser && String(window.currentUser.email || '').trim().toLowerCase() === targetEmail && !window.currentUser.clearToken) {
+        window.currentUser.idToken = saved.idToken;
       }
+      return saved.idToken;
     }
     return '';
   }
@@ -424,13 +551,14 @@
 
   function saveMinimalSession(profile) {
     if (!profile || !profile.email) return;
+    var cleanEmail = String(profile.email).trim().toLowerCase();
     var clean = {
-      email: String(profile.email).trim().toLowerCase(),
-      name: profile.name || String(profile.email).split('@')[0],
+      email: cleanEmail,
+      name: profile.name || cleanEmail.split('@')[0],
       picture: profile.picture || '4893.png'
     };
     var isSameCurrentUser = Boolean(
-      window.currentUser && String(window.currentUser.email || '').trim().toLowerCase() === clean.email
+      window.currentUser && String(window.currentUser.email || '').trim().toLowerCase() === cleanEmail
     );
 
     if (profile.clearToken) {
@@ -438,33 +566,131 @@
         delete window.currentUser.idToken;
         window.currentUser.clearToken = true;
       }
-      if (Auth && typeof Auth.clearIdToken === 'function') Auth.clearIdToken();
+      if (Auth && typeof Auth.clearIdToken === 'function') Auth.clearIdToken('fallback_login');
+      memorySession = Object.assign({}, clean, { clearToken: true });
       try { localStorage.setItem('kashin_google_session', JSON.stringify(clean)); } catch (e) {}
       return;
     }
 
-    var candidateToken = profile.idToken || '';
+    var candidateToken = normalizeRawToken(profile.idToken);
     if (!candidateToken && isSameCurrentUser && !window.currentUser.clearToken) {
-      candidateToken = window.currentUser.idToken || '';
+      candidateToken = normalizeRawToken(window.currentUser.idToken);
     }
     if (!candidateToken) {
       var prev = getSavedSession();
-      if (prev && prev.email === clean.email && prev.idToken) candidateToken = prev.idToken;
+      if (prev && prev.email === cleanEmail && prev.idToken) {
+        candidateToken = normalizeRawToken(prev.idToken);
+      }
     }
-    if (isValidTokenForEmail(candidateToken, clean.email)) {
+    if (!candidateToken) {
+      candidateToken = readRawStoredTokenForEmail(cleanEmail);
+    }
+
+    if (candidateToken && isValidTokenForEmail(candidateToken, cleanEmail)) {
       clean.idToken = candidateToken;
       if (isSameCurrentUser) {
         delete window.currentUser.clearToken;
         window.currentUser.idToken = candidateToken;
       }
-      if (Auth && typeof Auth.setIdToken === 'function') Auth.setIdToken(candidateToken);
+      if (Auth && typeof Auth.setIdToken === 'function') {
+        Auth.setIdToken(candidateToken, {
+          expectedEmail: cleanEmail,
+          expectedClientId: getGoogleClientId()
+        });
+      }
+      memorySession = Object.assign({}, clean);
     } else {
       if (isSameCurrentUser) {
         delete window.currentUser.idToken;
       }
-      if (Auth && typeof Auth.clearIdToken === 'function') Auth.clearIdToken();
+      if (Auth && typeof Auth.clearIdToken === 'function') {
+        Auth.clearIdToken('invalid_or_missing');
+      }
+      memorySession = Object.assign({}, clean);
     }
     try { localStorage.setItem('kashin_google_session', JSON.stringify(clean)); } catch (e) {}
+  }
+
+  function clearRejectedToken(targetEmail, sentToken, reason) {
+    var cleanEmail = String(targetEmail || resolveActiveEmail() || '').trim().toLowerCase();
+    var sent = normalizeRawToken(sentToken);
+    if (!sent) return;
+
+    if (window.currentUser && String(window.currentUser.email || '').trim().toLowerCase() === cleanEmail) {
+      if (normalizeRawToken(window.currentUser.idToken) === sent) {
+        delete window.currentUser.idToken;
+      }
+    }
+    if (memorySession && memorySession.email === cleanEmail && normalizeRawToken(memorySession.idToken) === sent) {
+      delete memorySession.idToken;
+    }
+    try {
+      var rawSaved = JSON.parse(localStorage.getItem('kashin_google_session') || 'null');
+      if (rawSaved && String(rawSaved.email || '').trim().toLowerCase() === cleanEmail && normalizeRawToken(rawSaved.idToken) === sent) {
+        delete rawSaved.idToken;
+        localStorage.setItem('kashin_google_session', JSON.stringify(rawSaved));
+      }
+    } catch (e) {}
+    if (Auth && typeof Auth.clearIdToken === 'function') {
+      var currentStored = normalizeRawToken(Auth.getIdToken && Auth.getIdToken());
+      if (!currentStored || currentStored === sent) {
+        Auth.clearIdToken(reason || 'server_rejected');
+      }
+    }
+  }
+
+  function updateRegisterReauthHint(email) {
+    var regEl = document.getElementById('register-screen');
+    var banner = document.getElementById('reg-status-banner');
+    if (!regEl || !banner || !banner.parentNode) return;
+
+    var wrap = document.getElementById('reg-reauth-wrap');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'reg-reauth-wrap';
+      wrap.style.cssText = 'display:none;margin:10px 0 6px;text-align:center;';
+      var note = document.createElement('div');
+      note.style.cssText = 'font-size:12px;color:#fcd34d;margin-bottom:6px;';
+      note.textContent = 'Google 登入憑證已過期或缺失，請重新驗證後再送出申請或檢查狀態';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pill-btn compact-pill primary-btn';
+      btn.textContent = '重新驗證 Google 登入';
+      btn.addEventListener('click', function () {
+        if (typeof window.refreshGoogleIdToken === 'function') {
+          window.refreshGoogleIdToken();
+        }
+      });
+      wrap.appendChild(note);
+      wrap.appendChild(btn);
+      banner.parentNode.insertBefore(wrap, banner.nextSibling);
+    }
+
+    var activeEmail = String(email || resolveActiveEmail() || '').trim().toLowerCase();
+    var hasValidToken = Boolean(activeEmail && getActiveIdToken(activeEmail));
+    wrap.style.display = (activeEmail && !hasValidToken) ? 'block' : 'none';
+  }
+
+  function handleAuthErrorFromServer(errMsg, targetEmail, sentToken, opts) {
+    var options = opts || {};
+    if (sentToken) {
+      clearRejectedToken(targetEmail, sentToken, 'server_rejected');
+    }
+    var badge = document.getElementById('sync-status-badge');
+    if (badge && !options.skipBadge) {
+      badge.textContent = '狀態：請重新以 Google 登入（憑證缺失或已過期）';
+    }
+    updateRegisterReauthHint(targetEmail);
+    if (!options.silent) {
+      var now = Date.now();
+      if (now - lastAuthToastTs > 8000) {
+        lastAuthToastTs = now;
+        window.showToast('Google 登入憑證無效或已過期，請重新以 Google 登入以恢復雲端同步');
+      }
+      if (!(window.currentUser && window.currentUser.clearToken) && typeof window.promptGoogleReauth === 'function') {
+        window.promptGoogleReauth({ silent: true });
+      }
+    }
   }
 
   /* 金鑰解析與多供應商池管理 */
@@ -974,11 +1200,13 @@
     return true;
   }
 
-  async function pullRemoteRegistryAndKeys(targetEmail) {
+  async function pullRemoteRegistryAndKeys(targetEmail, options) {
+    var opts = options || {};
     var gasUrl = getGasUrl();
     if (!gasUrl) return { ok: false, error: '未設定 GAS 網址' };
     try {
       var reqBody = attachAuthFields({ action: 'pull', email: targetEmail || '' });
+      var sentToken = reqBody.idToken || '';
       var res = await fetchWithTimeout(gasUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -1003,7 +1231,14 @@
         return { ok: true, raw: raw, payload: payload };
       }
       var errMsg = (raw && raw.error) ? raw.error : '雲端回傳空資料';
-      return { ok: false, error: errMsg, needReauth: isMissingAuthError(errMsg) };
+      var needReauth = isMissingAuthError(errMsg, raw);
+      if (needReauth) {
+        handleAuthErrorFromServer(errMsg, targetEmail, sentToken, {
+          silent: Boolean(opts.silentAuthError),
+          skipBadge: Boolean(opts.registryOnly)
+        });
+      }
+      return { ok: false, error: errMsg, needReauth: needReauth };
     } catch (err) {
       return { ok: false, error: String(err && err.message ? err.message : err) };
     }
@@ -1088,7 +1323,10 @@
     if (!gasUrl) return;
     if (!opts.registryOnly && badge) badge.textContent = '狀態：正在從最新雲端網址拉取資料...';
 
-    var pullRes = await pullRemoteRegistryAndKeys(email);
+    var pullRes = await pullRemoteRegistryAndKeys(email, {
+      registryOnly: Boolean(opts.registryOnly),
+      silentAuthError: Boolean(opts.silentAuthError)
+    });
     if (!pullRes.ok) {
       var isAuthErr = Boolean(pullRes.needReauth || isMissingAuthError(pullRes.error));
       if (!opts.registryOnly && badge) {
@@ -1220,6 +1458,7 @@
         vault: vaultToUpload
       });
       attachAuthFields(bodyObj);
+      var sentPushToken = bodyObj.idToken || '';
 
       /* 僅管理員可同步共享金鑰與權限註冊表 */
       if (isCurrentUserAdmin()) {
@@ -1244,7 +1483,10 @@
         return true;
       }
       var errMsg = (data && data.error) ? data.error : '上傳失敗';
-      var isAuthErr = isMissingAuthError(errMsg);
+      var isAuthErr = isMissingAuthError(errMsg, data);
+      if (isAuthErr) {
+        handleAuthErrorFromServer(errMsg, email, sentPushToken, { silent: !notifyUser });
+      }
       if (badge) {
         badge.textContent = isAuthErr
           ? '狀態：僅存本機（請重新以 Google 登入以同步雲端）'
@@ -1290,6 +1532,7 @@
       payload.sharedKeys = getSharedKeysSnapshot();
     }
     attachAuthFields(payload);
+    var sentRegToken = payload.idToken || '';
 
     try {
       var res = await fetchWithTimeout(gasUrl, {
@@ -1298,7 +1541,12 @@
         body: JSON.stringify(payload)
       }, 12000);
       var data = await res.json();
-      return Boolean(data && data.ok);
+      if (data && data.ok) return true;
+      var errMsg = (data && data.error) ? data.error : '';
+      if (isMissingAuthError(errMsg, data)) {
+        handleAuthErrorFromServer(errMsg, payload.email, sentRegToken, { silent: false });
+      }
+      return false;
     } catch (e) {
       return false;
     }
@@ -1314,7 +1562,7 @@
     if (appEl) { appEl.classList.add('hidden'); appEl.style.display = 'none'; }
     if (regEl) { regEl.classList.add('hidden'); regEl.style.display = 'none'; }
     if (authEl) { authEl.classList.remove('hidden'); authEl.style.display = 'flex'; }
-    setTimeout(ensureGoogleSignInButtonRendered, 100);
+    waitAndRenderGoogleSignIn();
   }
   window.showAuth = showAuthScreen;
 
@@ -1364,6 +1612,7 @@
         if (formArea) formArea.classList.remove('hidden');
       }
     }
+    updateRegisterReauthHint(email);
 
     if (Auth.getPresetAdminEmails().length === 0) {
       var authMsg = document.getElementById('auth-status-msg');
@@ -1414,8 +1663,9 @@
 
     var gasUrl = getGasUrl();
     var synced = false;
+    var authFailed = false;
     if (gasUrl) {
-      /* 優先送專用 action: request_access；若舊版 Code.gs 不認得則回退 push（不送 sharedKeys） */
+      /* 優先送專用 action: request_access；若憑證失效立即中止，否則回退 push（不送 sharedKeys） */
       try {
         var r1Body = attachAuthFields({
           action: 'request_access',
@@ -1427,22 +1677,32 @@
           revokedUsers: db.revoked,
           registryUpdatedAt: db.updatedAt
         });
+        var sentReqToken = r1Body.idToken || '';
         var r1 = await fetchWithTimeout(gasUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(r1Body)
         }, 12000);
         var j1 = await r1.json().catch(function () { return null; });
-        if (j1 && j1.ok) synced = true;
+        if (j1 && j1.ok) {
+          synced = true;
+        } else if (j1 && isMissingAuthError(j1.error, j1)) {
+          authFailed = true;
+          handleAuthErrorFromServer(j1.error, saved.email, sentReqToken, { silent: false });
+        }
       } catch (e) {}
 
-      if (!synced) {
+      if (!synced && !authFailed) {
         synced = await pushRegistryOnlyToCloud({ action: 'push', email: saved.email }, { includeSharedKeys: false });
       }
     }
 
     showRegistrationScreen(saved);
-    window.showToast(synced ? '已傳送註冊請求給管理員！' : '已於本機建立申請（雲端同步失敗，請稍後重試）');
+    if (authFailed) {
+      window.showToast('Google 登入憑證已過期或缺失，請先點「重新驗證 Google 登入」後再送出');
+    } else {
+      window.showToast(synced ? '已傳送註冊請求給管理員！' : '已於本機建立申請（雲端同步失敗，請稍後重試）');
+    }
   };
   window.submitRegistrationRequest = window.submitAccessRequest;
 
@@ -1462,7 +1722,12 @@
     }
     showRegistrationScreen(saved);
     if (!res.ok) {
-      window.showToast('雲端連線失敗：' + res.error);
+      if (res.needReauth) {
+        updateRegisterReauthHint(saved.email);
+        window.showToast('Google 登入憑證已過期或缺失，請先點「重新驗證 Google 登入」');
+      } else {
+        window.showToast('雲端連線失敗：' + res.error);
+      }
     } else if (access.status === 'rejected') {
       window.showToast('管理員不同意此註冊請求（無法註冊）');
     } else if (access.status === 'revoked') {
@@ -1692,6 +1957,7 @@
     Auth.deleteUserLocalVault(target);
     var gasUrl = getGasUrl();
     var cloudRevoked = false;
+    var authFailed = false;
     if (gasUrl) {
       try {
         var revokeBody = attachAuthFields({
@@ -1704,16 +1970,22 @@
           revokedUsers: db.revoked,
           registryUpdatedAt: db.updatedAt
         });
+        var sentRevokeToken = revokeBody.idToken || '';
         var rvResp = await fetchWithTimeout(gasUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(revokeBody)
         }, 12000);
         var rvJson = await rvResp.json().catch(function () { return null; });
-        if (rvJson && rvJson.ok) cloudRevoked = true;
+        if (rvJson && rvJson.ok) {
+          cloudRevoked = true;
+        } else if (rvJson && isMissingAuthError(rvJson.error, rvJson)) {
+          authFailed = true;
+          handleAuthErrorFromServer(rvJson.error, resolveActiveEmail(), sentRevokeToken, { silent: false });
+        }
       } catch (e) {}
 
-      if (!cloudRevoked) {
+      if (!cloudRevoked && !authFailed) {
         try {
           var delBody = attachAuthFields({
             action: 'delete_account',
@@ -2034,7 +2306,7 @@
     };
     var activeToken = userObj.clearToken
       ? ''
-      : (isValidTokenForEmail(userObj.idToken, cleanEmail) ? userObj.idToken : getActiveIdToken(cleanEmail));
+      : (isValidTokenForEmail(userObj.idToken, cleanEmail) ? normalizeRawToken(userObj.idToken) : getActiveIdToken(cleanEmail));
     if (activeToken) sessionObj.idToken = activeToken;
     if (userObj.clearToken) sessionObj.clearToken = true;
 
@@ -2057,7 +2329,12 @@
     loadLocalVaultIntoState();
 
     if (!activeToken) {
-      window.showToast('缺少有效 Google 登入憑證，僅能檢視本機資料；請由頭像登出並重新點擊 Google 登入');
+      var badge = document.getElementById('sync-status-badge');
+      if (badge) badge.textContent = '狀態：缺少有效 Google 憑證（請重新登入以同步雲端）';
+      window.showToast('缺少有效 Google 登入憑證，僅能檢視本機資料；請重新以 Google 登入');
+      if (!userObj.clearToken) {
+        setTimeout(function () { window.promptGoogleReauth({ silent: true }); }, 600);
+      }
     }
 
     if (Auth.consumeAdminAutoOpenFlag(cleanEmail, access.record)) {
@@ -2065,7 +2342,7 @@
       window.showToast('歡迎管理員！已為您直接開啟使用者管理介面');
     }
 
-    window.pullCloudVaultAndRender(false);
+    window.pullCloudVaultAndRender(false, { silentAuthError: !activeToken });
   };
   window.enterApp = function (email, name, picture) {
     window.enterMainWorkspace({ email: email, name: name, picture: picture });
@@ -2082,8 +2359,17 @@
     };
     if (profile && profile.clearToken) {
       userObj.clearToken = true;
-    } else if (profile && profile.idToken && isValidTokenForEmail(profile.idToken, cleanEmail)) {
-      userObj.idToken = profile.idToken;
+    } else if (profile && profile.idToken) {
+      var check = inspectTokenForEmail(profile.idToken, cleanEmail);
+      if (check.ok) {
+        userObj.idToken = normalizeRawToken(profile.idToken);
+      } else {
+        var authMsgErr = document.getElementById('auth-status-msg');
+        var msg = 'Google 登入憑證驗證失敗：' + formatAuthReasonZh(check.reason);
+        if (authMsgErr) authMsgErr.textContent = msg;
+        window.showToast(msg);
+        return;
+      }
     }
     saveMinimalSession(userObj);
 
@@ -2104,40 +2390,135 @@
     window.showToast((access.isAdmin ? '管理員' : '已授權使用者') + '已登入：' + cleanEmail);
   }
 
-  function ensureGoogleSignInButtonRendered() {
-    var btnContainer = document.getElementById('google-signin-btn');
-    if (!btnContainer || btnContainer.children.length > 0) return;
-    var clientId = (typeof DEFAULT_GOOGLE_CLIENT_ID !== 'undefined' && DEFAULT_GOOGLE_CLIENT_ID)
-      ? DEFAULT_GOOGLE_CLIENT_ID
-      : ((typeof GOOGLE_CLIENT_ID !== 'undefined') ? GOOGLE_CLIENT_ID : '');
-    if (!clientId || clientId.indexOf('YOUR_GOOGLE_CLIENT_ID') !== -1) return;
+  function handleGoogleCredentialResponse(resp) {
+    var credential = normalizeRawToken(resp && resp.credential);
+    var check = inspectTokenForEmail(credential, '');
+    if (!check.ok || !check.payload || !check.payload.email) {
+      var errText = 'Google 登入憑證驗證失敗：' + formatAuthReasonZh(check.reason);
+      var authMsg = document.getElementById('auth-status-msg');
+      if (authMsg) authMsg.textContent = errText;
+      window.showToast(errText);
+      return;
+    }
 
-    if (window.google && google.accounts && google.accounts.id) {
-      try {
-        google.accounts.id.initialize({
-          client_id: clientId,
-          callback: function (resp) {
-            var credential = resp && resp.credential ? String(resp.credential) : '';
-            var profile = decodeJwtPayload(credential);
-            if (profile && profile.email) {
-              completeSignInWithGate({
-                email: String(profile.email).toLowerCase(),
-                name: profile.name || profile.email.split('@')[0],
-                picture: profile.picture || '4893.png',
-                idToken: credential
-              });
-            }
-          }
-        });
-        google.accounts.id.renderButton(btnContainer, {
-          theme: 'filled_black',
-          size: 'large',
-          shape: 'pill',
-          width: 280
-        });
-      } catch (err) {}
+    var tokenEmail = String(check.payload.email).trim().toLowerCase();
+    var profile = {
+      email: tokenEmail,
+      name: check.payload.name || tokenEmail.split('@')[0],
+      picture: check.payload.picture || '4893.png',
+      idToken: credential
+    };
+
+    /* 若使用者已在主畫面且同帳號續期成功，直接更新憑證並重新同步，不中斷操作 */
+    var appEl = document.getElementById('app-screen');
+    var inApp = Boolean(appEl && !appEl.classList.contains('hidden') && appEl.style.display !== 'none');
+    var currentEmail = resolveActiveEmail();
+    if (inApp && currentEmail && currentEmail === tokenEmail) {
+      saveMinimalSession(profile);
+      if (window.currentUser) {
+        delete window.currentUser.clearToken;
+        window.currentUser.idToken = credential;
+      }
+      updateRegisterReauthHint(tokenEmail);
+      window.showToast('已更新 Google 登入憑證，正在恢復雲端同步...');
+      window.pullCloudVaultAndRender(false);
+      return;
+    }
+
+    /* 若使用者在註冊頁同帳號續期成功，直接刷新提示並留原地操作 */
+    var regEl = document.getElementById('register-screen');
+    var inReg = Boolean(regEl && !regEl.classList.contains('hidden') && regEl.style.display !== 'none');
+    if (inReg && currentEmail && currentEmail === tokenEmail) {
+      saveMinimalSession(profile);
+      updateRegisterReauthHint(tokenEmail);
+      window.showToast('已更新 Google 登入憑證，您現在可以送出申請或檢查狀態');
+      return;
+    }
+
+    completeSignInWithGate(profile);
+  }
+
+  function ensureGoogleGsiInitialized() {
+    var clientId = getGoogleClientId();
+    if (!clientId) return false;
+    if (!(window.google && google.accounts && google.accounts.id)) return false;
+    if (gsiInitializedClientId === clientId) return true;
+    try {
+      google.accounts.id.initialize({
+        client_id: clientId,
+        callback: handleGoogleCredentialResponse,
+        auto_select: false
+      });
+      gsiInitializedClientId = clientId;
+      return true;
+    } catch (err) {
+      if (window.console && console.warn) console.warn('[KashinAuth] GSI initialize failed:', err);
+      return false;
     }
   }
+
+  function ensureGoogleSignInButtonRendered() {
+    var btnContainer = document.getElementById('google-signin-btn');
+    if (!ensureGoogleGsiInitialized()) return false;
+    if (!btnContainer || btnContainer.children.length > 0) return true;
+    try {
+      google.accounts.id.renderButton(btnContainer, {
+        theme: 'filled_black',
+        size: 'large',
+        shape: 'pill',
+        width: 280
+      });
+      return true;
+    } catch (err) {
+      if (window.console && console.warn) console.warn('[KashinAuth] GSI renderButton failed:', err);
+      return false;
+    }
+  }
+
+  function waitAndRenderGoogleSignIn() {
+    if (ensureGoogleSignInButtonRendered()) return;
+    if (gsiPollTimer) return;
+    gsiPollAttempts = 0;
+    gsiPollTimer = setInterval(function () {
+      gsiPollAttempts++;
+      if (ensureGoogleSignInButtonRendered() || gsiPollAttempts >= 60) {
+        clearInterval(gsiPollTimer);
+        gsiPollTimer = null;
+      }
+    }, 250);
+  }
+
+  window.promptGoogleReauth = function (options) {
+    var opts = options || {};
+    var now = Date.now();
+    if (opts.silent && now - lastReauthPromptTs < 60000) return false;
+    lastReauthPromptTs = now;
+    if (!ensureGoogleGsiInitialized()) {
+      if (!opts.silent) {
+        window.showToast('Google 登入元件尚未載入完成，請由頭像登出後重試');
+      }
+      return false;
+    }
+    try {
+      google.accounts.id.prompt(function (notification) {
+        var skipped = notification && (
+          (typeof notification.isNotDisplayed === 'function' && notification.isNotDisplayed()) ||
+          (typeof notification.isSkippedMoment === 'function' && notification.isSkippedMoment())
+        );
+        if (skipped && !opts.silent) {
+          window.showToast('瀏覽器阻擋快速重新驗證，請由頭像登出並重新點擊 Google 登入按鈕');
+        }
+      });
+      return true;
+    } catch (err) {
+      if (window.console && console.warn) console.warn('[KashinAuth] GSI prompt failed:', err);
+      if (!opts.silent) window.showToast('無法開啟 Google 重新驗證，請登出後重新登入');
+      return false;
+    }
+  };
+  window.refreshGoogleIdToken = function () {
+    return window.promptGoogleReauth({ silent: false });
+  };
 
   window.handleFallbackEmailLogin = function () {
     var input = document.getElementById('fallback-email-input');
@@ -2342,9 +2723,30 @@
       return p.label + ':' + (state[p.stateKey] || []).length;
     }).join(', ');
     var roleTag = isCurrentUserAdmin() ? 'admin' : 'user';
-    var info = 'Kashin Assistant v1264 | 帳號: ' + (resolveActiveEmail() || 'guest')
+    var activeEmail = resolveActiveEmail();
+    var tokenInfo = 'no-token';
+    if (Auth && typeof Auth.getIdTokenStatus === 'function') {
+      var st = Auth.getIdTokenStatus({ expectedEmail: activeEmail, expectedClientId: getGoogleClientId() });
+      tokenInfo = st.hasToken
+        ? ('idToken(剩' + Math.max(0, Math.round((st.remainingSec || 0) / 60)) + '分)')
+        : ('no-token:' + (st.reason || 'missing'));
+    } else {
+      var diagTok = getActiveIdToken(activeEmail);
+      if (diagTok) {
+        var diagPayload = decodeJwtPayload(diagTok);
+        var expVal = diagPayload && Number(diagPayload.exp);
+        if (isFinite(expVal) && expVal > 0) {
+          var expMs = expVal > 1e12 ? expVal : (expVal * 1000);
+          var remMin = Math.max(0, Math.round((expMs - Date.now()) / 60000));
+          tokenInfo = 'idToken(剩' + remMin + '分)';
+        } else {
+          tokenInfo = 'idToken';
+        }
+      }
+    }
+    var info = 'Kashin Assistant v1267 | 帳號: ' + (activeEmail || 'guest')
       + ' | 身分: ' + roleTag
-      + ' | 憑證: ' + (getActiveIdToken() ? 'idToken' : 'no-token')
+      + ' | 憑證: ' + tokenInfo
       + ' | 對話: ' + state.messages.length
       + ' | 金鑰: ' + totalKeys + ' (' + breakdown + ')'
       + ' | 已刪黑名單: ' + state.removedKeys.length
@@ -2368,7 +2770,8 @@
       try { google.accounts.id.disableAutoSelect(); } catch (e) {}
     }
     localStorage.removeItem('kashin_google_session');
-    if (Auth && typeof Auth.clearIdToken === 'function') Auth.clearIdToken();
+    if (Auth && typeof Auth.clearIdToken === 'function') Auth.clearIdToken('logout');
+    memorySession = null;
     window.currentUser = null;
     clearInMemoryPersonalState();
     location.reload();
@@ -2410,6 +2813,12 @@
         }, 8000);
       } catch (err) {}
     }
+    if (window.google && google.accounts && google.accounts.id) {
+      try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+    }
+    if (Auth && typeof Auth.clearIdToken === 'function') Auth.clearIdToken('account_deleted');
+    memorySession = null;
+    window.currentUser = null;
     try {
       if (email) localStorage.removeItem('kashin_vault_' + email);
       var allKeys = [];
@@ -2439,7 +2848,12 @@
     normalizeUrl: normalizeUrl,
     getGasUrl: getGasUrl,
     resolveActiveEmail: resolveActiveEmail,
+    getGoogleClientId: getGoogleClientId,
+    decodeJwtPayload: decodeJwtPayload,
+    isJwtUnexpired: isJwtUnexpired,
+    isValidTokenForEmail: isValidTokenForEmail,
     getActiveIdToken: getActiveIdToken,
+    promptGoogleReauth: window.promptGoogleReauth,
     saveRemovedKeys: saveRemovedKeys,
     pruneRemovedKeysFromState: pruneRemovedKeysFromState,
     harvestAllAvailableKeys: harvestAllAvailableKeys,
@@ -2525,21 +2939,39 @@
       });
     }
 
-    /* 跨分頁即時監聽權限變更 */
+    /* 跨分頁即時監聽權限與 idToken 變更 */
     window.addEventListener('storage', function (ev) {
       if (ev.key === Auth.REGISTRY_STORAGE_KEY && window.currentUser) {
         enforceCurrentAccessAfterSync();
         renderUserAdminLists();
       }
+      if ((ev.key === 'kashin_google_id_token' || ev.key === 'kashin_google_session') && window.currentUser) {
+        var curEmail = resolveActiveEmail();
+        var fresh = readRawStoredTokenForEmail(curEmail);
+        if (!fresh) {
+          var latestSaved = getSavedSession();
+          if (latestSaved && latestSaved.email === curEmail && latestSaved.idToken) {
+            fresh = latestSaved.idToken;
+          }
+        }
+        if (fresh) {
+          delete window.currentUser.clearToken;
+          window.currentUser.idToken = fresh;
+          updateRegisterReauthHint(curEmail);
+        } else if (ev.key === 'kashin_google_id_token' && !ev.newValue) {
+          delete window.currentUser.idToken;
+          updateRegisterReauthHint(curEmail);
+        }
+      }
     });
 
-    /* 切回分頁／App 時檢查權限（節流 15 秒） */
+    /* 切回分頁／App 時檢查權限（節流 15 秒，靜默處理認證錯誤避免洗版） */
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible' && window.currentUser) {
         var now = Date.now();
         if (now - lastVisibilityCheckTs > 15000) {
           lastVisibilityCheckTs = now;
-          window.pullCloudVaultAndRender(false, { registryOnly: true });
+          window.pullCloudVaultAndRender(false, { registryOnly: true, silentAuthError: true });
         }
       }
     });
@@ -2552,7 +2984,7 @@
         window.enterMainWorkspace(saved);
       } else {
         showRegistrationScreen(saved);
-        pullRemoteRegistryAndKeys(saved.email).then(function (res) {
+        pullRemoteRegistryAndKeys(saved.email, { silentAuthError: true }).then(function (res) {
           if (!res.ok) return;
           var remoteAccess = Auth.evaluateUserAccess(saved.email);
           if (remoteAccess.allowed) {
@@ -2570,8 +3002,7 @@
       }
     }
 
-    setTimeout(ensureGoogleSignInButtonRendered, 500);
-    setTimeout(ensureGoogleSignInButtonRendered, 1500);
+    waitAndRenderGoogleSignIn();
   }, { once: true });
 })();
 /* Kashin Assistant - 免 API 帳號連結橋接模組（Spotify / 多郵箱 / 語音喚醒捷徑） */
